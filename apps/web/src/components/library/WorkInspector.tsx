@@ -11,6 +11,7 @@ import { AmbientCover } from "../folio/ui/AmbientCover";
 import { WorkDeleteAction } from "../folio/ui/WorkDeleteAction";
 import { authorLine, formatBytes, languageLabel, readStatusLabel, workTitle, workCoverHref } from "./libraryHelpers";
 import "../folio/ui/WorkDetail.css";
+import { RemoteReplaceAction } from "./RemoteReplaceAction";
 
 type Props = {
   work: LibraryWork;
@@ -115,6 +116,7 @@ export function WorkInspector({ work, blurCovers, onClose, onPickTag, onToggleFa
               <WorkDeleteAction workId={work.id} title={title} onDeleted={() => { onClose(); onDeleted(); }} />
             </div>
             <div className="folio-work-detail-main-actions folio-work-detail-source-actions">
+              {work.remote_gallery_id ? <><a href={pageHref({ name: "readerRemote", galleryId: work.remote_gallery_id })}><BookOpen size={16} />远端</a><RemoteReplaceAction workId={work.id} /></> : null}
               {work.remote_gallery_id ? <a href={pageHref({ name: "gallery", galleryId: work.remote_gallery_id, returnTo: window.location.hash })}><ArrowUpRight size={16} />远端详情</a> : null}
             </div>
           </div>

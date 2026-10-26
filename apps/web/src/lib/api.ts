@@ -1632,6 +1632,7 @@ export const api = {
   work: (id: number) => request<LibraryWork>(`/api/works/${id}`),
   pages: (id: number) => request<{ result: PageInfo[] }>(`/api/works/${id}/pages`),
   prepareReadingSource: (id: number) => request<ReadingSource>(`/api/works/${id}/reading-source`, { method: "POST" }),
+  replaceWithRemote: (id: number) => request<Job>(`/api/works/${id}/replace-remote`, { method: "POST" }),
   readerBridge: (id: number, fresh = false) => request<ReaderBridgeStatus>(`/api/works/${id}/bridge?fresh=${fresh}`),
   verifyReaderBridge: (id: number) => request<Job>(`/api/works/${id}/bridge/verify`, { method: "POST" }),
   enableReaderBridge: (id: number, enabled: boolean) => request<ReaderBridgeStatus>(`/api/works/${id}/bridge?enabled=${enabled}`, { method: "PATCH" }),

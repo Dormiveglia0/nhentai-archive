@@ -101,6 +101,7 @@ export function WebtoonView({ pages, pageIndex, fit, onReachPage, onToggleChrome
           className={`reader-webtoon-img fit-${fit}`}
           style={{ "--reader-page-width": `${page.width || fallbackSize.width}px`, "--reader-page-height": `${page.height || fallbackSize.height}px` } as CSSProperties}
           src={page.src}
+          alternateSrc={page.alternateSrc}
           width={page.width}
           height={page.height}
           alt={`第 ${page.pageIndex} 页`}

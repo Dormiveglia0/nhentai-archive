@@ -22,6 +22,7 @@ async def lifespan(_app: FastAPI):
         services.archive.cache.recover_interrupted()
         services.archive.cache.start()
         services.export_jobs.sweep_exports()
+        services.remote_replacements.start()
         services.library_scan_jobs.start()
         services.library_monitor.start()
         services.metadata_refresh.start()
@@ -29,6 +30,7 @@ async def lifespan(_app: FastAPI):
         try:
             yield
         finally:
+            services.remote_replacements.close()
             services.subscriptions.close()
             services.metadata_refresh.close()
             services.library_monitor.close()

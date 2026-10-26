@@ -30,6 +30,7 @@ from app.services.subscription_service import SubscriptionService
 from app.services.translation_service import TranslationService
 from app.services.workbench_service import WorkbenchService
 from app.services.source_rename_service import SourceRenameService
+from app.services.remote_replace_service import RemoteReplaceService
 
 
 def build_services() -> SimpleNamespace:
@@ -87,6 +88,7 @@ def build_services() -> SimpleNamespace:
         source_renames=SourceRenameService(db, media_libraries, files, archive.cache),
         local_metadata=LocalMetadataService(files, media_libraries),
         imports=imports,
+        remote_replacements=RemoteReplaceService(archive),
         uploads=UploadService(archive),
         export_jobs=export_jobs,
         library_scan=library_scan,

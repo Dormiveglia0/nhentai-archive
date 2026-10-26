@@ -1,22 +1,23 @@
 import { expect, test } from '@playwright/test';
 const workId = process.env.E2E_BRIDGE_WORK_ID;
-test.skip(!workId, '需要实际已逐页核验一致的作品及自有缓存库');
-for (const width of [1440, 390]) test(`${width}px 慢本地先读取远端，解码后交接保留位置及阅读会话`, async ({page, request}) => {
+test.skip(!workId, '需要实际已绑定且页数一致的作品及自有缓存库');
+for (const width of [1440, 390]) test(`${width}px 慢本地先读取远端，本地就绪后保留已加载页面及阅读会话`, async ({page, request}) => {
   test.setTimeout(60_000);
   await page.setViewportSize({width,height:width === 390 ? 844 : 1000});
-  const proof = await (await request.get(`/api/works/${workId}/bridge`)).json();
-  expect(proof.eligible).toBe(true);
+  const work = await (await request.get(`/api/works/${workId}`)).json();
+  const gallery = await (await request.get(`/api/discover/galleries/${work.remote_gallery_id}`)).json();
+  expect(gallery.page_count).toBe(work.page_count);
   await request.patch(`/api/works/${workId}/reader-state`, {data:{page_index:1,completed:false}});
   await request.post('/api/library/cache/clear');
   let releaseSource!: () => void, releaseImage!: () => void;
   const sourceGate = new Promise<void>(resolve => {releaseSource=resolve;});
   const imageGate = new Promise<void>(resolve => {releaseImage=resolve;});
-  const leases = new Set<string>(), remotePages = new Set<number>();
+  const leases = new Set<string>(), remotePages = new Set<string>();
   let sessions = 0;
   page.on('request', value => {
     const path = new URL(value.url()).pathname;
     if (path === `/api/works/${workId}/reading-sessions` && value.method() === 'POST') sessions++;
-    if (path.includes('/bridge/pages/')) remotePages.add(Number(path.split('/').at(-1)));
+    if (path === '/api/discover/media') remotePages.add(value.url());
   });
   await page.route(`**/api/works/${workId}/reading-source`, async route => {
     const response=await route.fetch(), actual=await response.json();
@@ -29,7 +30,7 @@ for (const width of [1440, 390]) test(`${width}px 慢本地先读取远端，解
   });
   try {
     await page.goto(`/#reader/${workId}`);
-    await expect(page.locator('img[src*="/bridge/pages/"]').first()).toBeVisible();
+    await expect(page.locator('img[src*="/api/discover/media"]').first()).toBeVisible();
     await page.getByRole('button',{name:'阅读设置',exact:true}).click();
     await page.getByRole('button',{name:'连续',exact:true}).click(); await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'阅读设置',exact:true}).blur();
@@ -41,9 +42,9 @@ for (const width of [1440, 390]) test(`${width}px 慢本地先读取远端，解
     const viewport=page.locator('.reader-viewport'), before=await viewport.evaluate(node=>node.scrollTop);
     expect(remotePages.size).toBeLessThan(12);
     releaseSource(); await page.waitForTimeout(1200);
-    await expect(image).toHaveAttribute('src',/\/bridge\/pages\/3\?/);
+    await expect(image).toHaveAttribute('src',/\/api\/discover\/media\?/);
     releaseImage();
-    await expect(image).toHaveAttribute('src',/\/pages\/3\?lease=/);
+    await expect(image).toHaveAttribute('src',/\/api\/discover\/media\?/);
     await expect(image).toHaveAttribute('data-handover-check','same-node');
     expect(Math.abs(await viewport.evaluate(node=>node.scrollTop)-before)).toBeLessThan(2);
     expect(sessions).toBe(1);

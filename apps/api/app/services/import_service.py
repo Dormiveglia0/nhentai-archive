@@ -59,6 +59,16 @@ class ImportService:
             self._start_remote_import(job["id"], gallery_id)
             return job
 
+    def enqueue_remote_replace(self, work_id: int) -> dict[str, Any]:
+        from app.services.remote_replace_service import RemoteReplaceService
+        with self._enqueue_lock:
+            target = RemoteReplaceService(self.archive).snapshot(work_id)
+            if self._active_job(target["gallery_id"]):
+                raise ValueError("该远端作品已有导入任务，请等待完成")
+            job = self.jobs.create("remote_import", {"gallery_id": target["gallery_id"], "work_id": work_id, "replacement": target})
+            self._start_remote_import(job["id"], target["gallery_id"])
+            return job
+
     def _active_job(self, gallery_id: int) -> dict[str, Any] | None:
         placeholders = ",".join("?" for _ in ACTIVE_STATUSES)
         rows = self.jobs.db.fetchall(
@@ -127,7 +137,9 @@ class ImportService:
         tmp_path: Path | None = None
         try:
             self.jobs.checkpoint(job_id)
-            self.archive.libraries.download_write_root(library_id)
+            replacement = self.jobs.get(job_id)["target"].get("replacement")
+            if not replacement:
+                self.archive.libraries.download_write_root(library_id)
             self.jobs.mark_running(job_id, "fetching_gallery", 1, 5, 5)
             gallery = self.client.gallery(gallery_id, include="related")
             self.discover.cache_gallery(gallery)
@@ -155,6 +167,11 @@ class ImportService:
 
             self.jobs.checkpoint(job_id)
             self.jobs.update_progress(job_id, "running", "indexing_archive", 4, 5, 95)
+            if replacement:
+                from app.services.remote_replace_service import RemoteReplaceService
+                RemoteReplaceService(self.archive).apply(tmp_path, replacement,
+                    int(gallery.get("num_pages") or gallery.get("page_count") or 0), lambda: self.jobs.checkpoint(job_id), job_id)
+                return
             title = gallery.get("title", {}).get("english") or gallery.get("title", {}).get("pretty") or str(gallery_id)
             work_id = self.archive.ingest_cbz(
                 Path(tmp_path),

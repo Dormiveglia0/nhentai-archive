@@ -1328,3 +1328,6 @@
     transition: none;
   }
 }
+
+.folio-library-read-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.folio .folio-library-read-actions .folio-library-read-action { flex: 1; margin-top: 0; white-space: nowrap; }

@@ -9,6 +9,7 @@ import { AmbientCover } from "../../folio/ui/AmbientCover";
 import { WorkDeleteAction } from "../../folio/ui/WorkDeleteAction";
 import { formatUploadDate } from "./galleryDetailModel";
 import "./GalleryHero.css";
+import { RemoteReplaceAction } from "../../library/RemoteReplaceAction";
 
 function useCoverSource(detail: GalleryDetail) {
   const coverSources = useMemo(() => Array.from(new Set([
@@ -107,6 +108,8 @@ export function GalleryHero({
             </a>
             {detail.imported && detail.work_id ? (
               <>
+                <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id })}><BookOpen size={16} />远端</a>
+                <RemoteReplaceAction workId={detail.work_id} />
                 <a href={pageHref({ name: "governance", workId: detail.work_id })}>
                   <PenTool size={16} />
                   <span>编辑信息</span>

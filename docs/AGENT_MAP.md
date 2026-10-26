@@ -33,7 +33,7 @@
 | 文件 | `files/FilesPage.tsx`、`useFilesState.ts`、`FileList.tsx`、`FileDetailPanel.tsx`、`FileDeleteDialog.tsx`、`MetadataPanel.tsx`、`DerivedFilesPanel.tsx`、`MigrationPanel.tsx` | `FilesPage.css`、`MetadataPanel.css`；媒体库/文件/元数据/派生文件/迁移五个视图；本地资料查看与导出、恢复/清理预览、实际派生文件查看/下载、本页全选与批量清理，以及复制/移动迁移 |
 | 设置 | `settings/SettingsPage.tsx`、`useSettingsState.ts`、对应 `*Section.tsx` | `SettingsPage.css`、`folio/styles/settings.css`；连接、翻译、访问/阅读、导出默认、统计、存储、邮件 |
 | 目录与缓存 | `settings/MediaLibrariesSection.tsx`、`MediaLibraryActivity.tsx`、`MediaLibraryEditor.tsx`、`ReadingCacheSection.tsx` | `StorageSection.css`；目录选择、扫描阶段/当前文件/计数、暂停继续取消、操作记录与刮削队列；目录配置在文件页 |
-| 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderInfoPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、直接阅读、版本恢复、双来源交接；控件覆盖图片 |
+| 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderInfoPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、直接阅读、版本恢复、同页数双来源竞速；控件覆盖图片 |
 | 阅读历史 | `history/HistoryPage.tsx`、`useHistoryState.ts`、`historyHelpers.ts` | `HistoryPage.css`；阅读记录、日期与真实会话 |
 | 导出 | `export/ExportAction.tsx`、`ExportDialog.tsx`、`useExportState.ts`、`LegacyExportEntry.tsx` | `ExportDialog.css`；预览后下载，保留旧 `#export` 链接兼容 |
 
@@ -73,3 +73,5 @@ PYTHONPATH=apps/api .venv/bin/pytest apps/api/tests -q
 连续阅读的已保存进度另用 `reader-scroll.spec.ts`：实际长作品从第40页进入，桌面/手机及原图/适宽/适高，延迟前一页图片响应；另用 `E2E_LANDSCAPE_WORK_ID` 检查实际26页横向封面作品第20页和末页的原图恢复，以及图片加载中主动滚动；全过程不得改写为其他页或请求全书。与 `reader.spec.ts`、`reader-bridge.spec.ts` 分组复验。
 
 - 网页上传：`library/UploadDialog.tsx` / `UploadDialog.css`，复用 `MetadataScrapePanel` 的嵌入模式；服务入口 `POST /api/library/upload` → `services/upload_service.py`。
+
+- 远端替代：`library/RemoteReplaceAction.tsx` → `POST /api/works/{id}/replace-remote` → `ImportService` / `RemoteReplaceService`；下载校验后替换单一本地来源，备份原CBZ保留24小时并重置进度，独立到期记录后台清理，任务详情显示备份路径及到期状态。

@@ -26,6 +26,14 @@ def get_work(work_id: int):
     return work
 
 
+@router.post("/{work_id}/replace-remote")
+def replace_remote(work_id: int):
+    try:
+        return services.imports.enqueue_remote_replace(work_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.get("/{work_id}/cover")
 def get_cover(work_id: int, request: Request, w: int | None = Query(default=None, ge=64, le=1024)):
     headers = {"Cache-Control": "private, no-cache"}

@@ -197,15 +197,16 @@ class JobService:
             return job
         target = job["target"] | {"_paused_from": job["status"]}
         with self.db.connect() as conn:
-            conn.execute(
+            updated = conn.execute(
                 """
                 UPDATE jobs
                 SET status = 'paused', target_json = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
+                WHERE id = ? AND status IN ('queued', 'running')
                 """,
                 (json.dumps(target, ensure_ascii=False), job_id),
             )
-            self._log_with_conn(conn, job_id, "info", "任务已暂停")
+            if updated.rowcount:
+                self._log_with_conn(conn, job_id, "info", "任务已暂停")
         return self.get(job_id)
 
     def resume(self, job_id: int) -> dict[str, Any]:
@@ -233,16 +234,17 @@ class JobService:
         if job["status"] in {"completed", "failed", "cancelled", "cancelling"}:
             return job
         with self.db.connect() as conn:
-            conn.execute(
+            updated = conn.execute(
                 """
                 UPDATE jobs
                 SET status = 'cancelling', stage = 'cancelling', error = NULL,
                     retry_after = NULL, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
+                WHERE id = ? AND status IN ('queued', 'running', 'paused')
                 """,
                 (job_id,),
             )
-            self._log_with_conn(conn, job_id, "info", "任务已取消")
+            if updated.rowcount:
+                self._log_with_conn(conn, job_id, "info", "任务已取消")
         return self.get(job_id)
 
     def mark_cancelled(self, job_id: int) -> None:

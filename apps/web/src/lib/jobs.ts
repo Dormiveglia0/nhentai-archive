@@ -86,6 +86,7 @@ export function stageLabel(stage: string) {
 }
 
 export function targetLabel(job: Job) {
+  if (job.target.replacement) return `远端替代 · Gallery ${numberTarget(job, "gallery_id") ?? ""}`;
   if (job.type === "metadata_scrape") {
     return `已绑定 ${numberTarget(job, "updated") ?? 0} · 待确认 ${numberTarget(job, "review") ?? 0} · 已处理 ${numberTarget(job, "cursor") ?? 0}/${Array.isArray(job.target.work_ids) ? job.target.work_ids.length : 0}`;
   }

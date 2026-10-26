@@ -3,13 +3,13 @@ import { RotateCw } from "lucide-react";
 import "./ReaderPanels.css";
 
 type ReaderImageProps = {
-  src: string; alt: string; className?: string; style?: CSSProperties;
+  src: string; alternateSrc?: string; alt: string; className?: string; style?: CSSProperties;
   width?: number; height?: number; loading?: "lazy" | "eager";
   pageIndex?: number; retryToken: number; onRetry: () => void;
 };
 
 export const ReaderImage = forwardRef<HTMLElement, ReaderImageProps>(function ReaderImage(
-  { src, alt, className, style, width, height, loading, pageIndex, retryToken, onRetry }, ref
+  { src, alternateSrc, alt, className, style, width, height, loading, pageIndex, retryToken, onRetry }, ref
 ) {
   const [displayedSrc, setDisplayedSrc] = useState(src);
   const [attempt, setAttempt] = useState(0);
@@ -17,20 +17,33 @@ export const ReaderImage = forwardRef<HTMLElement, ReaderImageProps>(function Re
   const [loaded, setLoaded] = useState(false);
   const imageNode = useRef<HTMLImageElement | null>(null);
   const lastRetryToken = useRef(retryToken);
+  const winner = useRef("");
   useEffect(() => {
-    if (src === displayedSrc) return;
-    if (!src && displayedSrc && imageNode.current?.naturalWidth) return;
-    // Keep a decoded identical remote page until its local replacement is ready.
-    if (src && imageNode.current?.complete && imageNode.current.naturalWidth && !errored) {
-      let alive = true;
-      const next = new Image();
-      next.onload = () => { void next.decode().catch(() => undefined).then(() => { if (alive) { setDisplayedSrc(src); setErrored(false); } }); };
-      next.onerror = () => { /* Preserve the verified page; bulk retry also retries this handover. */ };
-      next.src = src;
-      return () => { alive = false; next.onload = null; next.onerror = null; next.src = ""; };
-    }
-    setDisplayedSrc(src); setErrored(false);
-  }, [src, displayedSrc, errored, retryToken]);
+    if (alternateSrc && winner.current === alternateSrc) return;
+    winner.current = "";
+    setDisplayedSrc(src); setErrored(false); setLoaded(false);
+  }, [src, retryToken]);
+  useEffect(() => {
+    if (!alternateSrc || winner.current || !src) return;
+    const node = imageNode.current;
+    let alive = true;
+    const next = new Image();
+    const start = () => {
+      if (next.src || winner.current) return;
+      next.onload = () => { void next.decode().then(() => {
+        if (alive && !winner.current) {
+          winner.current = alternateSrc;
+          setDisplayedSrc(alternateSrc); setErrored(false); setLoaded(true);
+        }
+      }).catch(() => undefined); };
+      next.src = alternateSrc;
+    };
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { start(); observer.disconnect(); }
+    }, { rootMargin: "300px" });
+    if (loading !== "lazy" || !node) start(); else observer.observe(node);
+    return () => { alive = false; observer.disconnect(); next.onload = null; next.src = ""; };
+  }, [alternateSrc, src, loading, retryToken]);
   useEffect(() => {
     if (lastRetryToken.current === retryToken) return;
     lastRetryToken.current = retryToken;
@@ -47,6 +60,6 @@ export const ReaderImage = forwardRef<HTMLElement, ReaderImageProps>(function Re
     imageNode.current = node;
     if (typeof ref === "function") ref(node); else if (ref) ref.current = node;
   }} className={`${className || ""}${loaded ? "" : " reader-image-loading"}`} style={reserved} src={displayedSrc} alt={alt} loading={loading} width={width} height={height}
-    onLoad={() => setLoaded(true)}
+    onLoad={event => { winner.current ||= event.currentTarget.getAttribute("src") || src; setLoaded(true); }}
     decoding="async" draggable={false} data-page-index={pageIndex} onError={event => { if (event.currentTarget.getAttribute("src") === displayedSrc) setErrored(true); }} />;
 });

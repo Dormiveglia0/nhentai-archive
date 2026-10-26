@@ -63,7 +63,7 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
             href={pageHref({ name: "readerRemote", galleryId: item.gallery_id })}
             aria-label={`直接阅读：${title}`}
           >
-            <BookOpen size={15} />阅读
+            <BookOpen size={15} />{item.imported ? "远端" : "阅读"}
           </a>
           {item.imported && item.work_id ? (
             <a className="folio-discover-card-action" href={pageHref({ name: "reader", workId: item.work_id })} aria-label={`本地阅读：${title}`}>

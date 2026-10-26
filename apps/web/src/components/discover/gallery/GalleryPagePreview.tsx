@@ -1,66 +1,25 @@
 import { Expand, Images } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { api, type GalleryDetail, type PageInfo } from "../../../lib/api";
+import { type GalleryDetail } from "../../../lib/api";
 import { Stagger, StaggerItem } from "../../../lib/motion";
 import { GalleryLightbox } from "./GalleryLightbox";
 import { INITIAL_PREVIEW_COUNT, type PreviewPageItem } from "./galleryDetailModel";
 import "./GalleryPagePreview.css";
 
 export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDetail; blurCovers: boolean }) {
-  const [localPages, setLocalPages] = useState<PageInfo[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_PREVIEW_COUNT);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const requestId = useRef(0);
-  const isLocal = Boolean(detail.imported && detail.work_id);
-
   useEffect(() => {
-    const request = ++requestId.current;
     setVisibleCount(INITIAL_PREVIEW_COUNT);
     setActiveIndex(null);
-    setError(null);
-    setLocalPages([]);
-
-    if (!isLocal || !detail.work_id) {
-      setLoading(false);
-      return () => { requestId.current += 1; };
-    }
-
-    setLoading(true);
-    api.pages(detail.work_id)
-      .then((payload) => {
-        if (request === requestId.current) setLocalPages(payload.result);
-      })
-      .catch((reason: Error) => {
-        if (request === requestId.current) setError(reason.message);
-      })
-      .finally(() => {
-        if (request === requestId.current) setLoading(false);
-      });
-    return () => { requestId.current += 1; };
-  }, [detail.gallery_id, detail.work_id, isLocal]);
-
-  const pages = useMemo<PreviewPageItem[]>(() => {
-    if (isLocal && detail.work_id) {
-      return localPages.map((page) => ({
-        key: `local-${page.work_id}-${page.page_index}`,
-        pageIndex: page.page_index,
-        src: `/api/works/${detail.work_id}/pages/${page.page_index}`,
-        source: "local",
-      }));
-    }
-    return (detail.pages ?? []).filter((page) => Boolean(page.url)).map((page, index) => ({
-      key: `remote-${page.index ?? index + 1}`,
-      pageIndex: page.index ?? index + 1,
-      src: page.url!,
-      width: page.width,
-      height: page.height,
-      source: "remote",
-    }));
-  }, [detail.pages, detail.work_id, isLocal, localPages]);
+  }, [detail.gallery_id]);
+  const pages = useMemo<PreviewPageItem[]>(() => (detail.pages ?? []).filter(page => Boolean(page.url)).map((page, index) => ({
+    key: `remote-${page.index ?? index + 1}`,
+    pageIndex: page.index ?? index + 1,
+    src: page.url!, width: page.width, height: page.height, source: "remote",
+  })), [detail.pages]);
 
   const visiblePages = pages.slice(0, visibleCount);
   const hasMore = visiblePages.length < pages.length;
@@ -72,9 +31,7 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
         <small>{pages.length ? `${visiblePages.length} / ${pages.length} 页` : `${detail.page_count || 0} 页`}</small>
       </header>
 
-      {loading ? <div className="folio-gallery-preview-loading" role="status" aria-label="正在读取本地页面"><i /><i /><i /><i /></div> : null}
-      {error ? <div className="folio-gallery-preview-state is-error" role="alert">{error}</div> : null}
-      {!loading && !error && !pages.length ? <div className="folio-gallery-preview-state">此作品没有可预览的页面。</div> : null}
+      {!pages.length ? <div className="folio-gallery-preview-state">此作品没有可预览的页面。</div> : null}
 
       {pages.length ? (
         <>

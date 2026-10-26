@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, type GalleryDetail, type Job, type LibraryWork, type PageInfo, type ReaderBridgeStatus } from "../../lib/api";
+import { api, type GalleryDetail, type Job, type LibraryWork, type PageInfo } from "../../lib/api";
 import type { ReadingSessionSource } from "./useReadingSession";
 import { workCoverHref } from "../../lib/format";
 import { clamp, PERSIST_DEBOUNCE_MS, type ReaderPageItem } from "./readerHelpers";
@@ -22,8 +22,6 @@ export function useReaderData(source: ReaderSource) {
 
   const [work, setWork] = useState<LibraryWork | null>(null);
   const [gallery, setGallery] = useState<GalleryDetail | null>(null);
-  const [bridge, setBridge] = useState<ReaderBridgeStatus | null>(null);
-  const [pageIdentity, setPageIdentity] = useState("");
   const [sessionSource, setSessionSource] = useState<ReadingSessionSource>(null);
   const [localPages, setLocalPages] = useState<PageInfo[]>([]);
   const [pageIndex, setPageIndex] = useState(1);
@@ -72,8 +70,6 @@ export function useReaderData(source: ReaderSource) {
     setWork(null);
     setGallery(null);
     setLocalPages([]);
-    setBridge(null);
-    setPageIdentity("");
     setSessionSource(null);
     setPageIndex(1);
     setCompleted(false);
@@ -84,8 +80,9 @@ export function useReaderData(source: ReaderSource) {
     async function load() {
       try {
         if (stableSource.kind === "local") {
-          let localReady = false, usingBridge = false, bridgeStamp = "", failed = false;
-          let bridgePages: ReaderBridgeStatus["pages"] = [];
+          let failed = false, remoteReady = false, localReady = false;
+          let localCount: number | null = null;
+          const snapshot = api.readerBridge(stableSource.workId).catch(() => null);
           const preparation = api.prepareReadingSource(stableSource.workId).then(value => {
             if (request !== loadRequest.current || failed) {
               if (value.lease) void api.releaseReadingSource(stableSource.workId, value.lease).catch(() => undefined);
@@ -93,7 +90,7 @@ export function useReaderData(source: ReaderSource) {
             return value;
           });
           void preparation.catch(() => undefined);
-          const remote = api.readerBridge(stableSource.workId).catch(() => null);
+
           try {
             const [nextWork, nextState] = await Promise.all([
               api.work(stableSource.workId), api.readerState(stableSource.workId),
@@ -102,15 +99,14 @@ export function useReaderData(source: ReaderSource) {
             setWork(nextWork);
             setPageIndex(clamp(nextState.page_index || 1, 1, Math.max(nextWork.page_count, 1)));
             setCompleted(Boolean(nextState.completed) && nextState.page_count === nextWork.page_count);
-            void remote.then(async initial => {
-              if (request !== loadRequest.current || localReady || failed || !initial?.eligible) return;
-              const value = await api.readerBridge(stableSource.workId, true).catch(() => null);
-              if (request !== loadRequest.current || localReady || failed || !value?.eligible || !value.pages.length) return;
-              usingBridge = true; bridgeStamp = value.source_stamp || ""; bridgePages = value.pages;
-              setBridge(value); setPageIdentity(bridgeStamp); setSourceRevision(value.source_revision || null);
-              setSessionSource({ kind: "local", id: stableSource.workId, sourceRevision: value.source_revision });
-              setLoading(false);
-            });
+            if (nextWork.remote_gallery_id) void Promise.all([api.gallery(nextWork.remote_gallery_id), snapshot]).then(([detail, source]) => {
+              if (request !== loadRequest.current || (localCount !== null && detail.page_count !== localCount) || detail.pages?.length !== nextWork.page_count || detail.page_count !== nextWork.page_count || !detail.pages.every(page => page.url)) return;
+              remoteReady = true; setGallery(detail); setLoading(false); setError(null);
+              if (!localReady && source?.source_revision) {
+                setSourceRevision(source.source_revision);
+                setSessionSource({ kind: "local", id: stableSource.workId, sourceRevision: source.source_revision });
+              }
+            }).catch(() => undefined);
             let prepared = await preparation;
             while (!["ready", "direct", "failed", "cancelled"].includes(prepared.status)) {
               if (request !== loadRequest.current) return;
@@ -124,31 +120,23 @@ export function useReaderData(source: ReaderSource) {
               if (openedLease) void api.releaseReadingSource(stableSource.workId, openedLease).catch(() => undefined);
               return;
             }
-            localReady = true;
             setPreparingJob(prepared.job ?? null);
             if (prepared.status === "failed" || prepared.status === "cancelled") throw new Error(prepared.error || prepared.job?.error || "阅读准备已取消");
+            localReady = true;
             const readyPages = prepared.pages ?? [], pageCount = readyPages.length;
-            const sameSource = usingBridge && bridgeStamp === prepared.source_stamp;
+            localCount = pageCount;
+            if (pageCount !== nextWork.page_count) setGallery(null);
+            const sameSource = remoteReady && pageCount === nextWork.page_count;
             if (sameSource) await flush();
             if (request !== loadRequest.current) return;
-            setLocalPages(readyPages.map(page => ({ ...page,
-              width: page.width ?? (sameSource ? bridgePages[page.page_index - 1]?.width : undefined),
-              height: page.height ?? (sameSource ? bridgePages[page.page_index - 1]?.height : undefined),
-            }))); setPageIdentity(prepared.source_stamp || prepared.source_revision || openedLease || "direct");
+            setLocalPages(readyPages);
             setCacheLease(openedLease); setSourceRevision(openedLease ? null : prepared.source_revision ?? null);
             setSessionSource(previous => sameSource && previous ? previous : { kind: "local", id: stableSource.workId, cacheLease: openedLease, sourceRevision: openedLease ? null : prepared.source_revision });
             setPageIndex(previous => pageCount ? clamp(sameSource ? previous : nextState.page_index || 1, 1, pageCount) : 1);
             if (!sameSource) setCompleted(Boolean(nextState.completed) && nextState.page_count === pageCount);
           } catch (reason) {
             failed = true;
-            if (usingBridge && request === loadRequest.current) {
-              const valid = await api.readerBridge(stableSource.workId).catch(() => null);
-              if (request !== loadRequest.current) return;
-              if (!valid?.eligible || valid.source_stamp !== bridgeStamp) {
-                usingBridge = false; setBridge(null); setSessionSource(null);
-              }
-            }
-            if (usingBridge && request === loadRequest.current) setActionError(`本地准备失败，当前使用已核验的远端页面：${reason instanceof Error ? reason.message : String(reason)}`);
+            if (remoteReady && request === loadRequest.current) setActionError(`本地准备失败，当前使用远端页面：${reason instanceof Error ? reason.message : String(reason)}`);
             else {
               if (openedLease) { void api.releaseReadingSource(stableSource.workId, openedLease).catch(() => undefined); openedLease = null; }
               throw reason;
@@ -211,17 +199,16 @@ export function useReaderData(source: ReaderSource) {
     if (stableSource.kind === "local") {
       const query = cacheLease ? `?lease=${cacheLease}` : sourceRevision ? `?source_revision=${sourceRevision}` : "";
       if (localPages.length) return localPages.map((page) => ({
-        key: `local-${stableSource.workId}-${pageIdentity}-${page.page_index}`,
+        key: `local-${stableSource.workId}-${revision}-${page.page_index}`,
         pageIndex: page.page_index,
-        width: page.width, height: page.height,
+        width: page.width ?? gallery?.pages?.[page.page_index - 1]?.width, height: page.height ?? gallery?.pages?.[page.page_index - 1]?.height,
         src: `/api/works/${stableSource.workId}/pages/${page.page_index}${query}`,
         thumbSrc: `/api/works/${stableSource.workId}/pages/${page.page_index}/thumb${query}`,
+        alternateSrc: gallery?.pages?.length === localPages.length ? gallery.pages[page.page_index - 1]?.url : undefined,
       }));
-      return (bridge?.pages ?? []).map(page => ({
-        key: `local-${stableSource.workId}-${pageIdentity}-${page.page_index}`,
-        pageIndex: page.page_index,
-        width: page.width, height: page.height,
-        src: page.page_index >= pageIndex - 1 && page.page_index <= pageIndex + 4 ? page.url : "",
+      return (gallery?.pages ?? []).map((page, index) => ({
+        key: `local-${stableSource.workId}-${revision}-${index + 1}`,
+        pageIndex: index + 1, width: page.width, height: page.height, src: page.url || "",
       }));
     }
     return (gallery?.pages ?? []).filter((page) => Boolean(page.url)).map((page, index) => ({
@@ -231,7 +218,7 @@ export function useReaderData(source: ReaderSource) {
       width: page.width,
       height: page.height,
     }));
-  }, [cacheLease, gallery?.pages, localPages, sourceRevision, stableSource, bridge, pageIndex, pageIdentity]);
+  }, [cacheLease, gallery?.pages, localPages, sourceRevision, stableSource, revision]);
 
   const isRemote = stableSource.kind === "remote";
   const pageCount = pages.length;
@@ -253,7 +240,7 @@ export function useReaderData(source: ReaderSource) {
   const progressPercent = pageCount ? Math.round((clamp(pageIndex, 1, pageCount) / pageCount) * 100) : 0;
 
   const persistLocal = useCallback((next: number, done: boolean) => {
-    if (stableSource.kind !== "local") return;
+    if (stableSource.kind !== "local" || (!cacheLease && !sourceRevision)) return;
     if (persistTimer.current) window.clearTimeout(persistTimer.current);
     const workId = stableSource.workId;
     const requestSource = sourceKey;

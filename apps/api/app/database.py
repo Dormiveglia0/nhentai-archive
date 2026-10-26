@@ -53,6 +53,14 @@ CREATE TRIGGER IF NOT EXISTS work_group_member_removed AFTER DELETE ON work_grou
     SELECT 1 FROM work_group_members WHERE group_id=OLD.group_id);
 END;
 
+CREATE TABLE IF NOT EXISTS remote_replacement_backups (
+  path TEXT PRIMARY KEY,
+  sha256 TEXT NOT NULL,
+  expires_at REAL NOT NULL,
+  job_id INTEGER,
+  last_error TEXT
+);
+
 CREATE TABLE IF NOT EXISTS reader_bridges (
   work_id INTEGER PRIMARY KEY REFERENCES works(id) ON DELETE CASCADE,
   remote_gallery_id INTEGER NOT NULL,

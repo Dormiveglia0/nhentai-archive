@@ -118,10 +118,13 @@ export function WorkCard({
           onPickTag={(tag) => onPickTag(tag as LibraryTag)}
         />
 
+        <div className="folio-library-read-actions">
         <a className="folio-library-read-action" href={readerHref}>
           <BookOpen size={15} />
           {progress > 0 && !work.completed ? "继续阅读" : "开始阅读"}
         </a>
+        {work.remote_gallery_id ? <a className="folio-library-read-action" href={pageHref({ name: "readerRemote", galleryId: work.remote_gallery_id })}><BookOpen size={15} />远端</a> : null}
+        </div>
       </div>
     </article>
   );

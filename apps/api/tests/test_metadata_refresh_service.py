@@ -230,9 +230,10 @@ def test_automatic_remote_failure_backoff_survives_service_restart(tmp_path, mon
     def failed(*args, **kwargs):
         raise NhentaiApiError(429, "rate_limited", "wait", retry_after=120)
     monkeypatch.setattr(service.client, "search", failed)
+    started = time.time()
     service.tick()
     row = db.fetchone("SELECT * FROM library_items WHERE id = ?", (item["id"],))
-    assert row["scrape_status"] == "error" and row["scrape_retry_at"] >= time.time() + 119
+    assert row["scrape_status"] == "error" and started + 120 <= row["scrape_retry_at"] <= time.time() + 120
     restarted = MetadataRefreshService(db, service.client, service.discover, service.dictionary, service.libraries)
     restarted.tick()
     assert db.fetchone("SELECT scrape_attempts FROM library_items WHERE id = ?", (item["id"],))["scrape_attempts"] == 1

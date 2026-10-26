@@ -86,6 +86,7 @@ export function TaskInspector(props: Props) {
           </div>
         ) : null}
         <dl className="folio-tasks-kv">
+          {typeof job.target.backup_path === "string" ? <div><dt>原文件备份</dt><dd>{job.target.backup_deleted ? "已到期清理" : job.target.backup_path}{typeof job.target.backup_expires_at === "string" && !job.target.backup_deleted ? `（保留至 ${formatTime(job.target.backup_expires_at)}）` : ""}</dd></div> : null}
           <div><dt>目标</dt><dd>{targetLabel(job)}</dd></div>
           <div><dt>Gallery ID</dt><dd>{galleryId ?? "无"}</dd></div>
           <div><dt>Work ID</dt><dd>{workId ?? "未生成"}</dd></div>
