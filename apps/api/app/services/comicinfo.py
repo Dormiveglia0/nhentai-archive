@@ -15,6 +15,8 @@ COMICINFO_KEYS = {
     "pretty_title": "LocalizedSeries",
     "artist": "Writer",
     "group": "Publisher",
+    "parody": "Series",
+    "character": "Characters",
     "language": "LanguageISO",
     "tags": "Tags",
     "summary": "Summary",
@@ -34,6 +36,8 @@ def _stringify(value: Any) -> str | None:
 def _field_value(field: dict[str, Any] | None) -> str | None:
     if not field:
         return None
+    if field.get("updated_at") and field.get("working_source") in {"manual", "current"}:
+        return _stringify(field.get("working_value"))
     for key in ("working_value", "current_value", "source_value"):
         value = _stringify(field.get(key))
         if value:

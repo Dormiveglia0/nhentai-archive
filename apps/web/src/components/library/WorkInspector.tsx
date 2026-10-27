@@ -108,16 +108,14 @@ export function WorkInspector({ work, blurCovers, onClose, onPickTag, onToggleFa
           <div className="folio-work-detail-actions">
             <div className="folio-work-detail-main-actions">
               <a className="is-primary" href={pageHref({ name: "reader", workId: work.id })}><BookOpen size={17} />{progress > 0 && !work.completed ? "继续阅读" : "开始阅读"}</a>
-              <button className={work.favorite ? "is-favorite" : ""} type="button" onClick={() => onToggleFavorite(work)} aria-pressed={work.favorite}><Heart size={16} fill={work.favorite ? "currentColor" : "none"} />{work.favorite ? "已收藏" : "收藏"}</button>
+              {work.remote_gallery_id ? <a href={pageHref({ name: "readerRemote", galleryId: work.remote_gallery_id })}><BookOpen size={16} />阅读远端</a> : <button className={work.favorite ? "is-favorite" : ""} type="button" onClick={() => onToggleFavorite(work)} aria-pressed={work.favorite}><Heart size={16} fill={work.favorite ? "currentColor" : "none"} />{work.favorite ? "已收藏" : "收藏"}</button>}
             </div>
             <div className="folio-work-detail-tools">
+              {work.remote_gallery_id ? <button className={work.favorite ? "is-favorite" : ""} type="button" onClick={() => onToggleFavorite(work)} aria-pressed={work.favorite}><Heart size={16} fill={work.favorite ? "currentColor" : "none"} />{work.favorite ? "已收藏" : "收藏"}</button> : null}
               <a href={pageHref({ name: "governance", workId: work.id })} aria-label="编辑作品信息"><PenTool size={16} />编辑</a>
               <ExportAction workIds={[work.id]} blurCovers={blurCovers} />
+              {work.remote_gallery_id ? <><a href={pageHref({ name: "gallery", galleryId: work.remote_gallery_id, returnTo: window.location.hash })}><ArrowUpRight size={16} />远端详情</a><RemoteReplaceAction workId={work.id} /></> : null}
               <WorkDeleteAction workId={work.id} title={title} onDeleted={() => { onClose(); onDeleted(); }} />
-            </div>
-            <div className="folio-work-detail-main-actions folio-work-detail-source-actions">
-              {work.remote_gallery_id ? <><a href={pageHref({ name: "readerRemote", galleryId: work.remote_gallery_id })}><BookOpen size={16} />远端</a><RemoteReplaceAction workId={work.id} /></> : null}
-              {work.remote_gallery_id ? <a href={pageHref({ name: "gallery", galleryId: work.remote_gallery_id, returnTo: window.location.hash })}><ArrowUpRight size={16} />远端详情</a> : null}
             </div>
           </div>
         </div>

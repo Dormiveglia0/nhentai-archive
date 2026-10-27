@@ -381,3 +381,73 @@ def test_manual_review_saves_metadata_and_status_together_and_rejects_stale_vers
         governance.apply(item['work_id'], {**payload, 'metadata': [{'field': 'summary', 'value': 'Stale overwrite'}]})
     assert db.fetchone("SELECT value FROM work_metadata WHERE field='summary'")['value'] == 'Manually reviewed'
     assert db.fetchone('SELECT remote_gallery_id FROM works')['remote_gallery_id'] is None
+
+
+@pytest.mark.parametrize('mode,page', [('cover', None), ('page', 4)])
+@pytest.mark.parametrize('rejected', [False, True])
+def test_image_preview_keeps_the_actual_search_source_without_candidates(tmp_path, monkeypatch, mode, page, rejected):
+    import base64
+    from app.services.image_search_service import ImageSearchError, ImageSearchService
+    db, _client, service = _service(tmp_path, {})
+    work_id = _work(db, 'Search source')
+    service.images = ImageSearchService(None, tmp_path)
+    body = b'actual-compressed-search-body'
+    monkeypatch.setattr(service.images, 'sample', lambda *args: (body, page))
+    def search(*args):
+        if rejected:
+            raise ImageSearchError('搜图暂不可用')
+        return []
+    monkeypatch.setattr(service.images, 'search', search)
+    result = service.preview([work_id], image_search=mode)['result'][0]
+    assert result['candidates'] == []
+    assert result['image_source'] == {'mode': mode, 'page_index': page or 1,
+                                      'url': 'data:image/jpeg;base64,' + base64.b64encode(body).decode('ascii')}
+    if rejected:
+        assert result['reason'] == '搜图暂不可用'
+
+
+@pytest.mark.parametrize('value', ['本地自定义', ''])
+def test_refresh_preserves_manual_parody_and_character_decisions(tmp_path, value):
+    from app.services.governance_service import GovernanceService
+    gallery = _gallery(400, 'Book', tags=[
+        {'id': 41, 'type': 'parody', 'name': 'remote-original', 'slug': 'remote-original'},
+        {'id': 42, 'type': 'character', 'name': 'remote-character', 'slug': 'remote-character'},
+    ])
+    db, _client, service = _service(tmp_path, {400: gallery})
+    work_id = _work(db, 'Book')
+    GovernanceService(db).apply(work_id, {'metadata': [
+        {'field': field, 'value': value, 'source': 'manual'} for field in ('parody', 'character')
+    ]})
+    preview = service.preview([work_id], gallery_ids={work_id: 400})['result'][0]
+    diffs = {row['field']: row for row in preview['match']['diffs']}
+    assert all(diffs[field]['protected'] and diffs[field]['local'] == value for field in ('parody', 'character'))
+    assert service.apply([{'work_id': work_id, 'gallery_id': 400, 'source': 'manual_id'}])['summary']['updated'] == 1
+    for field in ('parody', 'character'):
+        assert db.fetchone('SELECT value FROM work_metadata WHERE work_id=? AND field=?', (work_id, field))['value'] == value
+        tags = db.fetchall('SELECT remote_name FROM work_tags WHERE work_id=? AND tag_type=?', (work_id, field))
+        assert [row['remote_name'] for row in tags] == ([value] if value else [])
+
+
+def test_saved_image_source_rejects_stale_version_and_never_uploads_again(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app, services
+    from app.services.image_search_service import ImageSearchService
+    from test_governance_service import _png
+    db, _client, service = _service(tmp_path, {})
+    work_id = _work(db, 'Source preview')
+    cover = tmp_path / 'covers' / 'source.png'
+    cover.parent.mkdir()
+    cover.write_bytes(_png())
+    db.execute('UPDATE works SET cover_path=? WHERE id=?', (str(cover), work_id))
+    service.images = ImageSearchService(None, cover.parent)
+    monkeypatch.setattr(service.images, 'search', lambda *args: pytest.fail('Preview must not upload to the provider'))
+    monkeypatch.setattr(services, 'metadata_refresh', service)
+    version = service._snapshot(work_id)['version']
+    url = f'/api/works/{work_id}/image-search-source?version={version}'
+    client = TestClient(app)
+    response = client.get(url)
+    assert response.status_code == 200 and response.content.startswith(b'\xff\xd8')
+    assert response.headers['content-type'] == 'image/jpeg'
+    db.execute('UPDATE works SET title=? WHERE id=?', ('Changed source', work_id))
+    assert client.get(url).status_code == 409
+    assert client.get(url.replace(version, 'invalid')).status_code == 422

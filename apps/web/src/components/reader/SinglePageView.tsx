@@ -8,12 +8,11 @@ type SinglePageViewProps = {
   direction: Direction;
   onFlip: (delta: number) => void;
   onToggleChrome: () => void;
-  retryToken: number;
-  onRetry: () => void;
+  onRetry: () => Promise<boolean>;
   emptyHint: string;
 };
 
-export function SinglePageView({ page, fit, zoom, direction, onFlip, onToggleChrome, retryToken, onRetry, emptyHint }: SinglePageViewProps) {
+export function SinglePageView({ page, fit, zoom, direction, onFlip, onToggleChrome, onRetry, emptyHint }: SinglePageViewProps) {
   if (!page) {
     return <p className="reader-empty">{emptyHint}</p>;
   }
@@ -42,11 +41,11 @@ export function SinglePageView({ page, fit, zoom, direction, onFlip, onToggleChr
         className={`reader-single-img fit-${fit}`}
         style={{ transform: `scale(${zoom})` }}
         src={page.src}
-          alternateSrc={page.alternateSrc}
+        alternateSrc={page.alternateSrc}
+        pageIndex={page.pageIndex}
         width={page.width}
         height={page.height}
         alt={`第 ${page.pageIndex} 页`}
-        retryToken={retryToken}
         onRetry={onRetry}
       />
     </div>

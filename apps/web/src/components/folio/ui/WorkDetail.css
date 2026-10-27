@@ -84,10 +84,8 @@
 .folio-work-detail-progress { height: 3px; margin: 22px 0; background: var(--folio-line); overflow: hidden; }
 .folio-work-detail-progress > i { display: block; height: 100%; background: var(--folio-red); transform-origin: left; transition: transform .35s ease; }
 .folio-work-detail-actions { display: grid; gap: 12px; margin-top: 24px; }
-.folio-work-detail-main-actions { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 10px; }
-.folio-work-detail-source-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.folio-work-detail-source-actions > :only-child { grid-column: 1 / -1; }
-.folio-work-detail-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 12px; border-top: 1px solid var(--folio-line); }
+.folio-work-detail-main-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.folio-work-detail-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 12px; border-top: 1px solid var(--folio-line); }
 :is(.folio-work-detail-main-actions, .folio-work-detail-tools) > :is(button, a) {
   min-height: 44px;
   padding: 0 14px;
@@ -104,8 +102,7 @@
   transition: background .18s ease, border-color .18s ease, color .18s ease;
 }
 .folio-work-detail-actions .is-primary { background: var(--folio-ink); border-color: var(--folio-ink); color: var(--folio-paper-bright); }
-.folio-work-detail-tools > :is(button, a) { min-width: 0; padding: 0 8px; border: 0; border-right: 1px solid var(--folio-line); }
-.folio-work-detail-tools > .folio-work-delete-trigger { border-right: 0; }
+.folio-work-detail-tools > :is(button, a) { min-width: 0; padding: 0 8px; font-size: 12px; gap: 6px; }
 .folio-work-detail-tools .folio-work-delete-inline-error { grid-column: 1 / -1; }
 .folio-work-detail-actions :is(.is-favorite, .folio-work-delete-trigger) { color: var(--folio-red); }
 :is(.folio-work-detail-main-actions, .folio-work-detail-tools) > :is(button, a):hover:not(:disabled) { background: var(--folio-red); border-color: var(--folio-red); color: var(--folio-paper-bright); }
@@ -129,3 +126,6 @@
   .folio-work-detail-tag-group a { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .folio-work-dialog::backdrop { animation: none; } }
+@media (max-width: 380px) {
+  .folio-work-detail-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

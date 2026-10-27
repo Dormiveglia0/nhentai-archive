@@ -75,7 +75,7 @@ for (const width of [1440, 390]) {
       expect(state.completed).toBeFalsy();
       expect(state.page_index).toBe(1);
       expect(state.page_count).toBe(prepared.pages.length + 1);
-      await page.getByRole("button", { name: "重试全部", exact: true }).click();
+      await page.getByRole("button", { name: "重试本页", exact: true }).click();
       await expect(page.locator(".reader-img-error")).toHaveCount(0);
       await expect(page.locator(".reader-counter")).toHaveText(new RegExp(`^1\\s*\\/\\s*${prepared.pages.length + 1}$`));
       await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth > 0)).toBe(true);

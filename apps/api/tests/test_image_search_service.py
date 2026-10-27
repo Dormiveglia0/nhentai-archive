@@ -113,6 +113,10 @@ def test_random_page_reads_one_versioned_page_without_copying_archive(tmp_path):
     service = ImageSearchService(Archive(), tmp_path)
     body, page = service.sample({'work': {'id': 1, 'page_count': 7}, 'file': {'id': 7}}, 'page', exclude=(2, 3, 4, 5))
     assert page == 6 and body.startswith(b'\xff\xd8')
+    _, selected = service.sample({'work': {'id': 1, 'page_count': 7}, 'file': {'id': 7}}, 'page', page_index=3)
+    assert selected == 3
+    with pytest.raises(ValueError, match='不可用'):
+        service.sample({'work': {'id': 1, 'page_count': 7}, 'file': {'id': 7}}, 'page', page_index=7)
 
 
 def test_large_jpeg_search_scales_at_decode_before_pixel_limit(monkeypatch):

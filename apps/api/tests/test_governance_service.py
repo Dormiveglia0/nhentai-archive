@@ -484,3 +484,44 @@ def test_manual_dictionary_choices_are_reflected_in_library_tags(tmp_path):
     assert artist['name'] == 'Writer' and artist['display'] == '作者译名'
     dictionary.sync_work_tags(work_id, [{'id': 555, 'type': 'artist', 'name': 'Other writer'}])
     assert [tag['name'] for tag in LibraryService(db).work(work_id)['tags'] if tag['type'] == 'artist'] == ['Writer']
+
+
+@pytest.mark.parametrize('ending', [' / ', ' /', ',', '；'])
+def test_manual_tag_fields_ignore_empty_final_separator_and_keep_embedded_slash(tmp_path, ending):
+    db, archive, service = _setup(tmp_path)
+    work_id = _import_work(db, archive, tmp_path, gallery_id=None)
+    service.apply(work_id, {'metadata': [
+        {'field': field, 'value': f'Fate/stay night / 第二项{ending}', 'source': 'manual'}
+        for field in ('artist', 'group', 'parody', 'character', 'tags')
+    ]})
+    for field in ('artist', 'group', 'parody', 'character', 'tags'):
+        kind = 'tag' if field == 'tags' else field
+        tags = db.fetchall('SELECT remote_name FROM work_tags WHERE work_id=? AND tag_type=? ORDER BY id', (work_id, kind))
+        assert [row['remote_name'] for row in tags] == ['Fate/stay night', '第二项']
+        assert db.fetchone('SELECT value FROM work_metadata WHERE work_id=? AND field=?', (work_id, field))['value'] == 'Fate/stay night / 第二项'
+
+
+def test_parody_character_fields_survive_remote_refresh_and_clear_in_comicinfo(tmp_path):
+    from app.services import comicinfo
+    from app.services.dictionary_service import DictionaryService
+    db, archive, service = _setup(tmp_path)
+    work_id = _import_work(db, archive, tmp_path, gallery_id=None,
+                           comic_info='<ComicInfo><Series>旧原作</Series><Characters>旧角色</Characters></ComicInfo>')
+    fields = {row['field']: row for row in service.work_governance(work_id)['metadata']['fields']}
+    assert fields['parody']['source_value'] == '旧原作'
+    assert fields['character']['source_value'] == '旧角色'
+    service.apply(work_id, {'metadata': [
+        {'field': 'parody', 'value': '人工原作 / ', 'source': 'manual'},
+        {'field': 'character', 'value': '人工角色 / ', 'source': 'manual'},
+    ]})
+    DictionaryService(db, None).sync_work_tags(work_id, [
+        {'id': 41, 'type': 'parody', 'name': '远端原作', 'slug': 'remote-original'},
+        {'id': 42, 'type': 'character', 'name': '远端角色', 'slug': 'remote-character'},
+    ])
+    assert {row['remote_name'] for row in db.fetchall('SELECT remote_name FROM work_tags WHERE work_id=?', (work_id,))} == {'人工原作', '人工角色'}
+    output = comicinfo.build_fields(service.work_governance(work_id))
+    assert output['Series'] == '人工原作' and output['Characters'] == '人工角色'
+    service.apply(work_id, {'metadata': [{'field': field, 'value': '', 'source': 'manual'} for field in ('parody', 'character')]})
+    cleared = comicinfo.build_fields(service.work_governance(work_id))
+    assert 'Series' not in cleared and 'Characters' not in cleared
+    assert not db.fetchall('SELECT remote_name FROM work_tags WHERE work_id=?', (work_id,))

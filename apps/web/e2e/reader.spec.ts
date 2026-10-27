@@ -4,7 +4,7 @@ const WORK_ID = process.env.E2E_WORK_ID ?? "1";
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`/#reader/${WORK_ID}`);
-  await expect(page.locator(".reader-counter")).toHaveText(/\d+\s*\/\s*[1-9]\d*/);
+  await expect(page.locator(".reader-counter")).toHaveText(/\d+\s*\/\s*[1-9]\d*/, { timeout: 30_000 });
 });
 
 test("显示页码计数并能下一页", async ({ page }) => {
@@ -135,9 +135,14 @@ test("阅读器退场未完成时浏览器返回仍能重新打开阅读器", as
   await expect(page.locator(".app-route-archive")).toHaveAttribute("aria-hidden", "true");
 });
 
-test("任一失败图片会批量重试当前所有失败页", async ({ page }) => {
+test("单页重试保留其他失败页及已加载页", async ({ page }) => {
   const attempts = new Map<string, number>();
   let available = false;
+  await page.route('**/api/discover/media?*', async route => {
+    const path = new URL(route.request().url()).searchParams.get('path') || '';
+    if (!available && /\/[12](?:t)?\./.test(path)) await route.abort();
+    else await route.continue();
+  });
   await page.route(new RegExp(`/api/works/${WORK_ID}/pages/\\d+(?:\\?.*)?$`), async (route) => {
     const path = new URL(route.request().url()).pathname;
     const pageIndex = Number(path.split("/").at(-1));
@@ -165,7 +170,8 @@ test("任一失败图片会批量重试当前所有失败页", async ({ page }) 
     await expect(image).toHaveClass(/reader-img-error/);
   }
   await expect(page.locator(".reader-img-error")).toHaveCount(2);
-  await page.keyboard.press("g");
+  await revealChrome(page);
+  await page.getByRole("button", { name: "跳转页码" }).click();
   await page.getByRole("textbox", { name: "目标页码" }).fill("1");
   await page.locator(".reader-webtoon [data-page-index='3']").evaluate(node => node.scrollIntoView({ block: "center" }));
   await expect(page.locator(".reader-counter")).toHaveText(/^3\s*\//);
@@ -174,8 +180,10 @@ test("任一失败图片会批量重试当前所有失败页", async ({ page }) 
   await expect(page.locator(".reader-img-error[data-page-index='1']")).toBeInViewport();
   const failedPaths = await page.locator(".reader-img-error").evaluateAll((items, workId) => items.map((item) => `/api/works/${workId}/pages/${item.getAttribute("data-page-index")}`), WORK_ID);
   available = true;
-  await page.getByRole("button", { name: "重试全部" }).first().click();
-  await expect(page.locator(".reader-img-error")).toHaveCount(0);
+  await page.getByRole("button", { name: "重试本页" }).first().click();
+  await expect(page.locator(".reader-img-error")).toHaveCount(1);
+  expect(attempts.get(failedPaths[1])).toBe(1);
+  await page.locator(".reader-image-frame").filter({ has: page.locator("[data-page-index='2']") }).getByRole("button", { name: "重试本页" }).click();
   for (const index of [1, 2]) {
     const image = page.locator(`.reader-webtoon img[data-page-index='${index}']`);
     await image.scrollIntoViewIfNeeded();

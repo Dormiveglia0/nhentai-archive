@@ -80,7 +80,7 @@ class ImageSearchService:
         self._rate_limited = False
         self._cache = OrderedDict()
 
-    def sample(self, snapshot, mode, exclude=()):
+    def sample(self, snapshot, mode, exclude=(), page_index=None):
         if mode == 'cover':
             source = Path(snapshot['work'].get('cover_path') or '')
             path = source.resolve()
@@ -96,15 +96,19 @@ class ImageSearchService:
                  if 1 < row['page_index'] < snapshot['work']['page_count'] and row['page_index'] not in exclude]
         if not pages:
             raise ValueError('没有可抽取的独立内页')
-        page = random.SystemRandom().choice(pages)
+        if page_index is not None and page_index not in pages:
+            raise ValueError('搜索源内页已不可用，请重新搜图')
+        page = page_index if page_index is not None else random.SystemRandom().choice(pages)
         body, _ = self.archive.read_page(snapshot['work']['id'], page, source_revision=self.archive.cache.revision(source))
         return prepare_image(body), page
 
-    def lookup(self, snapshot, mode, cancelled=lambda: False):
+    def lookup(self, snapshot, mode, cancelled=lambda: False, on_sample=None):
         with self._condition:
             if self._blocked_until > time.monotonic():
                 raise self._cooldown_error()
         body, page = self.sample(snapshot, mode)
+        if on_sample:
+            on_sample(body, page)
         return self.search(body, cancelled), body, page
 
     def _cooldown_error(self):

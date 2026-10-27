@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, type DictionaryCandidate } from "../../lib/api";
 
-const separator = /\s+\/\s+|[,，;；\n]/;
+const separator = /\s+\/(?:\s+|$)|[,，;；\n]/;
 const languageNames: Record<string, string> = { chinese: '中文', japanese: '日文', english: '英文' };
 const languageAliases: Record<string, string> = { zh: 'chinese', 'zh-cn': 'chinese', 'zh-tw': 'chinese', '中文': 'chinese', ja: 'japanese', jp: 'japanese', '日文': 'japanese', '日语': 'japanese', en: 'english', '英文': 'english', '英语': 'english' };
 function languageKey(value: string) {
@@ -14,6 +14,7 @@ export function DictionaryFieldInput({ kind, value, onChange, label }: { kind: s
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [error, setError] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const token = value.split(separator).slice(-1)[0]?.trim() ?? '';
   useEffect(() => {
@@ -29,11 +30,14 @@ export function DictionaryFieldInput({ kind, value, onChange, label }: { kind: s
   function pick(item: DictionaryCandidate) {
     const parts = value.split(separator).map(part => part.trim());
     parts[parts.length - 1] = item.name || item.slug || item.display || '';
-    onChange([...new Set(parts.filter(Boolean))].join(' / '));
+    const next = [...new Set(parts.filter(Boolean))].join(' / ') + ' / ';
+    onChange(next);
     setOpen(false);
+    input.current?.focus();
+    requestAnimationFrame(() => input.current?.setSelectionRange(next.length, next.length));
   }
   return <div className="folio-governance-suggest">
-    <textarea className="folio-governance-field-input" aria-label={label} value={value} rows={2} role="combobox" aria-autocomplete="list" aria-expanded={open && items.length > 0} aria-controls={id} aria-activedescendant={open && items[active] ? `${id}-${active}` : undefined}
+    <textarea ref={input} className="folio-governance-field-input" aria-label={label} value={value} rows={2} role="combobox" aria-autocomplete="list" aria-expanded={open && items.length > 0} aria-controls={id} aria-activedescendant={open && items[active] ? `${id}-${active}` : undefined}
       onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onChange={event => { onChange(event.target.value); setItems([]); setActive(0); setOpen(true); }}
       onKeyDown={event => {
         if (event.key === 'Escape') { setOpen(false); return; }

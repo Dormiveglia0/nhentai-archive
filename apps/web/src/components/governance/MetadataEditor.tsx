@@ -143,7 +143,7 @@ export function MetadataCard({
       <div className="folio-governance-field-final">
         <span className="folio-governance-field-label">本地最终值</span>
         {field.field === 'language' ? <LanguageFieldInput value={edit?.value ?? ''} onChange={value => onChange({ value, source: 'manual' })} />
-          : ['artist', 'group', 'tags'].includes(field.field) ? <DictionaryFieldInput kind={field.field === 'tags' ? 'tag' : field.field} label={`本地最终值：${field.label}`} value={edit?.value ?? ''} onChange={value => onChange({ value, source: 'manual' })} />
+          : ['artist', 'group', 'parody', 'character', 'tags'].includes(field.field) ? <DictionaryFieldInput kind={field.field === 'tags' ? 'tag' : field.field} label={`本地最终值：${field.label}`} value={edit?.value ?? ''} onChange={value => onChange({ value, source: 'manual' })} />
           : <AutoGrowTextarea label={`本地最终值：${field.label}`} value={edit?.value ?? ''} onChange={value => onChange({ value, source: 'manual' })} placeholder="未设置" />}
 
       </div>

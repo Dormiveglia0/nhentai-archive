@@ -16,15 +16,37 @@
 .folio-upload-success { display: flex; gap: 12px; align-items: start; margin: 0 0 24px; font-size: 14px; overflow-wrap: anywhere; }
 .folio-upload-success svg { flex-shrink: 0; margin-top: 2px; color: var(--folio-red); }
 .folio-upload-success small { display: block; margin-top: 8px; font-size: 12px; color: var(--folio-muted); }
+.folio-upload-progress { margin-top: 24px; padding: 18px; border: 1px solid var(--folio-line); background: var(--folio-paper-bright); }
+.folio-upload-progress > div { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
+.folio-upload-progress strong { font-weight: 500; }
+.folio-upload-progress :is(small, span) { color: var(--folio-muted); font-variant-numeric: tabular-nums; }
+.folio-upload-progress progress { appearance: none; width: 100%; height: 4px; margin: 14px 0 10px; border: 0; background: var(--folio-line); }
+.folio-upload-progress progress::-webkit-progress-bar { background: var(--folio-line); }
+.folio-upload-progress progress::-webkit-progress-value { background: var(--folio-red); }
+.folio-upload-progress progress::-moz-progress-bar { background: var(--folio-red); }
+.folio-upload-imported { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 20px; padding-bottom: 24px; }
+.folio-upload-cover { display: grid; place-items: center; min-height: 110px; gap: 8px; overflow: hidden; background: var(--folio-paper-deep); color: var(--folio-muted); }
+.folio-upload-cover img { display: block; width: 100%; height: auto; max-height: 150px; object-fit: contain; }
+.folio-upload-cover button { min-height: 44px; background: transparent; border: 0; color: inherit; font-size: 12px; }
+.folio-upload-imported .folio-upload-success { margin: 0; }
+.folio-upload-imported > div > p:last-child { font-size: 12px; color: var(--folio-muted); line-height: 1.7; }
+.folio-upload-field-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; padding: 0 0 16px; border-bottom: 1px solid var(--folio-line); }
+.folio-upload-field-heading h3 { margin: 0; font-size: 16px; font-weight: 500; }
+.folio-upload-field-heading span { color: var(--folio-muted); font-size: 12px; }
 .folio-upload-tabs { display: flex; gap: 24px; margin-bottom: 20px; border-bottom: 1px solid var(--folio-line); }
 .folio-upload-tabs button { min-height: 44px; padding: 8px 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--folio-muted); font-size: 14px; }
 .folio-upload-tabs button[aria-pressed="true"] { color: var(--folio-red); border-bottom-color: var(--folio-red); }
 .folio-upload .folio-scrape-embedded { width: auto; max-height: none; padding: 0; margin: 0; border: 0; overflow: visible; background: transparent; }
 .folio-upload .folio-scrape-heading { padding-top: 16px; border: 0; }
+.folio-upload .folio-scrape-confirm { position: static; padding: 16px 0 0; }
 .folio-upload .folio-scrape-embedded h3 { margin: 0; padding: 0; border: 0; }
 @media (max-width: 700px) {
   .folio-library-toolbar-top { flex-wrap: wrap; gap: 8px; }
   .folio-library-toolbar-top > form { flex-basis: 100%; }
   .folio-library-toolbar-top > button { margin-left: auto; }
   .folio-upload-body { padding: 20px 18px; }
+  .folio-upload .folio-governance-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .folio-upload .folio-governance-field-cell:nth-child(odd) { border-right: 0; }
+  .folio-upload .folio-governance-field-card { padding: 18px 0; }
+  .folio-upload-imported { grid-template-columns: 70px minmax(0, 1fr); gap: 14px; }
 }

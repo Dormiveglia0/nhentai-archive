@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from app.api.schemas import (
     GovernanceApplyRequest,
@@ -92,6 +92,16 @@ def metadata_refresh_preview(payload: MetadataRefreshPreviewRequest):
         return services.metadata_refresh.preview(payload.work_ids, payload.gallery_ids, payload.queries, payload.bind, payload.item_ids, payload.image_search)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/works/{work_id}/image-search-source")
+def image_search_source(work_id: int, version: str = Query(pattern=r'^[a-f0-9]{64}$'),
+                        page_index: int | None = Query(default=None, ge=2), item_id: int | None = Query(default=None, gt=0)):
+    try:
+        body = services.metadata_refresh.image_search_source(work_id, version, page_index, item_id)
+        return Response(body, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=60'})
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/governance/metadata-refresh/apply")

@@ -211,7 +211,7 @@
   .folio-gallery-actions { justify-content: center; }
   .folio-gallery-hero-copy h1 { font-size: clamp(28px, 9vw, 40px); }
   .folio-gallery-facts { text-align: left; }
-  .folio-gallery-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .folio-gallery-actions { display: grid; }
   .folio-gallery-actions :is(button, a) { min-width: 0; }
 
   .folio-gallery-section-head {
@@ -243,6 +243,8 @@
 
 @media (max-width: 380px) {
   .folio-gallery-actions { grid-template-columns: minmax(0, 1fr); }
+  .folio-gallery-manage-actions { gap: 6px; }
+  .folio-gallery-manage-actions :is(button, a) { padding-inline: 6px; gap: 5px; }
   .folio-gallery-section-head > small { display: none; }
   .folio-gallery-preview-actions { align-items: stretch; flex-direction: column; padding: 10px 0; }
   .folio-gallery-preview-actions button { width: 100%; }

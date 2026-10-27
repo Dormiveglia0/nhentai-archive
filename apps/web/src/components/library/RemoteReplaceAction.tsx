@@ -18,8 +18,7 @@ export function RemoteReplaceAction({ workId }: { workId: number }) {
     finally { setBusy(false); }
   }
   return <>
-    <button type="button" onClick={() => setOpen(true)} disabled={queued}><RefreshCw size={16} />{queued ? "替换已入队" : "远端替代"}</button>
-    {queued ? <a href="#tasks">查看替换任务</a> : null}
+    {queued ? <a href="#tasks" title="替换已入队，查看任务"><RefreshCw size={16} />替换任务</a> : <button type="button" onClick={() => setOpen(true)}><RefreshCw size={16} />远端替代</button>}
     {open ? <dialog ref={ref} className="folio-modal folio-work-delete-dialog" aria-labelledby={titleId} aria-busy={busy}>
       <header><h2 id={titleId}>用远端替换本地版本</h2></header>
       <p>下载并校验绑定的远端归档后，替换本地文件。保留收藏和作品信息，阅读进度重置。原文件在同一目录保留 24 小时，到期自动删除；可在任务详情查看备份路径和到期时间。</p>

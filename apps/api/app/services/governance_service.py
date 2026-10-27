@@ -28,6 +28,8 @@ METADATA_FIELDS = {
     "pretty_title": {"label": "整理标题", "work": "pretty_title", "comic": "LocalizedSeries"},
     "artist": {"label": "作者", "tag_type": "artist", "comic": "Writer"},
     "group": {"label": "社团", "tag_type": "group", "comic": "Publisher"},
+    "parody": {"label": "原作", "tag_type": "parody", "comic": "Series"},
+    "character": {"label": "角色", "tag_type": "character", "comic": "Characters"},
     "language": {"label": "语言", "work": "language", "tag_type": "language", "comic": "LanguageISO"},
     "tags": {"label": "标签", "tag_type": "tag", "comic": "Tags"},
     "summary": {"label": "简介", "comic": "Summary"},
@@ -278,6 +280,8 @@ class GovernanceService:
                 value = row.get("value")
                 if value is not None:
                     value = str(value)
+                if field in {"artist", "group", "parody", "character", "language", "tags"}:
+                    value = " / ".join(dict.fromkeys(part.strip() for part in re.split(r"\s+/(?:\s+|$)|[,，;；\n]", value or "") if part.strip()))
                 conn.execute(
                     """
                     INSERT INTO work_metadata (work_id, field, value, source, source_value, updated_at)
@@ -290,7 +294,7 @@ class GovernanceService:
                     """,
                     (work_id, field, value, source, source_values.get(field)),
                 )
-                if field in {"artist", "group", "language", "tags"}:
+                if field in {"artist", "group", "parody", "character", "language", "tags"}:
                     self._save_field_tags(conn, work_id, field, value, source)
                 saved += 1
             conn.execute("UPDATE works SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (work_id,))
@@ -318,7 +322,7 @@ class GovernanceService:
 
     def _save_field_tags(self, conn, work_id, field, value, source):
         from app.services.dictionary_service import normalize_key
-        parts = list(dict.fromkeys(part.strip() for part in re.split(r"\s+/\s+|[,，;；\n]", value or "") if part.strip()))
+        parts = list(dict.fromkeys(part.strip() for part in re.split(r"\s+/(?:\s+|$)|[,，;；\n]", value or "") if part.strip()))
         if len(parts) > 200:
             raise ValueError("单项不能超过200个词条")
         kind = "tag" if field == "tags" else field
@@ -1103,7 +1107,7 @@ class GovernanceService:
             return self._stringify(payload.get("num_pages") or payload.get("page_count"))
         if field == "published_at":
             return self._format_timestamp(payload.get("upload_date"))
-        if field in {"artist", "group", "language", "tags"}:
+        if field in {"artist", "group", "parody", "character", "language", "tags"}:
             tag_type = {"tags": "tag"}.get(field, field)
             values = [
                 self._stringify(tag.get("name") or tag.get("slug"))

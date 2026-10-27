@@ -60,6 +60,13 @@ export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onAppli
     } finally { if (current === revision.current) { setBusy(false); setApplying(false); onBusyChange?.(false); } }
   }
 
+  const savedSample = chosen?.image_search?.sample_page;
+  const searchSource = preview?.image_source ?? (preview && chosen?.image_search ? {
+    mode: savedSample ? "page" : "cover", page_index: savedSample || 1,
+    url: `/api/works/${workId}/image-search-source?${new URLSearchParams({ version: preview.version,
+      ...(savedSample ? { page_index: String(savedSample) } : {}), ...(itemId ? { item_id: String(itemId) } : {}) })}`,
+  } : searchMode === "cover" ? { mode: "cover", page_index: 1, url: `/api/works/${workId}/cover?w=256` } : null);
+
   const content = <>
     <header className="folio-scrape-heading">
       <div><h3>{embedded ? "匹配远端作品" : "刮削元数据"}</h3><p>查找作品后核对字段差异，确认后再应用。</p></div>
@@ -67,7 +74,7 @@ export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onAppli
     </header>
     <form className="folio-scrape-search" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void search(); }}>
       <label><span>作品名称或 ID</span><input ref={input} data-dialog-focus={!embedded || undefined} autoFocus={!embedded} placeholder="输入标题、作者关键词或远端 ID" maxLength={240} value={query} disabled={busy}
-        onChange={event => { revision.current++; setQuery(event.target.value); setPreview(null); setChosen(null); setError(""); setNotice(""); }} /></label>
+        onChange={event => { revision.current++; setQuery(event.target.value); setSearchMode(undefined); setPreview(null); setChosen(null); setError(""); setNotice(""); }} /></label>
       <button type="submit" disabled={busy || !query.trim()}><Search size={16} />{busy && !applying ? "搜索中" : "搜索"}</button>
     </form>
     <div className="folio-scrape-image-search">
@@ -76,6 +83,10 @@ export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onAppli
         <button type="button" disabled={busy} onClick={() => void search("page")}><Shuffle size={16} />随机内页</button>
       </div>
       <p>搜图会将一张压缩图片发送至 soutubot.moe，用于查找 nhentai 作品。</p>
+      {searchSource ? <figure className="folio-scrape-source">
+        <img src={searchSource.url} alt="本次搜图来源" className={blurCovers ? "folio-media-blurred" : undefined} />
+        <figcaption><strong>本次搜索源</strong><span>{searchSource.mode === "page" ? `第 ${searchSource.page_index} 页 · 随机内页` : "作品封面"}</span></figcaption>
+      </figure> : null}
     </div>
     {error ? <p className="folio-scrape-message folio-scrape-error" role="alert"><AlertTriangle size={16} />{error}</p> : null}
     <div className="folio-scrape-status" role="status" aria-live="polite">

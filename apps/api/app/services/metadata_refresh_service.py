@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
@@ -88,8 +89,12 @@ class MetadataRefreshService:
             gallery_id = (gallery_ids or {}).get(work_id)
             if query.isdecimal():
                 gallery_id, query = int(query), ""
+            image_source = {}
+            def show_sample(body, page):
+                image_source.update(mode=image_search, page_index=page or 1,
+                                    url='data:image/jpeg;base64,' + base64.b64encode(body).decode('ascii'))
             try:
-                candidates, reason = (self._image_candidates(snapshot, image_search) if image_search
+                candidates, reason = (self._image_candidates(snapshot, image_search, on_sample=show_sample) if image_search
                                       else self._candidates(snapshot, query, gallery_id))
                 match = candidates[0] if candidates else None
                 reason = match["reason"] if match else reason
@@ -98,7 +103,8 @@ class MetadataRefreshService:
             work = snapshot["work"]
             result.append({"work": {key: work.get(key) for key in ("id", "title", "source", "remote_gallery_id", "page_count")},
                            "version": snapshot["version"], "config": snapshot["config"], "query": query,
-                           "match": match, "candidates": candidates, "reason": reason})
+                           "match": match, "candidates": candidates, "reason": reason,
+                           **({"image_source": image_source} if image_source else {})})
         ready = [row for row in result if row["match"] and row["match"]["eligible"]]
         return {"result": result, "summary": {
             "works": len(result), "ready": len(ready),
@@ -107,6 +113,15 @@ class MetadataRefreshService:
             "review": sum(bool(row["match"]) and not row["match"]["eligible"] for row in result),
             "unmatched": sum(not row["match"] for row in result),
         }}
+
+    def image_search_source(self, work_id, version, page_index=None, item_id=None):
+        snapshot = self._snapshot(work_id, item_id)
+        if snapshot['version'] != version or not self.images:
+            raise ValueError('搜索来源已变化，请重新搜图')
+        body, _ = self.images.sample(snapshot, 'page' if page_index is not None else 'cover', page_index=page_index)
+        if self._snapshot(work_id, item_id)['version'] != version:
+            raise ValueError('搜索来源已变化，请重新搜图')
+        return body
 
     def _reference(self, snapshot):
         work, file = snapshot["work"], snapshot["file"]
@@ -151,10 +166,10 @@ class MetadataRefreshService:
                                if isinstance(row, dict) and isinstance(row.get("id"), int) and row["id"] > 0})
         return self._rank_candidates(snapshot, list(candidates.values()), bind), None if candidates else "未找到远端候选"
 
-    def _image_candidates(self, snapshot, mode, bind=None, cancelled=lambda: False):
+    def _image_candidates(self, snapshot, mode, bind=None, cancelled=lambda: False, on_sample=None):
         if not self.images:
             raise ImageSearchError('当前来源不支持搜图')
-        hits, body, page = self.images.lookup(snapshot, mode, cancelled)
+        hits, body, page = self.images.lookup(snapshot, mode, cancelled, on_sample)
         candidates = []
         for hit in hits:
             if cancelled():
@@ -303,13 +318,13 @@ class MetadataRefreshService:
                   ("title_japanese", "副标题", work.get("title_japanese"), titles["japanese"]),
                   ("pretty_title", "整理标题", work.get("pretty_title"), titles["pretty"]),
                   ("language", "语言", local_language, language), ("pages", "页数", work["page_count"], _page_count(payload))]
-        for kind, label in (("artist", "作者"), ("group", "社团")):
+        for kind, label in (("artist", "作者"), ("group", "社团"), ("parody", "原作"), ("character", "角色")):
             local = list(dict.fromkeys(tag.get("remote_name") or tag.get("remote_slug") for tag in snapshot["tags"] if tag["tag_type"] == kind))
             decision = decisions.get(kind)
             if decision and decision['source'] in {'manual', 'current'}:
-                local = [value.strip() for value in re.split(r'[,，;；\n]+', decision['value'] or '') if value.strip()]
+                local = [value.strip() for value in re.split(r'\s+/(?:\s+|$)|[,，;；\n]+', decision['value'] or '') if value.strip()]
             remote = list(dict.fromkeys(tag.get("name") or tag.get("slug") for tag in payload.get("tags", []) if tag.get("type") == kind))
-            if local and remote and not {_normalize_title(v) for v in local} & {_normalize_title(v) for v in remote} and not visual_identity:
+            if kind in {"artist", "group"} and local and remote and not {_normalize_title(v) for v in local} & {_normalize_title(v) for v in remote} and not visual_identity:
                 automatic.append(f"{label}不一致")
             fields.append((kind, label, ", ".join(filter(None, local)) or None, ", ".join(filter(None, remote)) or None))
         for field, label, local, remote in fields:
@@ -414,7 +429,7 @@ class MetadataRefreshService:
                     (work["id"], linked, "unverified" if page_match else "incompatible", None if page_match else "本地与远端页数不同，仅使用本地阅读", page_match, page_match))
             values = {"title": titles["english"], "title_japanese": titles["japanese"], "pretty_title": titles["pretty"],
                       "language": _remote_language(payload)}
-            for kind in ("artist", "group", "tag"):
+            for kind in ("artist", "group", "parody", "character", "tag"):
                 values["tags" if kind == "tag" else kind] = ", ".join(tag.get("name") or tag.get("slug") or "" for tag in tags if tag.get("type") == kind) or None
             for field, value in values.items():
                 if value:

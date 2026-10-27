@@ -102,26 +102,25 @@ export function GalleryHero({
           </dl>
 
           <div className="folio-gallery-actions">
+            <div className="folio-gallery-read-actions">
             <a className="is-primary" href={readHref}>
               <BookOpen size={17} />
               <span>{detail.imported ? "阅读本地" : "在线阅读"}</span>
             </a>
+            {detail.imported && detail.work_id ? <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id })}><BookOpen size={16} />阅读远端</a> : <button type="button" onClick={onEnqueue} disabled={importing || queued} aria-busy={importing}>
+              {importing ? <LoaderCircle className="folio-gallery-spinner" size={16} /> : <Download size={16} />}<span>{queued ? "已加入队列" : importing ? "正在加入" : "加入导入队列"}</span>
+            </button>}
+            </div>
             {detail.imported && detail.work_id ? (
-              <>
-                <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id })}><BookOpen size={16} />远端</a>
-                <RemoteReplaceAction workId={detail.work_id} />
+              <div className="folio-gallery-manage-actions">
                 <a href={pageHref({ name: "governance", workId: detail.work_id })}>
                   <PenTool size={16} />
                   <span>编辑信息</span>
                 </a>
+                <RemoteReplaceAction workId={detail.work_id} />
                 <WorkDeleteAction workId={detail.work_id} title={title} onDeleted={onDeleted} />
-              </>
-            ) : (
-              <button type="button" onClick={onEnqueue} disabled={importing || queued} aria-busy={importing}>
-                {importing ? <LoaderCircle className="folio-gallery-spinner" size={16} /> : <Download size={16} />}
-                <span>{queued ? "已加入队列" : importing ? "正在加入" : "加入导入队列"}</span>
-              </button>
-            )}
+              </div>
+            ) : null}
           </div>
         </m.div>
       </div>

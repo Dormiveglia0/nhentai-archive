@@ -99,13 +99,14 @@ export function useReaderData(source: ReaderSource) {
             setWork(nextWork);
             setPageIndex(clamp(nextState.page_index || 1, 1, Math.max(nextWork.page_count, 1)));
             setCompleted(Boolean(nextState.completed) && nextState.page_count === nextWork.page_count);
-            if (nextWork.remote_gallery_id) void Promise.all([api.gallery(nextWork.remote_gallery_id), snapshot]).then(([detail, source]) => {
+            if (nextWork.remote_gallery_id) void api.gallery(nextWork.remote_gallery_id).then(detail => {
               if (request !== loadRequest.current || (localCount !== null && detail.page_count !== localCount) || detail.pages?.length !== nextWork.page_count || detail.page_count !== nextWork.page_count || !detail.pages.every(page => page.url)) return;
               remoteReady = true; setGallery(detail); setLoading(false); setError(null);
-              if (!localReady && source?.source_revision) {
+              void snapshot.then(source => {
+                if (request !== loadRequest.current || localReady || !source?.source_revision) return;
                 setSourceRevision(source.source_revision);
                 setSessionSource({ kind: "local", id: stableSource.workId, sourceRevision: source.source_revision });
-              }
+              });
             }).catch(() => undefined);
             let prepared = await preparation;
             while (!["ready", "direct", "failed", "cancelled"].includes(prepared.status)) {

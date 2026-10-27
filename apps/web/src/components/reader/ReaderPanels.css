@@ -404,45 +404,6 @@
 .reader-jump-footer .reader-jump-submit { border-color: #ad382e; background: #ad382e; color: #faf7ef; }
 .reader-jump-footer .reader-jump-submit:disabled { opacity: .35; }
 
-.reader-img-error {
-  min-width: min(70vw, 380px);
-  min-height: 42vh;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  border: 1px solid var(--reader-line);
-  background: rgba(238,232,218,.025);
-  color: var(--reader-muted);
-  font-size: 12px;
-  position: relative;
-  z-index: 3;
-}
-
-.reader-img-error button {
-  min-height: 40px;
-  padding: 0 13px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--reader-line-strong);
-  background: transparent;
-  color: var(--reader-paper);
-}
-
-.reader-img-error.reader-webtoon-img,
-.reader-img-error.reader-single-img {
-  display: flex;
-  object-fit: unset;
-  max-width: calc(100vw - 32px);
-  text-align: center;
-}
-
-.reader-image-pending { min-height: 42vh; display: grid; place-items: center; color: var(--reader-muted); font-size: 12px; }
-.reader-image-pending.reader-webtoon-img, .reader-image-pending.reader-single-img { display: grid; }
-
 @media (max-width: 720px) {
   .reader-panel { width: calc(100vw - 24px); right: 12px; }
   .reader-thumb-layout { padding: 72px 16px 22px; align-items: flex-start; }

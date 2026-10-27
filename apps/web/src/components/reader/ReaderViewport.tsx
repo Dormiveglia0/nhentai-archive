@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { Direction, Fit, Mode, ReaderPageItem } from "./readerHelpers";
 import { SinglePageView } from "./SinglePageView";
@@ -35,12 +35,8 @@ export function ReaderViewport({
   onToggleChrome,
   onPrepareRetry,
 }: ReaderViewportProps) {
-  const [retryToken, setRetryToken] = useState(0);
   const emptyHint = isRemote ? "远端详情未返回可阅读页面 URL。" : "此作品没有可读取页面。";
   const current = pages.find((page) => page.pageIndex === pageIndex) ?? pages[0] ?? null;
-  const retry = async () => {
-    if (await onPrepareRetry()) setRetryToken((value) => value + 1);
-  };
 
   return (
     <div className="reader-viewport">
@@ -53,8 +49,7 @@ export function ReaderViewport({
           fit={fit}
           onReachPage={onReachPage}
           onToggleChrome={onToggleChrome}
-          retryToken={retryToken}
-          onRetry={() => void retry()}
+          onRetry={onPrepareRetry}
           emptyHint={emptyHint}
         />
       ) : (
@@ -65,8 +60,7 @@ export function ReaderViewport({
           direction={direction}
           onFlip={onFlip}
           onToggleChrome={onToggleChrome}
-          retryToken={retryToken}
-          onRetry={() => void retry()}
+          onRetry={onPrepareRetry}
           emptyHint={emptyHint}
         />
       )}

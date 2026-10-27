@@ -9,12 +9,11 @@ type WebtoonViewProps = {
   fit: Fit;
   onReachPage: (pageIndex: number) => void;
   onToggleChrome: () => void;
-  retryToken: number;
-  onRetry: () => void;
+  onRetry: () => Promise<boolean>;
   emptyHint: string;
 };
 
-export function WebtoonView({ pages, pageIndex, fit, onReachPage, onToggleChrome, retryToken, onRetry, emptyHint }: WebtoonViewProps) {
+export function WebtoonView({ pages, pageIndex, fit, onReachPage, onToggleChrome, onRetry, emptyHint }: WebtoonViewProps) {
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
   const observerRef = useRef<IntersectionObserver | null>(null);
   // -1 哨兵:确保进入 webtoon 时下方“外部跳页”effect 至少滚动一次到当前页,
@@ -106,7 +105,6 @@ export function WebtoonView({ pages, pageIndex, fit, onReachPage, onToggleChrome
           height={page.height}
           alt={`第 ${page.pageIndex} 页`}
           loading={page.pageIndex >= pageIndex - 1 && page.pageIndex <= pageIndex + 4 ? "eager" : "lazy"}
-          retryToken={retryToken}
           onRetry={onRetry}
         />
       ))}

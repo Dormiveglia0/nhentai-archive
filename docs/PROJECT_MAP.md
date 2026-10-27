@@ -155,3 +155,10 @@
 
 后端：`PYTHONPATH=apps/api .venv/bin/pytest apps/api/tests -q`。`tests/conftest.py` 在加载应用前分配临时数据根，禁止用正式数据跑测试。
 前端：`npm --prefix apps/web run build`、`git diff --check`，以及隔离真实副本的 Playwright；真实写入/迁移/SMTP检查必须满足各用例的 `/tmp` 目录约束。
+
+## 上传、整理与阅读反馈（2026-10-27）
+
+- 上传进度位于 `UploadDialog` / `api.uploadArchive`，区分传输和校验导入；上传后封面和手动字段复用正式整理卡片，不再维护简化字段列表。
+- 原作 `parody` 与角色 `character` 贯通整理、上传、词典建议、远端字段比较与人工保护、扫描和 ComicInfo `Series` / `Characters` 导出回写；多值输入末尾分隔符在服务端归一化，保留词条内部斜线。
+- `MetadataRefreshService.preview` 通过抽样回调返回本次已压缩搜索图片，前端显示封面或具体页码，无候选或上游拒绝仍可核对来源；历史审批用 `GET /api/works/{id}/image-search-source` 按来源版本读取原抽样页，批处理不存储图片数据。
+- `ReaderImage` 独立维护逐页等待、慢加载、失败、重试和双来源竞速；`ReaderViewport` 不再用全局重试计数。保留连续阅读的原始页图与尺寸锚定，工具集中于底部；远端可读页面不等待本地版本探测，读取请求有超时退出。

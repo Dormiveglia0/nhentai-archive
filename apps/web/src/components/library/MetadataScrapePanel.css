@@ -21,6 +21,11 @@
 .folio-scrape-image-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .folio-scrape-image-actions > button { min-width: 112px; }
 .folio-scrape-image-search > p { margin: 9px 0 0; color: var(--folio-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.folio-scrape-source { display: flex; align-items: center; gap: 16px; margin: 16px 0 0; padding: 14px; border: 1px solid var(--folio-line); background: var(--folio-paper-bright); }
+.folio-scrape-source img { display: block; width: 76px; height: 104px; object-fit: contain; background: var(--folio-paper-deep); }
+.folio-scrape-source figcaption { display: grid; gap: 9px; font-size: 12px; }
+.folio-scrape-source strong { font-weight: 500; color: var(--folio-ink); }
+.folio-scrape-source figcaption > span { color: var(--folio-muted); }
 .folio-scrape-message { display: flex; align-items: start; gap: 8px; margin-block: 14px; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .folio-scrape-message svg { flex-shrink: 0; margin-top: 3px; color: var(--folio-red); }
 .folio-scrape-message.is-loading { color: var(--folio-muted); padding-left: 12px; border-left: 2px solid var(--folio-red); }

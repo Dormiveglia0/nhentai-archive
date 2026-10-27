@@ -25,7 +25,7 @@ export function sourceLabel(source: string): string {
 export function splitValues(value?: string | null): string[] {
   if (!value) return [];
   return value
-    .split(" / ")
+    .split(/\s+\/(?:\s+|$)|[,，;；\n]/)
     .map((part) => part.trim())
     .filter(Boolean);
 }

@@ -577,6 +577,7 @@ export type MetadataRefreshPreview = {
     query: string;
     config: { auto_bind: boolean; language_mode: "any" | "strict" | "prefer"; language: string };
     candidates: MetadataRefreshMatch[];
+    image_source?: { mode: "cover" | "page"; page_index: number; url: string };
   }>;
   summary: {
     works: number;
@@ -1222,7 +1223,10 @@ function clearDiscoverCache<T>(value: T): T {
 }
 
 export async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, options);
+  const response = await fetch(url, options).catch(error => {
+    if (error instanceof DOMException && error.name === "TimeoutError") throw new Error("请求超时，请重试。");
+    throw error;
+  });
   if (!response.ok) {
     if (response.status === 401 && url !== "/api/auth/login") {
       window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
@@ -1284,7 +1288,7 @@ async function cachedDiscoverRequest<T>(url: string, ttlMs = 60_000): Promise<T>
   const cached = DISCOVER_CACHE.get(url);
   if (cached?.promise) return cached.promise as Promise<T>;
   if (cached && cached.expiresAt > now) return cached.value as T;
-  const promise = request<T>(url)
+  const promise = request<T>(url, { signal: AbortSignal.timeout(30_000) })
     .then((value) => {
       if (DISCOVER_CACHE.get(url)?.promise === promise) DISCOVER_CACHE.set(url, { expiresAt: Date.now() + ttlMs, value });
       return value;
@@ -1599,12 +1603,25 @@ export const api = {
     query.set("page", String(params.page ?? 1));
     return request<DerivedInventory>(`/api/files/derived?${query}`);
   },
-  uploadArchive: (file: File, libraryId: string) => request<{
-    work_id: number; title: string; filename: string; page_count: number; warnings: string[];
-    metadata: Record<string, string>;
-  }>(`/api/library/upload?${new URLSearchParams({ filename: file.name, library_id: libraryId })}`, {
-    method: "POST", headers: { "Content-Type": "application/zip" }, body: file,
-  }),
+  uploadArchive: (file: File, libraryId: string, onProgress?: (loaded: number, total: number) => void) =>
+    new Promise<{ work_id: number; title: string; filename: string; page_count: number; warnings: string[]; metadata: Record<string, string> }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/library/upload?${new URLSearchParams({ filename: file.name, library_id: libraryId })}`);
+      xhr.setRequestHeader("Content-Type", "application/zip");
+      xhr.responseType = "json";
+      xhr.upload.onprogress = event => onProgress?.(event.loaded, event.lengthComputable ? event.total : file.size);
+      xhr.upload.onload = () => onProgress?.(file.size, file.size);
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) resolve(xhr.response);
+        else {
+          if (xhr.status === 401) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+          reject(new Error(String(xhr.response?.detail?.message || xhr.response?.detail || `上传失败（${xhr.status}）`)));
+        }
+      };
+      xhr.onerror = () => reject(new Error("上传连接中断，请检查网络后重试。"));
+      xhr.onabort = () => reject(new Error("上传已中止。"));
+      xhr.send(file);
+    }),
   filesInventory: (params: FileInventoryParams = {}) => {
     const query = new URLSearchParams();
     query.set("category", params.category ?? "all");
@@ -1629,15 +1646,15 @@ export const api = {
     }).then(clearDiscoverCache),
   filesDuplicates: () => request<FileDuplicates>("/api/files/duplicates"),
   works: () => request<{ result: Work[] }>("/api/works"),
-  work: (id: number) => request<LibraryWork>(`/api/works/${id}`),
+  work: (id: number) => request<LibraryWork>(`/api/works/${id}`, { signal: AbortSignal.timeout(30_000) }),
   pages: (id: number) => request<{ result: PageInfo[] }>(`/api/works/${id}/pages`),
-  prepareReadingSource: (id: number) => request<ReadingSource>(`/api/works/${id}/reading-source`, { method: "POST" }),
+  prepareReadingSource: (id: number) => request<ReadingSource>(`/api/works/${id}/reading-source`, { method: "POST", signal: AbortSignal.timeout(30_000) }),
   replaceWithRemote: (id: number) => request<Job>(`/api/works/${id}/replace-remote`, { method: "POST" }),
-  readerBridge: (id: number, fresh = false) => request<ReaderBridgeStatus>(`/api/works/${id}/bridge?fresh=${fresh}`),
+  readerBridge: (id: number, fresh = false) => request<ReaderBridgeStatus>(`/api/works/${id}/bridge?fresh=${fresh}`, { signal: AbortSignal.timeout(30_000) }),
   verifyReaderBridge: (id: number) => request<Job>(`/api/works/${id}/bridge/verify`, { method: "POST" }),
   enableReaderBridge: (id: number, enabled: boolean) => request<ReaderBridgeStatus>(`/api/works/${id}/bridge?enabled=${enabled}`, { method: "PATCH" }),
   releaseReadingSource: (id: number, lease: string) => request<{ released: boolean }>(`/api/works/${id}/reading-source/${lease}`, { method: "DELETE", keepalive: true }),
-  readerState: (id: number) => request<ReaderState>(`/api/works/${id}/reader-state`),
+  readerState: (id: number) => request<ReaderState>(`/api/works/${id}/reader-state`, { signal: AbortSignal.timeout(30_000) }),
   setWorkFavorite: (id: number, favorite: boolean) =>
     request<LibraryWork>(`/api/works/${id}/favorite`, {
       method: "PATCH",

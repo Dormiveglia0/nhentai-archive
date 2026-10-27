@@ -36,10 +36,10 @@ export function ReaderToolbar(props: Props) {
     </div>
     <div className="reader-toolbar-controls">
       <div className="reader-control-group" aria-label="辅助控制">
-        <button type="button" onClick={props.onToggleFullscreen} aria-label="全屏" title="全屏"><Maximize size={18} /></button>
-        <button type="button" className={props.activePanel === "thumbnails" ? "is-active" : ""} aria-pressed={props.activePanel === "thumbnails"} onClick={() => props.onOpenPanel("thumbnails")} aria-label="页面索引" title="页面索引"><ImageIcon size={18} /></button>
-        <button type="button" className={props.activePanel === "info" ? "is-active" : ""} aria-pressed={props.activePanel === "info"} onClick={() => props.onOpenPanel("info")} aria-label="作品信息" title="作品信息"><Info size={18} /></button>
-        <button type="button" {...{ popovertarget: optionsId }} aria-label="阅读设置" title="阅读设置"><SlidersHorizontal size={18} /></button>
+        <button type="button" className={props.activePanel === "thumbnails" ? "is-active" : ""} aria-pressed={props.activePanel === "thumbnails"} onClick={() => props.onOpenPanel("thumbnails")} aria-label="页面索引" title="页面索引"><ImageIcon size={18} /><span>索引</span></button>
+        <button type="button" className={props.activePanel === "info" ? "is-active" : ""} aria-pressed={props.activePanel === "info"} onClick={() => props.onOpenPanel("info")} aria-label="作品信息" title="作品信息"><Info size={18} /><span>信息</span></button>
+        <button type="button" {...{ popovertarget: optionsId }} aria-label="阅读设置" title="阅读设置"><SlidersHorizontal size={18} /><span>设置</span></button>
+        <button type="button" onClick={props.onToggleFullscreen} aria-label="全屏" title="全屏"><Maximize size={18} /><span>全屏</span></button>
       </div>
       {props.isRemote ? <button className="reader-import-button" type="button" onClick={props.onImport} disabled={props.importing || props.queued} aria-label={props.queued ? "已加入队列" : "加入队列"} aria-busy={props.importing}>
         {props.importing ? <LoaderCircle className="reader-loading-icon" size={17} /> : <Download size={17} />}<span>{props.queued ? "已加入" : props.importing ? "正在加入" : "加入队列"}</span>

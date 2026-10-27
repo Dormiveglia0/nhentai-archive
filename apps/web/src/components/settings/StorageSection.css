@@ -85,7 +85,7 @@
 .folio-media-editor h3 { font-size: 15px; margin: 28px 0 0; padding-bottom: 12px; border-bottom: 1px solid var(--folio-line-strong); }
 .folio-media-advanced { margin-top: 28px; border-top: 1px solid var(--folio-line); border-bottom: 1px solid var(--folio-line); }
 .folio-media-advanced summary { padding: 16px 0; cursor: pointer; font-size: 14px; }
-.folio-media-editor textarea { width: 100%; min-height: 90px; padding: 10px 0; resize: vertical; border: 0; background: transparent; color: var(--folio-ink); line-height: 1.6; }
+.folio-media-editor textarea:not(.folio-governance-field-input) { width: 100%; min-height: 90px; padding: 10px 0; resize: vertical; border: 0; background: transparent; color: var(--folio-ink); line-height: 1.6; }
 .folio-media-editor footer { position: sticky; bottom: 0; z-index: 9; display: flex; justify-content: flex-end; gap: 10px; padding: 18px 28px; border-top: 1px solid var(--folio-line-strong); background: var(--folio-paper); }
 .folio-media-editor form > .folio-media-error { margin: 0; padding: 12px 28px; }
 

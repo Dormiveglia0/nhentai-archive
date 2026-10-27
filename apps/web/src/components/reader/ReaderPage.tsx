@@ -38,7 +38,8 @@ function isInteractiveTarget(target: EventTarget | null) {
 export function ReaderPage({ source }: Props) {
   const data = useReaderData(source);
   const { prefs, setMode, setDirection, setFit } = useReaderPrefs();
-  const { visible: chromeVisible, setPinned, reveal, hide } = useReaderChrome();
+  const { visible: controlsVisible, setPinned, reveal, hide } = useReaderChrome();
+  const chromeVisible = controlsVisible || data.loading;
   const [zoom, setZoom] = useState(1);
   const [activePanel, setActivePanel] = useState<ReaderPanel>("none");
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -61,6 +62,8 @@ export function ReaderPage({ source }: Props) {
   useEffect(() => {
     setPinned(activePanel !== "none" || jumpOpen);
   }, [activePanel, jumpOpen, setPinned]);
+
+  useEffect(() => { if (!data.loading) reveal(); }, [data.loading, reveal]);
 
   useEffect(() => {
     document.title = data.title;

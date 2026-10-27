@@ -520,7 +520,7 @@ class LibraryIndexService:
                     "UPDATE works SET cover_path = COALESCE(?, cover_path), page_count = ?, language = COALESCE(language, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     (self.db.managed_path(destination) if cover_tmp else None, data["page_count"], language, work_id),
                 )
-                for field, key in (("title", "Title"), ("artist", "Writer"), ("group", "Publisher"), ("language", "LanguageISO"), ("summary", "Summary")):
+                for field, key in (("title", "Title"), ("artist", "Writer"), ("group", "Publisher"), ("parody", "Series"), ("character", "Characters"), ("language", "LanguageISO"), ("summary", "Summary")):
                     if metadata.get(key):
                         conn.execute(
                             """INSERT INTO work_metadata(work_id, field, value, source, source_value) VALUES (?, ?, ?, 'comicinfo', ?)
@@ -540,10 +540,10 @@ class LibraryIndexService:
                     (title, work_id),
                 )
                 conn.execute("DELETE FROM work_tags WHERE work_id = ? AND source = 'comicinfo'", (work_id,))
-                for tag_type, key in (("artist", "Writer"), ("group", "Publisher"), ("tag", "Tags")):
+                for tag_type, key in (("artist", "Writer"), ("group", "Publisher"), ("parody", "Series"), ("character", "Characters"), ("tag", "Tags")):
                     if conn.execute("SELECT 1 FROM work_metadata WHERE work_id=? AND field=? AND source IN ('manual','current')", (work_id, "tags" if tag_type == "tag" else tag_type)).fetchone():
                         continue
-                    names = list(dict.fromkeys(value.strip() for value in re.split(r"[,，;；]", metadata.get(key) or "") if value.strip()))[:200]
+                    names = list(dict.fromkeys(value.strip() for value in re.split(r"\s+/(?:\s+|$)|[,，;；\n]", metadata.get(key) or "") if value.strip()))[:200]
                     for name in names:
                         mapped = conn.execute(
                             "SELECT id, remote_tag_id FROM local_tag_dictionary WHERE normalized_key = ? AND tag_type = ? AND ignored = 0",
