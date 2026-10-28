@@ -39,7 +39,7 @@
 .folio-scrape-review-bind { border: 0; margin: 0; padding: 0; min-width: 0; }
 .folio-scrape-review-detail .folio-scrape-embedded { border: 0; padding: 20px 0; }
 .folio-scrape-review-detail .folio-scrape-results { grid-template-columns: minmax(0, 1fr); }
-.folio-scrape-review-detail > footer { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 20px; border-top: 1px solid var(--folio-line); }
+.folio-scrape-review-detail > footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: center; padding-top: 20px; border-top: 1px solid var(--folio-line); }
 .folio-scrape-review-detail > form > .folio-line-button { margin-block: 20px; }
 @media (max-width: 1100px) { .folio-scrape-review-filters { grid-template-columns: 1fr 1fr; } .folio-scrape-review-filters > form { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .folio-scrape-review-layout { grid-template-columns: minmax(0, 1fr); } .folio-scrape-review-list { border-right: 0; } .folio-scrape-review-detail { border-top: 1px solid var(--folio-line-strong); padding-inline: 12px; } .folio-scrape-review-filters { gap: 12px; } }

@@ -209,6 +209,46 @@ def test_notification_embeds_cover_escapes_metadata_and_uses_day_intervals(tmp_p
     assert "A&B" in message.get_body(preferencelist=("plain",)).get_content()
 
 
+@pytest.mark.parametrize("flat", [False, True])
+def test_mail_shows_both_titles_and_dictionary_tags_in_plain_and_html(tmp_path, flat):
+    db, _, notifications, _ = _services(tmp_path)
+    tags = [{"id": 91, "type": "tag", "name": "long hair"},
+            {"id": 92, "type": "character", "name": "Alice & Bob"},
+            {"id": 93, "type": "tag", "name": "unknown <term>"},
+            {"id": 94, "type": "tag", "name": "ignored term", "display": "不应显示"}]
+    for tag in tags:
+        db.execute("INSERT INTO remote_tags(remote_id,type,name,payload_json) VALUES (?,?,?,'{}')",
+                   (tag["id"], tag["type"], tag["name"]))
+    for tag, translation in ((tags[0], "长发"), (tags[1], "爱丽丝 & 鲍勃"), (tags[3], "不应显示")):
+        db.execute("""INSERT INTO local_tag_dictionary(original_text,normalized_key,zh_name,tag_type,remote_tag_id,ignored)
+            VALUES (?,?,?,?,?,?)""", (tag["name"], tag["name"].lower(), translation, tag["type"], tag["id"], tag["id"] == 94))
+    gallery = {"id": 5, "num_pages": 3}
+    if flat:
+        gallery.update(english_title="Romanized title", japanese_title="原題 <続編>", tag_ids=[tag["id"] for tag in tags])
+    else:
+        gallery.update(title={"english": "Romanized title", "japanese": "原題 <続編>"}, tags=tags)
+    message = notifications._message({"subject": "作品更新", "galleries": [gallery]}, "<unit@localhost>", {**smtp_config(), "site_url": "http://localhost"})
+    plain = message.get_body(preferencelist=("plain",)).get_content()
+    html = message.get_body(preferencelist=("html",)).get_content()
+    for value in (plain, html):
+        assert "Romanized title" in value and "原題" in value
+        assert "长发" in value and "爱丽丝" in value and "unknown" in value
+        assert "ignored term" in value and "不应显示" not in value
+    assert "&lt;続編&gt;" in html and "&lt;term&gt;" in html and "&amp;" in html
+    assert "<続編>" in plain and "<term>" in plain
+
+
+def test_mail_preview_preserves_local_alternate_title_and_translated_tags(tmp_path):
+    db, _, notifications, _ = _services(tmp_path)
+    work_id = db.execute("INSERT INTO works(title,title_japanese,source) VALUES ('Romanized title','原題','local')").lastrowid
+    dictionary_id = db.execute("""INSERT INTO local_tag_dictionary(original_text,normalized_key,zh_name)
+        VALUES ('long hair','long hair','长发')""").lastrowid
+    db.execute("INSERT INTO work_tags(work_id,tag_type,remote_name,dictionary_id) VALUES (?,'tag','long hair',?)", (work_id, dictionary_id))
+    html = notifications.preview()["html"]
+    assert "Romanized title" in html and "原題" in html and "长发" in html
+    assert not notifications.outbox()["result"]
+
+
 def test_mail_outbox_retries_same_message_and_never_resends_sent_updates(tmp_path, monkeypatch):
     db, client, notifications, service = _services(tmp_path)
     notifications.configure(smtp_config())

@@ -108,9 +108,9 @@ export function SmtpSection() {
     {error ? <p className="folio-media-error" role="alert">{error}</p> : null}
     {message ? <p className="folio-media-feedback" role="status">{message}</p> : null}
     <div className="folio-media-actions folio-smtp-actions">
-      <button className="folio-line-button" type="button" onClick={() => setPreviewOpen(true)}><Mail size={15} />预览邮件</button>
-      <button className="folio-line-button is-primary" type="button" disabled={!config || busy || !dirty} onClick={() => void save()}><Save size={15} />保存邮件设置</button>
-      <button className="folio-line-button" type="button" disabled={!config?.host || !config.sender || !config.recipient || busy || dirty} onClick={() => void test()}><Send size={15} />发送测试邮件</button>
+      <button className="folio-line-button" type="button" aria-label="预览邮件" onClick={() => setPreviewOpen(true)}><Mail size={15} />预览</button>
+      <button className="folio-line-button is-primary" type="button" aria-label="保存邮件设置" disabled={!config || busy || !dirty} onClick={() => void save()}><Save size={15} />保存</button>
+      <button className="folio-line-button" type="button" aria-label="发送测试邮件" disabled={!config?.host || !config.sender || !config.recipient || busy || dirty} onClick={() => void test()}><Send size={15} />测试</button>
     </div>
     <details className="folio-smtp-outbox">
       <summary>发送记录{outbox?.counts.failed ? " · " + outbox.counts.failed + " 失败" : ""}</summary>

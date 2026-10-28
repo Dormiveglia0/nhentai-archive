@@ -7,19 +7,21 @@ type WebtoonViewProps = {
   pages: ReaderPageItem[];
   pageIndex: number;
   fit: Fit;
+  layoutKey?: string;
   onReachPage: (pageIndex: number) => void;
   onToggleChrome: () => void;
   onRetry: () => Promise<boolean>;
   emptyHint: string;
 };
 
-export function WebtoonView({ pages, pageIndex, fit, onReachPage, onToggleChrome, onRetry, emptyHint }: WebtoonViewProps) {
+export function WebtoonView({ pages, pageIndex, fit, layoutKey = fit, onReachPage, onToggleChrome, onRetry, emptyHint }: WebtoonViewProps) {
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
   const observerRef = useRef<IntersectionObserver | null>(null);
   // -1 哨兵:确保进入 webtoon 时下方“外部跳页”effect 至少滚动一次到当前页,
   // 否则初值等于 pageIndex 会被提前 return,列表停在顶部并把进度回写成第 1 页。
   const lastReported = useRef<number>(-1);
   const restoringPage = useRef<number | null>(pageIndex);
+  const previousLayout = useRef(layoutKey);
   // ponytail: unknown sizes reserve the first known page; per-page metadata supplies exact sizes when available.
   const fallbackSize = pages.find(page => page.width && page.height) ?? { width: 867, height: 1226 };
 
@@ -65,14 +67,16 @@ export function WebtoonView({ pages, pageIndex, fit, onReachPage, onToggleChrome
 
   // 外部跳页（缩略图/键盘）→ 滚动到目标
   useLayoutEffect(() => {
-    if (pageIndex === lastReported.current) return;
+    const layoutChanged = layoutKey !== previousLayout.current;
+    previousLayout.current = layoutKey;
+    if (pageIndex === lastReported.current && !layoutChanged) return;
     const target = itemRefs.current.get(pageIndex);
     if (target) {
       restoringPage.current = pageIndex;
       lastReported.current = pageIndex;
       target.scrollIntoView({ block: "start", behavior: "auto" });
     }
-  }, [pageIndex]);
+  }, [pageIndex, layoutKey]);
 
   if (pages.length === 0) {
     return <p className="reader-empty">{emptyHint}</p>;

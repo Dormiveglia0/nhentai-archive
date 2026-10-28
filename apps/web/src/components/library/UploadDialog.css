@@ -1,6 +1,6 @@
 .folio-library-toolbar-top { display: flex; align-items: center; gap: 16px; }
 .folio-library-toolbar-top > form { flex: 1; min-width: 0; }
-.folio-library-toolbar-top > button { flex-shrink: 0; }
+.folio-library-toolbar-top > .folio-line-button { flex-shrink: 0; min-width: 88px; min-height: 50px; box-sizing: border-box; }
 .folio-upload { width: min(880px, calc(100vw - 32px)); }
 .folio-upload-body { padding: 24px 28px; }
 .folio-upload .folio-upload-body fieldset { padding: 0; }
@@ -43,7 +43,7 @@
 @media (max-width: 700px) {
   .folio-library-toolbar-top { flex-wrap: wrap; gap: 8px; }
   .folio-library-toolbar-top > form { flex-basis: 100%; }
-  .folio-library-toolbar-top > button { margin-left: auto; }
+  .folio-library-toolbar-top > a { margin-left: auto; }
   .folio-upload-body { padding: 20px 18px; }
   .folio-upload .folio-governance-field-grid { grid-template-columns: minmax(0, 1fr); }
   .folio-upload .folio-governance-field-cell:nth-child(odd) { border-right: 0; }

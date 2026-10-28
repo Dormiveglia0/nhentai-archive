@@ -1,18 +1,21 @@
 import { AlertTriangle, ArrowLeft, RotateCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
 import { goBack } from "../../lib/navigation";
 import { api } from "../../lib/api";
+import { Presence } from "../../lib/motion";
 import {
   arrowDelta,
   clamp,
-  type Fit,
-  type Mode,
+  READER_WIDTHS,
+  type ReaderPrefs,
   type ReaderPanel,
   ZOOM_MAX,
   ZOOM_MIN,
   ZOOM_STEP,
 } from "./readerHelpers";
+import { ReaderPopup } from "./ReaderPopup";
+import { ReaderSettingsPanel } from "./ReaderSettingsPanel";
 import { ReaderInfoPanel } from "./ReaderInfoPanel";
 import { ReaderJumpDialog } from "./ReaderJumpDialog";
 import { ReaderScrubber } from "./ReaderScrubber";
@@ -29,20 +32,19 @@ type Props = {
   source: ReaderSource;
 };
 
-const FIT_ORDER: Fit[] = ["height", "width", "original"];
-
 function isInteractiveTarget(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest("a, input, textarea, select, button, [role='slider'], [contenteditable='true']"));
 }
 
 export function ReaderPage({ source }: Props) {
   const data = useReaderData(source);
-  const { prefs, setMode, setDirection, setFit } = useReaderPrefs();
+  const { prefs, updatePrefs } = useReaderPrefs();
   const { visible: controlsVisible, setPinned, reveal, hide } = useReaderChrome();
   const chromeVisible = controlsVisible || data.loading;
   const [zoom, setZoom] = useState(1);
   const [activePanel, setActivePanel] = useState<ReaderPanel>("none");
-  const [jumpOpen, setJumpOpen] = useState(false);
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 900px)").matches);
+  const spread = desktop && prefs.mode === "single" && prefs.spread;
   const [uiError, setUiError] = useState<string | null>(null);
   useReadingSession(
     data.isRemote
@@ -55,15 +57,21 @@ export function ReaderPage({ source }: Props) {
   useEffect(() => {
     setZoom(1);
     setActivePanel("none");
-    setJumpOpen(false);
     setUiError(null);
   }, [data.sourceKey]);
 
   useEffect(() => {
-    setPinned(activePanel !== "none" || jumpOpen);
-  }, [activePanel, jumpOpen, setPinned]);
+    setPinned(activePanel !== "none");
+  }, [activePanel, setPinned]);
 
   useEffect(() => { if (!data.loading) reveal(); }, [data.loading, reveal]);
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 900px)");
+    const changed = () => setDesktop(query.matches);
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, []);
 
   useEffect(() => {
     document.title = data.title;
@@ -76,7 +84,7 @@ export function ReaderPage({ source }: Props) {
     return () => window.clearTimeout(timer);
   }, [uiError]);
 
-  const flip = useCallback((delta: number) => data.setPage(data.pageIndex + delta), [data.pageIndex, data.setPage]);
+  const flip = useCallback((delta: number) => data.setPage(data.pageIndex + delta * (spread ? 2 : 1)), [data.pageIndex, data.setPage, spread]);
   const jump = useCallback((pageIndex: number) => {
     const target = clamp(pageIndex, 1, Math.max(1, data.pageCount));
     data.setPage(target);
@@ -85,17 +93,10 @@ export function ReaderPage({ source }: Props) {
   const zoomBy = useCallback((steps: number) => {
     setZoom((value) => clamp(Number((value + steps * ZOOM_STEP).toFixed(2)), ZOOM_MIN, ZOOM_MAX));
   }, []);
-  const cycleFit = useCallback(() => {
-    const index = FIT_ORDER.indexOf(prefs.fit);
-    setFit(FIT_ORDER[(index + 1) % FIT_ORDER.length]);
-  }, [prefs.fit, setFit]);
-  const toggleDirection = useCallback(() => {
-    setDirection(prefs.direction === "rtl" ? "ltr" : "rtl");
-  }, [prefs.direction, setDirection]);
-  const setModeAndReset = useCallback((mode: Mode) => {
-    if (mode === "webtoon") setZoom(1);
-    setMode(mode);
-  }, [setMode]);
+  const changePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
+    if (patch.mode === "webtoon") setZoom(1);
+    updatePrefs(patch);
+  }, [updatePrefs]);
   const toggleFullscreen = useCallback(async () => {
     setUiError(null);
     try {
@@ -108,26 +109,34 @@ export function ReaderPage({ source }: Props) {
   const openPanel = useCallback((panel: ReaderPanel) => {
     setActivePanel((current) => current === panel ? "none" : panel);
   }, []);
+  const closePanel = useCallback(() => { setActivePanel("none"); reveal(); }, [reveal]);
   const setInteractionPinned = useCallback((active: boolean) => {
-    setPinned(active || activePanel !== "none" || jumpOpen);
-  }, [activePanel, jumpOpen, setPinned]);
+    setPinned(active || activePanel !== "none");
+  }, [activePanel, setPinned]);
+  const hideForScroll = useCallback(() => {
+    if (activePanel !== "none") return;
+    setPinned(false);
+    hide();
+  }, [activePanel, hide, setPinned]);
   const toggleChrome = useCallback(() => {
-    if (activePanel !== "none" || jumpOpen) return;
+    if (activePanel !== "none") return;
     if (chromeVisible) hide();
     else reveal();
-  }, [activePanel, chromeVisible, hide, jumpOpen, reveal]);
+  }, [activePanel, chromeVisible, hide, reveal]);
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (jumpOpen) setJumpOpen(false);
-        else if (activePanel !== "none") setActivePanel("none");
+        if (activePanel !== "none") closePanel();
         else if (document.fullscreenElement) void document.exitFullscreen();
         return;
       }
       if (isInteractiveTarget(event.target)) return;
 
+      if (activePanel !== "none") return;
+
       const key = event.key;
+      if (["ArrowDown", "PageDown", " "].includes(key)) hideForScroll();
       const delta = arrowDelta(key, prefs.direction);
       if (prefs.mode === "single" && delta !== 0) {
         event.preventDefault();
@@ -152,12 +161,12 @@ export function ReaderPage({ source }: Props) {
         setZoom(1);
       } else if (key.toLowerCase() === "g" && data.pageCount > 0) {
         event.preventDefault();
-        setJumpOpen(true);
+        setActivePanel("jump");
       }
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [activePanel, data.pageCount, flip, jumpOpen, openPanel, prefs.direction, prefs.mode, toggleFullscreen, zoomBy]);
+  }, [activePanel, closePanel, data.pageCount, flip, hideForScroll, openPanel, prefs.direction, prefs.mode, toggleFullscreen, zoomBy]);
 
   if (data.error) {
     return (
@@ -177,7 +186,8 @@ export function ReaderPage({ source }: Props) {
   const feedbackError = data.actionError || uiError;
 
   return (
-    <section className={`reader-shell reader-source-${data.isRemote ? "remote" : "local"}${chromeVisible ? " is-chrome-visible" : ""}`}>
+    <section className={`reader-shell reader-source-${data.isRemote ? "remote" : "local"}${chromeVisible ? " is-chrome-visible" : ""}`}
+      style={{ "--reader-content-width": READER_WIDTHS[prefs.width], "--reader-page-gap": `${prefs.gap}px` } as CSSProperties}>
       <ReaderViewport
         pages={data.pages}
         pageIndex={data.pageIndex}
@@ -185,6 +195,9 @@ export function ReaderPage({ source }: Props) {
         direction={prefs.direction}
         fit={prefs.fit}
         zoom={zoom}
+        spread={spread}
+        layoutKey={`${prefs.fit}/${prefs.width}/${prefs.gap}`}
+        onReadScroll={hideForScroll}
         isRemote={data.isRemote}
         loading={data.loading}
         loadingControls={data.preparingJob && (["queued", "running", "paused", "cancelling"].includes(data.preparingJob.status) || (data.pages.length > 0 && data.preparingJob.status === "failed")) ? <div className="reader-preparation">
@@ -208,19 +221,10 @@ export function ReaderPage({ source }: Props) {
         visible={chromeVisible}
         title={data.title}
         isRemote={data.isRemote}
-        mode={prefs.mode}
-        direction={prefs.direction}
-        fit={prefs.fit}
-        zoom={zoom}
         importing={data.importing}
         queued={data.queued}
         activePanel={activePanel}
         onBack={goBack}
-        onSetMode={setModeAndReset}
-        onToggleDirection={toggleDirection}
-        onCycleFit={cycleFit}
-        onZoom={zoomBy}
-        onResetZoom={() => setZoom(1)}
         onToggleFullscreen={() => void toggleFullscreen()}
         onOpenPanel={openPanel}
         onImport={() => void data.importRemote()}
@@ -231,8 +235,9 @@ export function ReaderPage({ source }: Props) {
         visible={chromeVisible}
         pageIndex={data.pageIndex}
         pageCount={data.pageCount}
+        step={spread ? 2 : 1}
         onJump={jump}
-        onOpenJump={() => setJumpOpen(true)}
+        onOpenJump={() => setActivePanel("jump")}
         onScrubChange={setInteractionPinned}
       />
 
@@ -244,12 +249,17 @@ export function ReaderPage({ source }: Props) {
         onClose={() => setActivePanel("none")}
       />
 
-      <ReaderInfoPanel
-        open={activePanel === "info"}
+      <Presence>
+      {activePanel === "info" || activePanel === "settings" ? <ReaderPopup key={activePanel} panel={activePanel} onSwitch={setActivePanel}
+        className={activePanel === "info" ? "reader-info-panel" : "reader-display-options"} onClose={closePanel}>
+      {activePanel === "settings" ? <ReaderSettingsPanel prefs={prefs} zoom={zoom} canSpread={desktop && prefs.mode === "single"}
+        onChange={changePrefs} onZoom={zoomBy} onResetZoom={() => setZoom(1)} /> : <ReaderInfoPanel
         title={data.title}
         coverSrc={data.coverSrc}
         tags={data.tags}
         progressPercent={data.progressPercent}
+        pageIndex={data.pageIndex}
+        pageCount={data.pageCount}
         isRemote={data.isRemote}
         importing={data.importing}
         queued={data.queued}
@@ -261,16 +271,16 @@ export function ReaderPage({ source }: Props) {
         onMarkCompleted={data.markCompleted}
         onToggleFavorite={data.toggleFavorite}
         onImport={() => void data.importRemote()}
-        onClose={() => setActivePanel("none")}
-        onHoverChange={setInteractionPinned}
-      />
+      />}
+      </ReaderPopup> : null}
+      </Presence>
 
       <ReaderJumpDialog
-        open={jumpOpen}
+        open={activePanel === "jump"}
         pageIndex={data.pageIndex}
         pageCount={data.pageCount}
         onJump={jump}
-        onClose={() => setJumpOpen(false)}
+        onClose={closePanel}
       />
     </section>
   );

@@ -49,7 +49,7 @@ export function StorageSection({ vm }: { vm: SettingsVM }) {
     { label: "正常封面", value: files ? String(files.cover_ok) : "—", detail: files ? <a href="#files?view=files&status=missing_cover">{files.missing_cover} 张缺失<ArrowUpRight size={12} aria-hidden="true" /></a> : "正在读取", icon: Image, tone: files?.missing_cover ? "warning" : "good" },
     { label: "缺失源文件", value: files ? String(files.missing_source) : "—", detail: files ? <a href="#files?view=files&status=missing_source">查看具体文件</a> : "正在读取", icon: FileWarning, tone: files?.missing_source ? "danger" : "good" },
     { label: "孤立文件", value: files ? String(files.orphan_count) : "—", detail: files ? <a href="#files?view=files&status=orphan">{formatBytes(files.orphan_bytes)}<ArrowUpRight size={12} aria-hidden="true" /></a> : "正在读取", icon: Unlink, tone: files?.orphan_count ? "warning" : "good" },
-    { label: "临时残留", value: files ? String(files.stale_count) : "—", detail: files ? <a href="#files?view=files&status=stale">{formatBytes(files.stale_bytes)}<ArrowUpRight size={12} aria-hidden="true" /></a> : "正在读取", icon: Clock3, tone: files?.stale_count ? "warning" : "good" },
+    { label: "临时与导出", value: files ? String(files.stale_count) : "—", detail: files ? <a href="#files?view=files&status=stale">{formatBytes(files.stale_bytes)}<ArrowUpRight size={12} aria-hidden="true" /></a> : "正在读取", icon: Clock3 },
     { label: "可回收合计", value: files ? formatBytes(files.reclaimable_bytes) : "—", detail: files?.reclaimable_bytes ? "清理前需预览" : "无需清理", icon: Recycle, tone: files?.reclaimable_bytes ? "warning" : "good" },
   ];
 

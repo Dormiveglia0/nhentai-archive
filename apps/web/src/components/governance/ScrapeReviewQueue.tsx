@@ -147,7 +147,7 @@ function ReviewEditor({ item, blurCovers, onBusy, onSaved, onDecided }: { item: 
     {aggregate ? <><GovernanceWorkHeader aggregate={aggregate} blurCovers={blurCovers} />
       <p className="folio-scrape-review-location">{item.library_name} · {aggregate.work.page_count} 页<span>{item.relative_path}</span></p>
       {aggregate.remote ? <section className="folio-scrape-review-remote" aria-label="已绑定的远端信息">
-        <header><strong>远端绑定 #{aggregate.remote.gallery_id}</strong><a href={`#gallery/${aggregate.remote.gallery_id}`} className="folio-settings-mini-action">远端详情<ArrowUpRight size={14} /></a></header>
+        <header><strong>远端绑定 #{aggregate.remote.gallery_id}</strong><a href={`#gallery/${aggregate.remote.gallery_id}`} className="folio-settings-mini-action" aria-label="远端详情">详情<ArrowUpRight size={14} /></a></header>
         {aggregate.remote.fields.some(field => field.value) ? <dl>{aggregate.remote.fields.filter(field => field.value).map(field => <div key={field.field} className={['title', 'title_japanese', 'tags', 'summary'].includes(field.field) ? 'is-wide' : undefined}><dt>{field.label}</dt><dd title={field.value ?? undefined}>{field.value}</dd></div>)}</dl>
           : <p className="folio-media-hint">暂无保存的远端资料，可打开远端详情查看。</p>}
       </section> : null}
@@ -163,8 +163,8 @@ function ReviewEditor({ item, blurCovers, onBusy, onSaved, onDecided }: { item: 
     </div>
     {mode === 'manual' && aggregate ? <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset disabled={locked} className="folio-governance-field-grid folio-scrape-review-fields">{aggregate.metadata.fields.map(field => <div key={field.field} className="folio-governance-field-cell"><MetadataCard field={field} edit={edits[field.field]} onChange={edit => setEdits(current => ({ ...current, [field.field]: edit }))} /></div>)}</fieldset>
-      <button type="submit" className="folio-line-button is-primary" disabled={locked}>{busy ? '保存中…' : '保存并完成'}</button>
+      <button type="submit" className="folio-line-button is-primary" aria-label="保存并完成" disabled={locked}>{busy ? '保存中…' : '保存'}</button>
     </form> : null}
-    <footer><button type="button" className="folio-line-button" disabled={locked || status === 'running'} onClick={() => void decide('dismiss')}>跳过</button><button type="button" className="folio-line-button" disabled={locked || !item.enabled || !item.auto_scrape || status === 'running'} onClick={() => void decide('retry')}>重试</button><a className="folio-settings-mini-action" href={`#governance/${item.work_id}`}>完整编辑<ArrowUpRight size={14} /></a></footer>
+    <footer><button type="button" className="folio-line-button" disabled={locked || status === 'running'} onClick={() => void decide('dismiss')}>跳过</button><button type="button" className="folio-line-button" disabled={locked || !item.enabled || !item.auto_scrape || status === 'running'} onClick={() => void decide('retry')}>重试</button><a className="folio-settings-mini-action" href={`#governance/${item.work_id}`} aria-label="编辑作品">编辑<ArrowUpRight size={14} /></a></footer>
   </>;
 }

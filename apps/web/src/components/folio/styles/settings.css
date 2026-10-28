@@ -254,6 +254,7 @@
 }
 
 .folio-settings-mini-action {
+  box-sizing: border-box;
   text-decoration: none;
   min-height: 44px;
   min-width: 44px;
@@ -265,7 +266,9 @@
   border: 1px solid var(--folio-line);
   background: transparent;
   color: var(--folio-muted);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
   transition: border-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
 

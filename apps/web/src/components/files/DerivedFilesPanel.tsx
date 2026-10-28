@@ -97,7 +97,7 @@ export function DerivedFilesPanel() {
       { label: "无关联残留", value: summary?.orphan_count ?? "—", icon: Unlink, tone: summary?.orphan_count ? "warning" : "good", detail: summary ? formatBytes(summary.orphan_bytes) : "正在读取" },
     ]} />
     <div className="folio-data-filters"><FolioSearchField value={query} onChange={setQuery} placeholder="搜索派生文件路径或作品标题" /><FolioSelect label="派生文件类型" value={filter.category} options={CATEGORIES} onChange={category => changeFilter({ ...filter, category })} /><FolioSelect label="关联状态" value={filter.status} options={STATUSES} onChange={status => changeFilter({ ...filter, status })} /></div>
-    {filter.work ? <p className="folio-data-footnote">正在查看作品 #{filter.work} 的派生文件。<button className="folio-line-button" type="button" onClick={() => changeFilter({ ...filter, work: "" })}>查看全部作品</button></p> : null}
+    {filter.work ? <p className="folio-data-footnote">正在查看作品 #{filter.work} 的派生文件。<button className="folio-line-button" type="button" onClick={() => changeFilter({ ...filter, work: "" })}>全部</button></p> : null}
     {(error || loadError) && !preview ? <p className="folio-media-error" role="alert">{error || loadError}</p> : null}{notice ? <p className="folio-data-notice" role="status">{notice}</p> : null}
     <div className="folio-data-list-head folio-files-list-headbar">
       <div className="folio-files-list-heading">
@@ -123,8 +123,8 @@ export function DerivedFilesPanel() {
           <span className="folio-derived-selection-state">{canSelect ? selected.has(entry.id) ? <><Check size={16} />已选</> : "点击选择" : protectedReason}</span>
           {canSelect ? <button type="button" className="folio-derived-row-select" aria-label={`选择 ${entry.name}`} aria-pressed={selected.has(entry.id)} disabled={loading || busy} onClick={() => setSelected(current => { const next = new Set(current); if (next.has(entry.id)) next.delete(entry.id); else next.add(entry.id); return next; })} /> : null}
         </> : <div className="folio-data-row-actions">
-          <button className="folio-line-button" type="button" onClick={() => setViewing(entry)}><Eye size={15} />查看文件</button>
-          {entry.work_id ? <a className="folio-line-button" href={`#files?view=metadata&work_id=${entry.work_id}`}>查看所属资料<ArrowUpRight size={15} /></a> : null}
+          <button className="folio-line-button" type="button" aria-label="查看文件" onClick={() => setViewing(entry)}><Eye size={15} />查看</button>
+          {entry.work_id ? <a className="folio-line-button" aria-label="查看所属资料" href={`#files?view=metadata&work_id=${entry.work_id}`}>资料<ArrowUpRight size={15} /></a> : null}
           {canSelect ? <button className="folio-line-button" type="button" disabled={loading || busy} onClick={event => void prepare([entry], event.currentTarget)}>清理</button> : <span className="folio-derived-protected">{protectedReason}</span>}
         </div>}
       </li>;
@@ -148,6 +148,6 @@ function DerivedFileViewer({ entry, onClose }: { entry: DerivedEntry; onClose: (
       <code className="folio-data-path">{entry.path}</code><p>{formatBytes(entry.size_bytes)}</p>
       {isImage ? failed ? <p role="alert">图片无法读取，文件可能已被清理，请刷新列表。</p> : <img src={api.derivedFileUrl(entry.path)} alt={entry.name} onError={() => setFailed(true)} /> : <p>此文件无法直接预览，可下载后查看。</p>}
     </div>
-    <footer><a className="folio-line-button" href={api.derivedFileUrl(entry.path, true)}><Download size={15} />下载文件</a><button className="folio-line-button" type="button" onClick={dismiss}>关闭</button></footer>
+    <footer><a className="folio-line-button" href={api.derivedFileUrl(entry.path, true)}><Download size={15} />下载</a><button className="folio-line-button" type="button" onClick={dismiss}>关闭</button></footer>
   </dialog>;
 }

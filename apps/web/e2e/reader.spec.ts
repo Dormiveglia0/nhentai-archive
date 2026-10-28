@@ -5,6 +5,7 @@ const WORK_ID = process.env.E2E_WORK_ID ?? "1";
 test.beforeEach(async ({ page }) => {
   await page.goto(`/#reader/${WORK_ID}`);
   await expect(page.locator(".reader-counter")).toHaveText(/\d+\s*\/\s*[1-9]\d*/, { timeout: 30_000 });
+  await page.keyboard.press("Shift");
 });
 
 test("显示页码计数并能下一页", async ({ page }) => {

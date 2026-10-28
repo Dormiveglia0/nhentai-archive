@@ -33,7 +33,7 @@
 | 文件 | `files/FilesPage.tsx`、`useFilesState.ts`、`FileList.tsx`、`FileDetailPanel.tsx`、`FileDeleteDialog.tsx`、`MetadataPanel.tsx`、`DerivedFilesPanel.tsx`、`MigrationPanel.tsx` | `FilesPage.css`、`MetadataPanel.css`；媒体库/文件/元数据/派生文件/迁移五个视图；本地资料查看与导出、恢复/清理预览、实际派生文件查看/下载、本页全选与批量清理，以及复制/移动迁移 |
 | 设置 | `settings/SettingsPage.tsx`、`useSettingsState.ts`、对应 `*Section.tsx` | `SettingsPage.css`、`folio/styles/settings.css`；连接、翻译、访问/阅读、导出默认、统计、存储、邮件 |
 | 目录与缓存 | `settings/MediaLibrariesSection.tsx`、`MediaLibraryActivity.tsx`、`MediaLibraryEditor.tsx`、`ReadingCacheSection.tsx` | `StorageSection.css`；目录选择、扫描阶段/当前文件/计数、暂停继续取消、操作记录与刮削队列；目录配置在文件页 |
-| 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderInfoPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、直接阅读、版本恢复、同页数双来源竞速；控件覆盖图片；底部集中操作、逐页加载状态与独立重试 |
+| 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderPopup.tsx`、`ReaderInfoPanel.tsx`、`ReaderSettingsPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、同页数双来源竞速；向下阅读立即隐藏底部控件；信息/设置共用居中互斥面板，支持宽度、间距与桌面双页 |
 | 阅读历史 | `history/HistoryPage.tsx`、`useHistoryState.ts`、`historyHelpers.ts` | `HistoryPage.css`；阅读记录、日期与真实会话 |
 | 导出 | `export/ExportAction.tsx`、`ExportDialog.tsx`、`useExportState.ts`、`LegacyExportEntry.tsx` | `ExportDialog.css`；预览后下载，保留旧 `#export` 链接兼容 |
 
@@ -52,9 +52,16 @@
 - `layout/RouteFallback.*`：整页占位只用 `folio-route-loading`；详情等待条只用 `folio-detail-pending`，两者不能共用样式类。组件入场与数字动画在页面过渡截图时直接显示目标状态。
 - `lib/useNativeDialog.ts`：原生 dialog 焦点、Escape/背景关闭与短时进出动画。`WorkInspector` 仅在进入阅读器时即时关闭，普通详情跳转等待页面卸载。
 - `folio/ui/`：控件、度量卡、封面、分页、标签滚动、继续阅读行与删除动作；优先复用。
+- `governance/DictionaryFieldInput.tsx`：多值输入和候选分别滚动；上下键只改变候选列表的scrollTop，保持表单位置。提示按实际可用区域定高并在必要时向上展开，鼠标移动选择不能覆盖键盘滚动后的选中项。输入框滚动样式只限定 `.folio-governance-suggest`，不影响普通自动增高字段。
 - `lib/navigation.ts`：原生 href 与 tag/本地标签范围；保留键盘、修饰键和新窗口行为。
 - `lib/format.ts` / `lib/jobs.ts`：格式化与任务规则，不把通用函数放到 feature 文件夹。`api.updateReaderState` 保存成功发出 `nh-reader-state-changed`，首页可见时更新真实进度。
 - `reader/WebtoonView.tsx`：连续阅读在布局阶段恢复保存页，原图的未加载/等待/失败页预留尺寸，避免页面高度为零导致全书请求及错误进度。优先用每页真实尺寸，缺失时暂用首个已知尺寸；解码后仍使用自然大小；恢复/跳页期间占位几何不回写进度，目标解码后再次校准位置以应对列表底部滚动限制；用户滚动、触摸、滚动条或键盘操作后解除固定，正常回写。`useReaderData.ts` 必须保留远端返回的页面尺寸。
+- `reader/ReaderPopup.tsx`：信息和设置共用非模态中央面板及先出后入动画，统一由 `ReaderPage.activePanel` 控制；不恢复独立popover。桌面信息为封面/标题进度/标签三列，封面使用自然比例图片，无氛围背景。设置在 `readerHelpers` / `useReaderPrefs` 校验和保存在当前浏览器；原图保留实际尺寸，双页仅桌面单页模式生效。`ReaderViewport` 对下滚意图立即隐藏控件，弹窗滚动和程序恢复位置不触发隐藏，退场焦点恢复不得重新唤出已隐藏控件。
+
+- 库/发现卡片名称：`library/WorkCard.tsx`、`WorkGroupCard.tsx`、`discover/DiscoverCard.tsx` 对截断标题设置原生 `title`；`ContinueReadingRow` 已有完整名称提示。
+- 动作字号：`base.css` 的输入/按钮 `font: inherit` 使用低权重 `:where`，避免覆盖功能控件的字号；普通/紧凑动作统一13px，审批和目录操作按组等宽。按钮可见文案保持简短，必要的完整动作名使用 `aria-label`。
+- 邮件：`apps/api/app/services/notification_service.py` 统一主/副标题、词典标签和纯文本/HTML，手机封面与正文上下排列；保持HTML转义与无脚本预览沙箱。
+- 删除与派生文件：`FileMaintenanceService._remove_work_records` 清除作品对应的扫描索引与变更记录；`archive_service.clear_unused_covers` 复用于导入/扫描/远端替代，必须保留仍有引用的封面。缩略图发布与删除共用锁并重查作品存在；不能因后台解码完成重新产生已删作品缓存。
 
 ## CSS 顺序
 

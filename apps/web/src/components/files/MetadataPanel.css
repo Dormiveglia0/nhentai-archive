@@ -21,7 +21,7 @@
 .folio-data-status:is(.is-missing, .is-offline, .is-orphan) { color: var(--folio-red); border-color: var(--folio-red); }
 .folio-data-status:is(.is-ready, .is-linked) { color: var(--folio-green); }
 .folio-data-row-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
-.folio-data-row-actions .folio-line-button { white-space: nowrap; }
+.folio-data-row-actions .folio-line-button { min-width: 88px; white-space: nowrap; }
 .folio-data-empty { margin: 0; padding: 40px 12px; color: var(--folio-muted); text-align: center; font-size: 14px; line-height: 1.7; }
 .folio-data-notice { padding: 12px 16px; border-left: 2px solid var(--folio-green); font-size: 13px; line-height: 1.6; background: var(--folio-green-soft); }
 .folio-metadata .folio-metric-card-copy > small button { min-height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--folio-muted); font: inherit; cursor: pointer; }

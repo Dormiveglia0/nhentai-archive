@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api, type DictionaryCandidate } from "../../lib/api";
 
 const separator = /\s+\/(?:\s+|$)|[,，;；\n]/;
@@ -15,6 +15,7 @@ export function DictionaryFieldInput({ kind, value, onChange, label }: { kind: s
   const [active, setActive] = useState(0);
   const [error, setError] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
+  const suggestions = useRef<HTMLDivElement>(null);
   const id = useId();
   const token = value.split(separator).slice(-1)[0]?.trim() ?? '';
   useEffect(() => {
@@ -27,6 +28,31 @@ export function DictionaryFieldInput({ kind, value, onChange, label }: { kind: s
     }, 180);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [token, kind]);
+  useLayoutEffect(() => {
+    const list = suggestions.current;
+    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    const field = input.current;
+    if (!open || !list || !selected || !field) return;
+    const dialog = field.closest('dialog');
+    const viewport = (dialog || field.closest('.folio-scroll'))?.getBoundingClientRect();
+    const footer = !dialog ? field.closest('.folio-governance-page')?.querySelector('.folio-governance-actions')?.getBoundingClientRect() : null;
+    const ceiling = Math.max(0, viewport?.top ?? 0);
+    const floor = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight, footer?.top ?? window.innerHeight);
+    const fieldBox = field.getBoundingClientRect();
+    const belowEdge = Math.max(fieldBox.bottom, ceiling + 8);
+    const aboveEdge = Math.min(fieldBox.top, floor - 8);
+    const below = floor - belowEdge - 8;
+    const above = aboveEdge - ceiling - 8;
+    const openAbove = below < Math.min(list.scrollHeight, selected.offsetHeight * 3, above);
+    list.style.top = openAbove ? 'auto' : `calc(100% + ${belowEdge - fieldBox.bottom}px)`;
+    list.style.bottom = openAbove ? `calc(100% + ${fieldBox.top - aboveEdge}px)` : 'auto';
+    list.style.maxHeight = `${Math.max(0, Math.min(240, openAbove ? above : below))}px`;
+    // Scroll only the suggestions, keeping the form and textarea in place.
+    const top = selected.offsetTop;
+    const bottom = top + Math.min(selected.offsetHeight, list.clientHeight);
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  }, [active, open, items]);
   function pick(item: DictionaryCandidate) {
     const parts = value.split(separator).map(part => part.trim());
     parts[parts.length - 1] = item.name || item.slug || item.display || '';
@@ -45,7 +71,7 @@ export function DictionaryFieldInput({ kind, value, onChange, label }: { kind: s
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setActive(index => (index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length); }
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); pick(items[active]); }
       }} />
-    {open && items.length ? <div className="folio-governance-suggestions" id={id} role="listbox" aria-label="词典建议">{items.map((item, index) => <button type="button" id={`${id}-${index}`} key={`${item.dictionary_id}-${item.id}-${index}`} role="option" aria-selected={active === index} onPointerDown={event => event.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => pick(item)}><strong>{item.display || item.name}</strong>{item.display !== item.name ? <span>{item.name}</span> : null}</button>)}</div> : null}
+    {open && items.length ? <div ref={suggestions} className="folio-governance-suggestions" id={id} role="listbox" aria-label="词典建议">{items.map((item, index) => <button type="button" id={`${id}-${index}`} key={`${item.dictionary_id}-${item.id}-${index}`} role="option" aria-selected={active === index} onPointerDown={event => event.preventDefault()} onMouseMove={() => setActive(index)} onClick={() => pick(item)}><strong>{item.display || item.name}</strong>{item.display !== item.name ? <span>{item.name}</span> : null}</button>)}</div> : null}
     {error ? <small role="status">{error}</small> : null}
   </div>;
 }

@@ -1,4 +1,4 @@
-import { ChevronDown, Heart, RotateCcw, Search, SlidersHorizontal, Upload, X } from "lucide-react";
+import { ChevronDown, ClipboardCheck, Heart, RotateCcw, Search, SlidersHorizontal, Upload, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 
 import type { LibrarySummary, LibraryGrouping, MediaLibrary, LibraryTagFilter as LibraryTagFilterItem } from "../../lib/api";
@@ -89,7 +89,7 @@ export function LibraryToolbar(props: Props) {
         <LibraryTagFilter selected={props.tags} onChange={props.onTags} />
         <button type="submit"><Search size={15} />搜索</button>
       </form>
-      <a className="folio-line-button" href="#governance?view=scrape">刮削审批</a>
+      <a className="folio-line-button" href="#governance?view=scrape" title="刮削审批" aria-label="刮削审批"><ClipboardCheck size={16} />审批</a>
       <button className="folio-line-button" type="button" onClick={props.onUpload}><Upload size={16} />上传</button>
       </div>
 

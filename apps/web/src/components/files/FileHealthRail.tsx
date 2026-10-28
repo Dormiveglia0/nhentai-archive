@@ -71,7 +71,6 @@ export function FileHealthRail({
             <HealthRow label="缺失源文件" count={overview.missing_source} onClick={() => onFilter("missing_source")} />
             <HealthRow label="缺失封面" count={overview.missing_cover} onClick={() => onFilter("missing_cover")} />
             <HealthRow label="孤立文件" count={overview.orphan_count} onClick={() => onFilter("orphan")} />
-            <HealthRow label="临时残留" count={overview.stale_count} onClick={() => onFilter("stale")} />
           </ul>
         ) : <p className="folio-files-dim">正在读取索引…</p>}
       </RailSection>
@@ -89,8 +88,8 @@ export function FileHealthRail({
         {overview ? (
           <ul className="folio-files-cleanup-list">
             <li>
-              <span><strong>临时与导出残留</strong><small>{formatBytes(overview.stale_bytes)} · {overview.stale_count} 项</small></span>
-              <button type="button" onClick={() => onCleanup("stale", "临时与导出残留")} disabled={busy || overview.stale_count === 0}>预览</button>
+              <span><strong>临时与导出文件</strong><small>{formatBytes(overview.stale_bytes)} · {overview.stale_count} 项</small></span>
+              <button type="button" onClick={() => onCleanup("stale", "临时与导出文件")} disabled={busy || overview.stale_count === 0}>预览</button>
             </li>
             <li>
               <span><strong>孤立文件</strong><small>{formatBytes(overview.orphan_bytes)} · {overview.orphan_count} 项</small></span>

@@ -505,6 +505,7 @@
 .folio-ink-button,
 .folio-primary-button,
 .folio-filter-toggle {
+  box-sizing: border-box;
   min-height: 44px;
   padding: 0 15px;
   display: inline-flex;
@@ -515,6 +516,8 @@
   background: transparent;
   color: var(--folio-ink);
   font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
   text-decoration: none;
   position: relative;
   overflow: hidden;

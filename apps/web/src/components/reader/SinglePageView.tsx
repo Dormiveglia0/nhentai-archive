@@ -3,6 +3,7 @@ import { clickZoneDelta, type Direction, type Fit, type ReaderPageItem } from ".
 
 type SinglePageViewProps = {
   page: ReaderPageItem | null;
+  secondPage?: ReaderPageItem;
   fit: Fit;
   zoom: number;
   direction: Direction;
@@ -12,12 +13,24 @@ type SinglePageViewProps = {
   emptyHint: string;
 };
 
-export function SinglePageView({ page, fit, zoom, direction, onFlip, onToggleChrome, onRetry, emptyHint }: SinglePageViewProps) {
+export function SinglePageView({ page, secondPage, fit, zoom, direction, onFlip, onToggleChrome, onRetry, emptyHint }: SinglePageViewProps) {
   if (!page) {
     return <p className="reader-empty">{emptyHint}</p>;
   }
+  const artwork = (secondPage ? [page, secondPage] : [page]).map(page => <ReaderImage
+    key={page.key}
+    className={`reader-single-img fit-${fit}`}
+    style={secondPage ? undefined : { transform: `scale(${zoom})` }}
+    src={page.src}
+    alternateSrc={page.alternateSrc}
+    pageIndex={page.pageIndex}
+    width={page.width}
+    height={page.height}
+    alt={`第 ${page.pageIndex} 页`}
+    onRetry={onRetry}
+  />);
   return (
-    <div className="reader-single">
+    <div className={`reader-single${secondPage ? ` is-spread direction-${direction}` : ""}`}>
       <button
         type="button"
         className="reader-zone reader-zone-left"
@@ -36,18 +49,7 @@ export function SinglePageView({ page, fit, zoom, direction, onFlip, onToggleChr
         aria-label="显示或隐藏阅读控件"
         onClick={onToggleChrome}
       />
-      <ReaderImage
-        key={page.key}
-        className={`reader-single-img fit-${fit}`}
-        style={{ transform: `scale(${zoom})` }}
-        src={page.src}
-        alternateSrc={page.alternateSrc}
-        pageIndex={page.pageIndex}
-        width={page.width}
-        height={page.height}
-        alt={`第 ${page.pageIndex} 页`}
-        onRetry={onRetry}
-      />
+      {secondPage ? <div className="reader-spread-pages" style={{ transform: `scale(${zoom})` }}>{artwork}</div> : artwork}
     </div>
   );
 }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import mimetypes
 import re
 import shutil
@@ -209,7 +210,7 @@ class ArchiveService:
                     stored_path.unlink(missing_ok=True)
             raise
 
-        self._clear_cached_media(work_id, cover_path)
+        self._clear_cached_media(work_id)
         if previous and target_library["kind"] == "managed":
             stale = Path(previous["path"])
             inside_library = stale.parent.resolve() == self.settings.library_dir.resolve()
@@ -314,13 +315,13 @@ class ArchiveService:
         if lease or (not source_revision and self.cache.required(origin)):
             with self.cache.source(work_id, lease) as (path, pages, cache_id):
                 cache_path = self.settings.thumbs_dir / f"{work_id}-c{cache_id}-{page_index}-{width}.jpg"
-                return self._read_thumbnail(cache_path, width, lambda: self._read_archive_page(path, pages, page_index)[0])
+                return self._read_thumbnail(work_id, cache_path, width, lambda: self._read_archive_page(path, pages, page_index)[0])
         origin = self.cache.direct_source(work_id, source_revision)
         revision = self.cache.revision(origin)
         # Preserve legacy URLs/cache names; indexed sources and prepared readers use versioned thumbnails.
         suffix = f"-r{revision}" if source_revision or origin["library_item_id"] else ""
         cache_path = self.settings.thumbs_dir / f"{work_id}{suffix}-{page_index}-{width}.jpg"
-        return self._read_thumbnail(cache_path, width, lambda: self.read_page(work_id, page_index, source_revision=revision)[0])
+        return self._read_thumbnail(work_id, cache_path, width, lambda: self.read_page(work_id, page_index, source_revision=revision)[0])
 
     def read_cover_thumbnail(self, work_id: int, width: int = 512) -> tuple[bytes, str]:
         work = self.get_work(work_id)
@@ -333,9 +334,9 @@ class ArchiveService:
         if width >= 512 and path.name == f"{work_id}-indexed.jpg":
             return path.read_bytes(), "image/jpeg"
         cache_path = self.settings.thumbs_dir / f"{work_id}-cover-{width}.jpg"
-        return self._read_thumbnail(cache_path, width, path.read_bytes)
+        return self._read_thumbnail(work_id, cache_path, width, path.read_bytes)
 
-    def _read_thumbnail(self, cache_path: Path, width: int, read_body: Callable[[], bytes]) -> tuple[bytes, str]:
+    def _read_thumbnail(self, work_id: int, cache_path: Path, width: int, read_body: Callable[[], bytes]) -> tuple[bytes, str]:
         try:
             return cache_path.read_bytes(), "image/jpeg"
         except FileNotFoundError:
@@ -348,7 +349,10 @@ class ArchiveService:
             tmp.write(thumb_bytes)
             tmp_path = Path(tmp.name)
         try:
-            tmp_path.replace(cache_path)
+            # Decoding may finish after deletion; publish under the same lock as removal.
+            with self.cache._lock:
+                if self.get_work(work_id):
+                    tmp_path.replace(cache_path)
         finally:
             tmp_path.unlink(missing_ok=True)
         return thumb_bytes, "image/jpeg"
@@ -402,12 +406,9 @@ class ArchiveService:
 
         return destination
 
-    def _clear_cached_media(self, work_id: int, cover_path: Path | None) -> None:
+    def _clear_cached_media(self, work_id: int) -> None:
         clear_direct_thumbnails(self.settings, work_id)
-        keep = cover_path.resolve() if cover_path else None
-        for cached in self.settings.covers_dir.glob(f"{work_id}.*"):
-            if keep is None or cached.resolve() != keep:
-                cached.unlink(missing_ok=True)
+        clear_unused_covers(self.settings, self.db, work_id)
 
     def _image_entries(self, cbz_path: Path) -> list[tuple[str, int]]:
         with zipfile.ZipFile(cbz_path) as archive:
@@ -443,6 +444,20 @@ class ArchiveService:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)
         return digest.hexdigest()
+
+
+def clear_unused_covers(settings: Settings, db: Database, work_id: int) -> None:
+    for pattern in (f"{work_id}.*", f"{work_id}-*"):
+        for path in settings.covers_dir.glob(pattern):
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                names = (str(path), db.managed_path(path))
+                if not db.fetchone("""SELECT 1 FROM works WHERE cover_path IN (?, ?)
+                    UNION ALL SELECT 1 FROM work_files WHERE path IN (?, ?) LIMIT 1""", (*names, *names)):
+                    path.unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).exception("旧封面清理失败：%s", path)
 
 
 def clear_direct_thumbnails(settings: Settings, work_id: int) -> None:

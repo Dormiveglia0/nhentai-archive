@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from app.database import Database
+from app.services.dictionary_service import DictionaryService
 from PIL import Image
 
 
@@ -159,28 +160,49 @@ class NotificationService:
         with ThreadPoolExecutor(max_workers=3) as pool:
             covers = list(pool.map(self._cover, galleries))
         attachments = []
+        dictionary = DictionaryService(self.db, None)
         for index, (gallery, cover) in enumerate(zip(galleries, covers)):
-            title = gallery.get("english_title") or gallery.get("title", {})
-            if isinstance(title, dict):
-                title = title.get("japanese") or title.get("pretty") or title.get("english")
-            title = str(gallery.get("pretty_title") or title or "作品")
+            titles = gallery.get("title") or {}
+            if not isinstance(titles, dict):
+                titles = {"english": titles}
+            original = gallery.get("japanese_title") or gallery.get("title_japanese") or titles.get("japanese")
+            pretty = gallery.get("pretty_title") or titles.get("pretty")
+            title = str(gallery.get("english_title") or titles.get("english") or pretty or original or "作品")
+            subtitle = str(original or pretty or "")
+            if subtitle == title:
+                subtitle = ""
             work_id, gallery_id = gallery.get("work_id"), gallery.get("id")
             route = f"reader/{int(work_id)}" if work_id else f"gallery/{int(gallery_id)}"
             link = config["site_url"].rstrip("/") + "/#" + route if config["site_url"] else (f"https://nhentai.net/g/{int(gallery_id)}/" if gallery_id else "")
-            tags = gallery.get("tags") or [self.db.fetchone("SELECT type, name FROM remote_tags WHERE remote_id=?", (tag_id,)) for tag_id in gallery.get("tag_ids", [])[:100]]
-            creators = " / ".join(str(tag.get("name") or tag.get("display")) for tag in tags if tag and tag.get("type") in {"artist", "group"})
-            language = gallery.get("language") or " / ".join(str(tag.get("name")) for tag in tags if tag and tag.get("type") == "language")
+            tags = gallery.get("tags") or [self.db.fetchone("SELECT remote_id AS id, type, name, slug FROM remote_tags WHERE remote_id=?", (tag_id,)) for tag_id in gallery.get("tag_ids", [])[:100]]
+            translated = []
+            for tag in tags[:100]:
+                if not tag:
+                    continue
+                entry = dictionary._dictionary_for_tag(tag)
+                translated.append({**tag, "display": (entry or {}).get("zh_name") or (tag.get("display") if tag.get("dictionary_id") else None) or tag.get("name") or tag.get("slug") or tag.get("display") or ""})
+            creators = " / ".join(dict.fromkeys(tag["display"] for tag in translated if tag.get("type") in {"artist", "group"} and tag["display"]))
+            language = " / ".join(dict.fromkeys(tag["display"] for tag in translated if tag.get("type") == "language" and tag["display"])) or gallery.get("language")
             info = " · ".join(str(value) for value in (creators, language, f"{gallery.get('num_pages', 0)} 页") if value)
-            lines.extend([title, info, link, ""])
+            tag_lines = []
+            tag_html = []
+            for kind, label in (("tag", "标签"), ("parody", "原作"), ("character", "角色"), ("category", "分类")):
+                names = list(dict.fromkeys(tag["display"] for tag in translated if tag.get("type") == kind and tag["display"]))
+                if names:
+                    tag_lines.append(label + "：" + " / ".join(names))
+                    chips = "".join(f'<span style="display:inline-block;margin:0 5px 5px 0;padding:3px 7px;border:1px solid #d9d0c1;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere">{escape(name)}</span>' for name in names)
+                    tag_html.append(f'<p style="margin:0 0 8px;font-size:12px;line-height:1.7"><span style="color:#716a5f">{label} </span>{chips}</p>')
+            lines.extend([title, *([subtitle] if subtitle else []), info, *tag_lines, link, ""])
             image = ""
             if cover:
                 cid = f"work-cover-{index}@nh-archive.local"
                 attachments.append((cid, cover))
-                image = f'<td style="width:120px;padding:0 22px 0 0;vertical-align:top"><img src="cid:{cid}" width="120" alt="作品封面" style="display:block;width:120px;height:auto;border:0"></td>'
+                image = f'<td class="nh-mail-cover" style="width:120px;padding:0 22px 0 0;vertical-align:top"><img src="cid:{cid}" width="120" alt="作品封面" style="display:block;width:120px;height:auto;border:0"></td>'
             action = f'<a href="{escape(link, quote=True)}" style="display:inline-block;color:#ad382e;text-decoration:none;border-bottom:1px solid #ad382e;padding:8px 0">查看作品 →</a>' if link else ""
-            cards.append(f'<tr><td style="padding:24px 0;border-bottom:1px solid #d9d0c1"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>{image}<td style="vertical-align:top"><h2 style="margin:0 0 12px;font-size:18px;font-weight:500;line-height:1.6;word-break:break-word">{escape(title)}</h2><p style="margin:0 0 12px;color:#716a5f;font-size:13px;line-height:1.7">{escape(info)}</p>{action}</td></tr></table></td></tr>')
+            subtitle_html = f'<p style="margin:0 0 12px;font-size:15px;line-height:1.7;word-break:break-word">{escape(subtitle)}</p>' if subtitle else ""
+            cards.append(f'<tr><td style="padding:24px 0;border-bottom:1px solid #d9d0c1"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>{image}<td class="nh-mail-copy" style="vertical-align:top"><h2 style="margin:0 0 12px;font-size:18px;font-weight:500;line-height:1.6;word-break:break-word">{escape(title)}</h2>{subtitle_html}<p style="margin:0 0 12px;color:#716a5f;font-size:13px;line-height:1.7">{escape(info)}</p>{"".join(tag_html)}{action}</td></tr></table></td></tr>')
         message.set_content("\n".join(lines))
-        html = f'<!doctype html><html lang="zh-CN"><body style="margin:0;padding:24px 12px;background:#eee8dc;color:#171815;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#faf7ef;border-top:3px solid #ad382e"><tr><td style="padding:28px 28px 12px;font-size:16px;letter-spacing:2px">NH ARCHIVE</td></tr><tr><td style="padding:0 28px"><h1 style="margin:12px 0 10px;font-size:22px;font-weight:500;line-height:1.6">{escape(heading)}</h1><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{"".join(cards)}</table></td></tr><tr><td style="padding:24px 28px;color:#716a5f;font-size:12px;line-height:1.7">{"通知格式预览 · 此邮件未产生订阅更新" if payload.get("test") else "你订阅的作者或社团有新作品。可在网站发现页管理订阅。"}</td></tr></table></td></tr></table></body></html>'
+        html = f'<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>@media(max-width:520px){{.nh-mail-cover,.nh-mail-copy{{display:block!important;width:100%!important;box-sizing:border-box}}.nh-mail-cover{{padding:0 0 16px!important}}.nh-mail-cover img{{width:96px!important}}}}</style></head><body style="margin:0;padding:24px 12px;background:#eee8dc;color:#171815;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#faf7ef;border-top:3px solid #ad382e"><tr><td style="padding:28px 28px 12px;font-size:16px;letter-spacing:2px">NH ARCHIVE</td></tr><tr><td style="padding:0 28px"><h1 style="margin:12px 0 10px;font-size:22px;font-weight:500;line-height:1.6">{escape(heading)}</h1><table role="presentation" width="100%" cellspacing="0" cellpadding="0">{"".join(cards)}</table></td></tr><tr><td style="padding:24px 28px;color:#716a5f;font-size:12px;line-height:1.7">{"通知格式预览 · 此邮件未产生订阅更新" if payload.get("test") else "你订阅的作者或社团有新作品。可在网站发现页管理订阅。"}</td></tr></table></td></tr></table></body></html>'
         message.add_alternative(html, subtype="html")
         for cid, cover in attachments:
             message.get_payload()[-1].add_related(cover, maintype="image", subtype="jpeg", cid=f"<{cid}>", disposition="inline")
@@ -221,9 +243,12 @@ class NotificationService:
         work = self.db.fetchone("SELECT * FROM works ORDER BY RANDOM() LIMIT 1")
         if not work:
             raise ValueError("没有可用于通知预览的作品")
-        tags = self.db.fetchall("SELECT tag_type AS type, remote_name AS name FROM work_tags WHERE work_id=?", (work["id"],))
+        tags = self.db.fetchall("""SELECT t.remote_tag_id AS id, t.tag_type AS type, t.remote_name AS name,
+            t.remote_slug AS slug, d.id AS dictionary_id, d.zh_name AS display FROM work_tags t
+            LEFT JOIN local_tag_dictionary d ON d.id=t.dictionary_id AND d.ignored=0 WHERE t.work_id=?""", (work["id"],))
         return {"subject": "NH Archive 新作品通知测试", "heading": "作品更新", "test": True,
-                "galleries": [{"work_id": work["id"], "id": work["remote_gallery_id"], "title": work["pretty_title"] or work["title_japanese"] or work["title"],
+                "galleries": [{"work_id": work["id"], "id": work["remote_gallery_id"], "english_title": work["title"],
+                               "japanese_title": work["title_japanese"], "pretty_title": work["pretty_title"],
                                "cover_path": work["cover_path"], "num_pages": work["page_count"], "language": work["language"], "tags": tags}]}
 
     def preview(self):

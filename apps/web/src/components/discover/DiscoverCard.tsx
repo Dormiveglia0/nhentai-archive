@@ -52,7 +52,7 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
 
       <div className="folio-discover-card-body">
         <div className="folio-discover-card-meta"><span title={category}>{category}</span><em title={language}>{language}</em></div>
-        <a href={href} className="folio-discover-card-title" onClick={openCurrent}>{title}</a>
+        <a href={href} className="folio-discover-card-title" title={title} onClick={openCurrent}>{title}</a>
         <p title={author}>{author}</p>
         <small>{item.page_count} 页 · Gallery {item.gallery_id}</small>
         <TagScroller className="folio-discover-card-tags" tags={contentTags} onPickTag={(tag) => onPickTag(tag)} />

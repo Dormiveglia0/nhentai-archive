@@ -39,9 +39,9 @@ export function MediaLibraryActivity({ library, onChange }: { library: MediaLibr
     <header><strong>{active ? library.active_scan_status === "paused" ? "扫描已暂停" : library.active_scan_status === "queued" ? "排队等待" : library.active_scan_status === "cancelling" ? "正在取消扫描" : stages[library.scan_progress.stage ?? ""] ?? "等待扫描" : stages[library.scan_status ?? ""] ?? "尚未扫描"}</strong>
       {library.scan_started_at ? <time>{parseUtcTimestamp(library.scan_started_at)?.toLocaleString()}</time> : null}
       <div>{library.active_scan_job_id ? <>
-        <button type="button" className="folio-settings-mini-action" disabled={busy || library.active_scan_status === "cancelling"} onClick={() => void control(library.active_scan_status === "paused" ? "resume" : "pause")}>{library.active_scan_status === "paused" ? "继续扫描" : "暂停扫描"}</button>
-        <button type="button" className="folio-settings-mini-action" disabled={busy || library.active_scan_status === "cancelling"} onClick={() => void control("cancel")}>取消扫描</button>
-      </> : null}<button type="button" className="folio-settings-mini-action" aria-expanded={open} onClick={() => setOpen(value => !value)}>操作记录</button></div>
+        <button type="button" className="folio-settings-mini-action" disabled={busy || library.active_scan_status === "cancelling"} onClick={() => void control(library.active_scan_status === "paused" ? "resume" : "pause")}>{library.active_scan_status === "paused" ? "继续" : "暂停"}</button>
+        <button type="button" className="folio-settings-mini-action" disabled={busy || library.active_scan_status === "cancelling"} onClick={() => void control("cancel")}>取消</button>
+      </> : null}<button type="button" className="folio-settings-mini-action" aria-expanded={open} onClick={() => setOpen(value => !value)}>记录</button></div>
     </header>
     {active ? <div className={`folio-media-scan-progress${library.active_scan_status === 'paused' ? ' is-paused' : ''}`} role="progressbar" aria-label="目录扫描进行中" aria-valuetext={library.active_scan_status === 'paused' ? '扫描已暂停' : '正在检查文件'} /> : null}
     {library.scan_run_id ? <p className="folio-media-activity-counts"><span>已检查 <b>{c.files ?? 0}</b></span><span>导入 <b>{c.indexed ?? 0}</b></span><span>未变化 <b>{c.unchanged ?? 0}</b></span><span>待稳定 <b>{c.pending ?? 0}</b></span><span>失败 <b>{c.errors ?? 0}</b></span></p> : null}

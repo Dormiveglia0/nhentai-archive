@@ -46,8 +46,8 @@ function LibraryChecks({ library, initialStatus }: { library: MediaLibrary; init
         <span>{item.last_error ?? ({ pending: "文件尚未稳定", missing: item.work_id ? "源文件不可见，作品信息已保留" : "源文件不可见，保留了扫描时读取的归档元数据", ready: "已索引", unsupported: "不支持的文件格式", ignored: "已排除", detached: "库已移除" } as Record<string, string>)[item.status] ?? item.status}</span>
         {Object.keys(item.metadata).length ? <details><summary>查看已保留元数据</summary><dl tabIndex={0} aria-label="已保留元数据">{Object.entries(item.metadata).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</dd></div>)}</dl></details> : null}
         <div className="folio-library-issue-actions">
-          {item.work_id ? <a className="folio-settings-mini-action" href={pageHref({ name: "governance", workId: item.work_id })}>查看作品信息<ArrowUpRight size={13} /></a> : null}
-          <a className="folio-settings-mini-action" href={`#files?view=metadata&library_id=${library.id}${item.work_id ? `&work_id=${item.work_id}` : "&status=unlinked"}`}>管理本地元数据<ArrowUpRight size={13} /></a>
+          {item.work_id ? <a className="folio-settings-mini-action" href={pageHref({ name: "governance", workId: item.work_id })}>作品<ArrowUpRight size={13} /></a> : null}
+          <a className="folio-settings-mini-action" href={`#files?view=metadata&library_id=${library.id}${item.work_id ? `&work_id=${item.work_id}` : "&status=unlinked"}`}>资料<ArrowUpRight size={13} /></a>
         </div>
       </li>)}
     </ul>
@@ -155,7 +155,7 @@ export function MediaLibrariesSection() {
           <button type="button" className="folio-settings-mini-action" disabled={busy !== null} onClick={() => setEditing(library)}><Pencil size={14} />设置</button>
           {library.kind !== "managed" ? <button type="button" className="folio-settings-mini-action is-danger" aria-label={"移除媒体库 " + library.name} disabled={busy !== null || library.scanning || !!library.active_scan_job_id} onClick={() => setRemoving(library)}><Trash2 size={14} /></button> : null}
           </> : null}
-          <button type="button" className="folio-settings-mini-action" aria-expanded={checking?.id === library.id} onClick={() => setChecking(value => value?.id === library.id ? null : { id: library.id, status: "all" })}><ChevronDown size={14} />{library.removed_at ? "保留记录" : "文件状态"}</button>
+          <button type="button" className="folio-settings-mini-action" aria-label={library.removed_at ? "保留记录" : "文件状态"} aria-expanded={checking?.id === library.id} onClick={() => setChecking(value => value?.id === library.id ? null : { id: library.id, status: "all" })}><ChevronDown size={14} />{library.removed_at ? "记录" : "文件"}</button>
         </div>
         {!library.removed_at ? <MediaLibraryActivity library={library} onChange={reload} /> : null}
         {checking?.id === library.id ? <LibraryChecks key={`${library.id}-${checking.status}`} library={library} initialStatus={checking.status} /> : null}

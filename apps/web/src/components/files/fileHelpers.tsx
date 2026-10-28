@@ -7,7 +7,7 @@ const STATUS_LABELS: Record<string, string> = {
   missing_source: "缺失源",
   missing_cover: "缺失封面",
   orphan: "孤立文件",
-  stale: "临时残留",
+  stale: "临时文件",
   size_mismatch: "体积不符",
 };
 
@@ -15,7 +15,8 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
-export function entryStatusLabel(entry: Pick<FileEntry, "flags" | "status">): string {
+export function entryStatusLabel(entry: Pick<FileEntry, "flags" | "status" | "dir">): string {
+  if (entry.status === "stale" && entry.dir === "exports") return "导出文件";
   return entry.flags.includes("size_mismatch") ? "体积不符" : statusLabel(entry.status);
 }
 

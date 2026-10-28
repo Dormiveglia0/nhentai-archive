@@ -85,10 +85,10 @@ export function DataSection() {
     { label: "待补标签", value: library?.untagged ?? null, icon: Tags, warn: Boolean(library?.untagged), href: "#governance" },
     { label: "缺失源文件", value: files?.missing_source ?? null, icon: HardDrive, warn: Boolean(files?.missing_source), href: "#files?view=files&status=missing_source" },
     {
-      label: "孤立 / 残留",
+      label: "可清理文件",
       value: files ? files.orphan_count + files.stale_count : null,
       icon: Archive,
-      warn: Boolean(files && files.orphan_count + files.stale_count),
+      warn: Boolean(files?.orphan_count),
       href: "#files?view=files",
     },
     {

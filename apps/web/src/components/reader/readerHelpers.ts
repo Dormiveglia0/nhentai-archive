@@ -1,7 +1,9 @@
 export type Mode = "single" | "webtoon";
 export type Direction = "ltr" | "rtl";
 export type Fit = "width" | "height" | "original";
-export type ReaderPanel = "none" | "thumbnails" | "info";
+export type ReaderPanel = "none" | "thumbnails" | "info" | "settings" | "jump";
+export type ReaderWidth = "narrow" | "medium" | "wide" | "full";
+export type ReaderGap = 0 | 12 | 24;
 
 export type ReaderPageItem = {
   key: string;
@@ -18,9 +20,13 @@ export type ReaderPrefs = {
   mode: Mode;
   direction: Direction;
   fit: Fit;
+  width: ReaderWidth;
+  gap: ReaderGap;
+  spread: boolean;
 };
 
-export const DEFAULT_PREFS: ReaderPrefs = { mode: "single", direction: "rtl", fit: "height" };
+export const DEFAULT_PREFS: ReaderPrefs = { mode: "single", direction: "rtl", fit: "height", width: "full", gap: 12, spread: false };
+export const READER_WIDTHS: Record<ReaderWidth, string> = { narrow: "640px", medium: "860px", wide: "1180px", full: "100vw" };
 export const PREFS_KEY = "nh.reader.prefs";
 export const CHROME_IDLE_MS = 2500;
 export const PERSIST_DEBOUNCE_MS = 600;
@@ -43,6 +49,9 @@ export function parsePrefs(raw: string | null): ReaderPrefs {
         parsed.fit === "width" || parsed.fit === "original" || parsed.fit === "height"
           ? parsed.fit
           : DEFAULT_PREFS.fit,
+      width: parsed.width === "narrow" || parsed.width === "medium" || parsed.width === "wide" ? parsed.width : "full",
+      gap: parsed.gap === 0 || parsed.gap === 24 ? parsed.gap : 12,
+      spread: parsed.spread === true,
     };
   } catch {
     return DEFAULT_PREFS;

@@ -18,7 +18,7 @@ from app.config import Settings
 from app.database import Database
 from app.services.archive_manifest import inspect_archive, MountedArchiveProbe, MountUnavailable
 from app.services.media_library_service import MediaLibraryService
-from app.services.archive_service import clear_direct_thumbnails
+from app.services.archive_service import clear_direct_thumbnails, clear_unused_covers
 from app.services.dictionary_service import normalize_key
 
 
@@ -555,6 +555,7 @@ class LibraryIndexService:
                             (work_id, mapped["remote_tag_id"] if mapped else None, mapped["id"] if mapped else None, tag_type, name, normalize_key(name)),
                         )
             clear_direct_thumbnails(self.settings, work_id)
+            clear_unused_covers(self.settings, self.db, work_id)
             return work_id
         finally:
             if cover_tmp:

@@ -30,14 +30,14 @@ export function WorkGroupCard({ group, view, blurCovers, multiSelect, checked, p
     </button>
     <div className="folio-library-card-body">
       <div className="folio-library-card-meta"><span>{group.kind === 'manual' ? '作品分组' : '同作者作品'}</span></div>
-      <button type="button" className="folio-library-card-title" onClick={multiSelect ? onToggle : onOpen}>{group.name}</button>
+      <button type="button" className="folio-library-card-title" title={group.name} onClick={multiSelect ? onToggle : onOpen}>{group.name}</button>
       <p>共 {total} 部作品{total > group.count ? ` · 匹配 ${group.count} 部` : ''}</p>
       <small title={cover?.title}>{cover ? `封面：${cover.title}` : '暂无可用封面'}</small>
       <TagScroller className="folio-library-card-tags folio-library-group-tags"
         tags={(group.tags ?? []).map(tag => ({ ...tag, id: null }))} emptyLabel="暂无内容标签"
         hrefForTag={tag => librarySearchHref(tag.display)}
         displayTag={tag => <>{tag.display}<span className="folio-library-group-tag-count" aria-label={`${tag.count} 部作品`}>{tag.count}</span></>} />
-      <button type="button" className="folio-library-read-action" onClick={onOpen}><FolderOpen size={15} />打开分组</button>
+      <button type="button" className="folio-library-read-action" aria-label="打开分组" onClick={onOpen}><FolderOpen size={15} />分组</button>
     </div>
   </article>;
 }

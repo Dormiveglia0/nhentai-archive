@@ -100,7 +100,7 @@ export function MetadataPanel() {
   }
   const summary = inventory?.summary;
   return <section className="folio-metadata" aria-label="本地元数据管理">
-    <header className="folio-data-heading"><div><h2>本地元数据</h2><p>作品资料与扫描索引保存在应用数据库中；删除媒体文件不会自动删除这些资料。</p></div><button className="folio-line-button" aria-label="刷新元数据列表" type="button" disabled={loading || busy} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} />刷新</button></header>
+    <header className="folio-data-heading"><div><h2>本地元数据</h2><p>在应用内删除作品会同步清理资料；外部移除或离线的来源保留记录，便于恢复。</p></div><button className="folio-line-button" aria-label="刷新元数据列表" type="button" disabled={loading || busy} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} />刷新</button></header>
     <FolioMetricGrid ariaLabel="元数据状态概览" className="folio-files-summary" items={[
       { label: "作品元数据", value: summary?.works ?? "—", icon: Database },
       { label: "未关联作品", value: summary?.unlinked ?? "—", icon: Link2Off, detail: <button type="button" onClick={() => changeFilter({ ...filter, status: "unlinked" })}>查看扫描元数据<ArrowUpRight size={12} /></button> },
@@ -112,7 +112,7 @@ export function MetadataPanel() {
       <FolioSelect label="元数据状态" value={filter.status} options={STATUSES} onChange={status => changeFilter({ ...filter, status })} />
       <FolioSelect label="来源媒体库" value={filter.library} options={[{ value: "", label: "全部媒体库" }, ...libraries.map(library => ({ value: String(library.id), label: library.name + (library.removed_at ? " · 已移除" : "") }))]} onChange={library => changeFilter({ ...filter, library })} />
     </div>
-    {filter.work ? <p className="folio-data-footnote">正在查看作品 #{filter.work} 的资料。<button className="folio-line-button" type="button" onClick={() => changeFilter({ ...filter, work: "" })}>查看全部作品</button></p> : null}
+    {filter.work ? <p className="folio-data-footnote">正在查看作品 #{filter.work} 的资料。<button className="folio-line-button" type="button" onClick={() => changeFilter({ ...filter, work: "" })}>全部</button></p> : null}
     {error && !preview ? <p className="folio-media-error" role="alert">{error}</p> : null}
     {notice ? <p className="folio-data-notice" role="status">{notice}</p> : null}
     <div className="folio-data-list-head"><h3>元数据清单</h3><span>{loading ? "正在读取…" : `${inventory?.total ?? 0} 条资料`}</span></div>
@@ -120,7 +120,7 @@ export function MetadataPanel() {
       {inventory?.result.map(entry => <li key={`${entry.kind}-${entry.id}`} data-record={`${entry.kind}-${entry.id}`}>
         <div className="folio-data-record"><span className="folio-data-record-kind">{entry.kind === "work" ? "作品资料" : "扫描资料 · 无作品关联"}</span><strong className="folio-data-title">{entry.title}</strong><span className="folio-data-path">{entry.library_names.join(" / ") || "未关联媒体库"}</span><span className="folio-data-path">{entry.paths[0] || "没有源文件关联"}</span></div>
         <div className="folio-data-record-state"><span className={`folio-data-status is-${entry.status}`}>{METADATA_STATUS[entry.status]}</span>{entry.partial_missing ? <small>部分旧来源已失效</small> : null}<small>{entry.kind === "work" ? `${entry.field_count} 个保存字段 · ${entry.tag_count} 个标签 · ${entry.page_count} 页` : `${entry.field_count} 个归档字段`}</small></div>
-        <div className="folio-data-row-actions"><button className="folio-line-button" type="button" disabled={busy} onClick={() => setFocus(entry)}><FileSearch size={15} />查看元数据</button></div>
+        <div className="folio-data-row-actions"><button className="folio-line-button" type="button" aria-label="查看元数据" disabled={busy} onClick={() => setFocus(entry)}><FileSearch size={15} />查看</button></div>
       </li>)}
     </ul>
     {!loading && !inventory?.result.length ? <p className="folio-data-empty">没有符合筛选条件的元数据。可切换状态或媒体库查看其他资料。</p> : null}
@@ -161,7 +161,7 @@ function MetadataDetailDialog({ entry, libraries, revision, busy, onClose, onCle
   return createPortal(<dialog ref={dialogRef} className="folio-media-editor folio-metadata-dialog" aria-labelledby="folio-metadata-title" aria-busy={!detail || busy || scanning}>
     <header><div><span>{entry.kind === "work" ? "作品元数据" : "扫描元数据"} · #{entry.id}</span><h2 id="folio-metadata-title" className="folio-data-title">{entry.title}</h2></div><button className="folio-media-icon-button" type="button" aria-label="关闭元数据详情" onClick={dismiss} disabled={busy || scanning} data-dialog-focus><X size={18} /></button></header>
     <div className="folio-metadata-body">
-      <div className="folio-metadata-detail-actions"><span className={`folio-data-status is-${entry.status}`}>{METADATA_STATUS[entry.status]}</span><button className="folio-line-button" type="button" disabled={!detail || busy} onClick={download}><Download size={15} />导出 JSON</button>{entry.work_id ? <a className="folio-line-button" href={pageHref({ name: "governance", workId: entry.work_id })}>编辑作品资料<ArrowUpRight size={15} /></a> : null}</div>
+      <div className="folio-metadata-detail-actions"><span className={`folio-data-status is-${entry.status}`}>{METADATA_STATUS[entry.status]}</span><button className="folio-line-button" type="button" disabled={!detail || busy} onClick={download}><Download size={15} />导出 JSON</button>{entry.work_id ? <a className="folio-line-button" href={pageHref({ name: "governance", workId: entry.work_id })}>编辑<ArrowUpRight size={15} /></a> : null}</div>
       {error ? <p className="folio-media-error" role="alert">{error}</p> : null}
       {!detail ? <p>正在读取已保存的元数据…</p> : <>
         <section><h3>数据库内容</h3><p className="folio-data-footnote">{detail.database_path} · {entry.kind === "work" ? "works / work_metadata / work_tags" : "library_items"}</p><MetadataValues values={detail.record} /></section>

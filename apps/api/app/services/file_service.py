@@ -433,6 +433,8 @@ class FileMaintenanceService:
         cover_abs = self._abs(cover["cover_path"]) if cover else None
         if cover_abs is not None:
             paths.append((cover_abs, None))
+        for pattern in (f"{work_id}.*", f"{work_id}-*"):
+            paths.extend((p.resolve(), None) for p in self.settings.covers_dir.glob(pattern) if p.is_file() and not p.is_symlink())
         for directory in (self.settings.thumbs_dir, self.settings.page_cache_dir):
             paths.extend((p.resolve(), None) for p in directory.glob(f"{work_id}-*"))
         for row in self.db.fetchall("SELECT id FROM archive_cache WHERE work_id = ?", (work_id,)):
@@ -574,6 +576,14 @@ class FileMaintenanceService:
         with self.cache._lock if self.cache else nullcontext():
             return self._delete(targets)
 
+    @staticmethod
+    def _remove_work_records(conn, work_id: int) -> None:
+        # Remove scan data before its foreign key would turn it into an unlinked record.
+        conn.execute("""DELETE FROM library_changes WHERE (library_id, relative_path) IN
+            (SELECT library_id, relative_path FROM library_items WHERE work_id=?)""", (work_id,))
+        conn.execute("DELETE FROM library_items WHERE work_id=?", (work_id,))
+        conn.execute("DELETE FROM works WHERE id=?", (work_id,))
+
     def _exclusive_library_works(self, library_id):
         return self.db.fetchall("""SELECT DISTINCT i.work_id FROM library_items i
             WHERE i.library_id = ? AND i.work_id IS NOT NULL AND NOT EXISTS (
@@ -615,8 +625,7 @@ class FileMaintenanceService:
                 conn.execute("UPDATE media_libraries SET enabled=0, removed_at=CURRENT_TIMESTAMP, health='removed' WHERE id=?", (library_id,))
                 conn.execute("UPDATE library_items SET status='detached' WHERE library_id=?", (library_id,))
                 for work_id, _files in paths:
-                    conn.execute("DELETE FROM works WHERE id=?", (work_id,))
-                    conn.execute("UPDATE library_items SET work_id=NULL WHERE work_id=?", (work_id,))
+                    self._remove_work_records(conn, work_id)
             return {"removed": library_id, "source_files_deleted": False, "metadata_preserved": not purge,
                     "removed_works": len(paths), "preserved_works": len(rows) if not purge else 0}
 
@@ -652,7 +661,7 @@ class FileMaintenanceService:
                         errors.append({"target": target, "code": "work_retained",
                                        "message": "部分文件未能删除，作品元数据已保留以便恢复或重试。"})
                         continue
-                    connection.execute("DELETE FROM works WHERE id=?", (work_id,))
+                    self._remove_work_records(connection, work_id)
                     removed_works += 1
             elif kind in ("orphan", "stale", "derived"):
                 with self.db.connect() as connection:

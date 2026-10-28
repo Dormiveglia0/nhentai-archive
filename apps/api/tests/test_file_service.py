@@ -124,6 +124,85 @@ def test_reading_lease_prevents_delete_then_writable_source_and_caches_are_remov
     archive.cache.close()
 
 
+def test_delete_indexed_work_removes_scan_metadata_and_pending_changes(tmp_path):
+    from app.services.local_metadata_service import LocalMetadataService
+
+    settings, db, libraries, index, root, library = setup_index(tmp_path)
+    libraries.update(library["id"], {"read_only": False})
+    create_archive(root / "delete.cbz", title="Delete")
+    create_archive(root / "keep.cbz", title="Keep")
+    index.scan(library["id"])
+    item = db.fetchone("SELECT * FROM library_items WHERE relative_path='delete.cbz'")
+    kept = db.fetchone("SELECT * FROM library_items WHERE relative_path='keep.cbz'")
+    db.execute("INSERT INTO library_changes VALUES (?, 'delete.cbz', 0)", (library["id"],))
+    db.execute("INSERT INTO library_changes VALUES (?, 'keep.cbz', 0)", (library["id"],))
+    logs = db.fetchall("SELECT * FROM library_scan_runs")
+    files = FileMaintenanceService(db, settings)
+    stale_cover = settings.covers_dir / f"{item['work_id']}-replacement-old.jpg"
+    stale_cover.write_bytes(b"old cover")
+    assert files.delete([{"kind": "work", "work_id": item["work_id"]}])["errors"] == []
+    assert not stale_cover.exists()
+    assert not db.fetchone("SELECT 1 FROM library_items WHERE id=?", (item["id"],))
+    assert not db.fetchone("SELECT 1 FROM library_changes WHERE relative_path='delete.cbz'")
+    assert db.fetchone("SELECT * FROM library_items WHERE id=?", (kept["id"],)) == kept
+    assert db.fetchone("SELECT 1 FROM library_changes WHERE relative_path='keep.cbz'")
+    assert LocalMetadataService(files, libraries).inventory()["summary"]["unlinked"] == 0
+    assert db.fetchall("SELECT * FROM library_scan_runs") == logs
+    index.scan(library["id"])
+    assert not db.fetchone("SELECT 1 FROM library_items WHERE relative_path='delete.cbz'")
+    assert not db.fetchall("PRAGMA foreign_key_check")
+
+
+def test_reindex_reclaims_obsolete_covers_but_keeps_shared_cover(tmp_path):
+    from app.services.library_index_service import LibraryIndexService
+
+    settings, db, archive, _ = _setup(tmp_path)
+    work_id = _import_work(db, archive, tmp_path)
+    keep_id = db.execute("INSERT INTO works(title,source) VALUES ('Shared cover','local')").lastrowid
+    old_cover = Path(db.fetchone("SELECT cover_path FROM works WHERE id=?", (work_id,))["cover_path"])
+    replacement = settings.covers_dir / f"{work_id}-replacement-old.jpg"
+    shared = settings.covers_dir / f"{work_id}-shared.jpg"
+    replacement.write_bytes(old_cover.read_bytes())
+    shared.write_bytes(old_cover.read_bytes())
+    db.execute("UPDATE works SET cover_path=? WHERE id=?", (db.managed_path(shared), keep_id))
+    library = db.fetchone("SELECT id FROM media_libraries WHERE kind='managed'")
+    archive.libraries.update(library["id"], {"config": {"stable_seconds": 0}})
+    LibraryIndexService(settings, db, archive.libraries).scan(library["id"])
+    current = db.fetchone("SELECT cover_path FROM works WHERE id=?", (work_id,))["cover_path"]
+    assert current.endswith(f"{work_id}-indexed.jpg")
+    assert not old_cover.exists() and not replacement.exists()
+    assert shared.is_file()
+    assert not db.fetchall("PRAGMA foreign_key_check")
+
+
+@pytest.mark.parametrize("kind", ["cover", "page"])
+def test_thumbnail_finishing_after_work_deletion_does_not_create_orphan(tmp_path, monkeypatch, kind):
+    from app.services import archive_service
+
+    settings, db, archive, files = _setup(tmp_path)
+    work_id = _import_work(db, archive, tmp_path)
+    decoding, resume = threading.Event(), threading.Event()
+    original = archive_service._make_thumbnail
+
+    def delayed(*args):
+        body = original(*args)
+        decoding.set()
+        assert resume.wait(5)
+        return body
+
+    monkeypatch.setattr(archive_service, "_make_thumbnail", delayed)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        read = archive.read_cover_thumbnail if kind == "cover" else archive.read_page_thumbnail
+        future = pool.submit(read, work_id, **({"width": 128} if kind == "cover" else {"page_index": 1, "width": 128}))
+        try:
+            assert decoding.wait(5)
+            assert files.delete([{"kind": "work", "work_id": work_id}])["removed_works"] == 1
+        finally:
+            resume.set()
+        assert future.result()[1] == "image/jpeg"
+    assert not list(settings.thumbs_dir.iterdir())
+
+
 def test_shared_and_referenced_files_cannot_be_deleted_as_orphans(tmp_path):
     settings, db, archive, files = _setup(tmp_path)
     first = _import_work(db, archive, tmp_path, gallery_id=1)

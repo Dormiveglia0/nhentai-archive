@@ -14,7 +14,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from app.services.archive_manifest import inspect_archive, open_archive, unpack_manifest
-from app.services.archive_service import clear_direct_thumbnails
+from app.services.archive_service import clear_direct_thumbnails, clear_unused_covers
 from app.services.file_identity import sqlite_file_id
 from app.services.governance_service import GovernanceService
 
@@ -126,6 +126,7 @@ class RemoteReplaceService:
                         (json.dumps(json.loads(job['target_json']) | result), job_id))
                     conn.execute("INSERT INTO job_logs(job_id,level,message) VALUES (?,'info','远端替代完成，原文件已备份')", (job_id,))
             committed = True
+            clear_unused_covers(self.archive.settings, self.db, work_id)
             return result
         except Exception:
             if replaced and not committed:

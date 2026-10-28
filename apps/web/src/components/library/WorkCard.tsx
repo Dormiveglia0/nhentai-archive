@@ -93,7 +93,7 @@ export function WorkCard({
           <em title={languageLabel(work)}>{languageLabel(work)}</em>
         </div>
 
-        <a href={readerHref} className="folio-library-card-title" onClick={selectCurrent}>
+        <a href={readerHref} className="folio-library-card-title" title={title} onClick={selectCurrent}>
           {title}
         </a>
         <p title={authorLine(work)}>{authorLine(work)}</p>
@@ -119,9 +119,9 @@ export function WorkCard({
         />
 
         <div className="folio-library-read-actions">
-        <a className="folio-library-read-action" href={readerHref}>
+        <a className="folio-library-read-action" href={readerHref} aria-label={progress > 0 && !work.completed ? "继续阅读" : "开始阅读"}>
           <BookOpen size={15} />
-          {progress > 0 && !work.completed ? "继续阅读" : "开始阅读"}
+          {progress > 0 && !work.completed ? "继续" : "阅读"}
         </a>
         {work.remote_gallery_id ? <a className="folio-library-read-action" href={pageHref({ name: "readerRemote", galleryId: work.remote_gallery_id })}><BookOpen size={15} />远端</a> : null}
         </div>

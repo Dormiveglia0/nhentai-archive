@@ -23,8 +23,10 @@ def setup_replacement(tmp_path):
 def test_replacement_preserves_identity_favorite_and_backup(tmp_path):
     db, imports, service, target, downloaded = setup_replacement(tmp_path)
     original = Path(target['path']).read_bytes()
+    old_cover = Path(db.fetchone('SELECT cover_path FROM works WHERE id=?', (target['work_id'],))['cover_path'])
     count = imports.archive._image_entries(downloaded)
     result = service.apply(downloaded, target, len(count), lambda: None)
+    assert not old_cover.exists()
     assert Path(target['path']).read_bytes() == downloaded.read_bytes()
     assert Path(result['backup_path']).read_bytes() == original
     assert db.fetchone('SELECT favorite FROM works WHERE id=?', (target['work_id'],))['favorite'] == 1

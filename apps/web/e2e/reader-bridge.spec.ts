@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 const workId = process.env.E2E_BRIDGE_WORK_ID;
-test.skip(!workId, '需要实际已绑定且页数一致的作品及自有缓存库');
+test.skip(!workId, '需要实际已绑定且页数一致的作品及自有来源');
 for (const width of [1440, 390]) test(`${width}px 慢本地先读取远端，本地就绪后保留已加载页面及阅读会话`, async ({page, request}) => {
   test.setTimeout(60_000);
   await page.setViewportSize({width,height:width === 390 ? 844 : 1000});
@@ -22,18 +22,21 @@ for (const width of [1440, 390]) test(`${width}px 慢本地先读取远端，本
   await page.route(`**/api/works/${workId}/reading-source`, async route => {
     const response=await route.fetch(), actual=await response.json();
     if (actual.lease) leases.add(actual.lease);
-    if (actual.status==='ready') await sourceGate;
+    if (actual.status==='ready' || actual.status==='direct') await sourceGate;
     await route.fulfill({response});
   });
-  await page.route(new RegExp(`/api/works/${workId}/pages/3\\?lease=`),async route => {
+  await page.route(new RegExp(`/api/works/${workId}/pages/3\\?(?:lease|source_revision)=`),async route => {
     const response=await route.fetch(); await imageGate; await route.fulfill({response});
   });
   try {
     await page.goto(`/#reader/${workId}`);
     await expect(page.locator('img[src*="/api/discover/media"]').first()).toBeVisible();
+    await page.keyboard.press('Shift');
+    await page.getByRole('button',{name:'阅读设置',exact:true}).focus();
     await page.getByRole('button',{name:'阅读设置',exact:true}).click();
     await page.getByRole('button',{name:'连续',exact:true}).click(); await page.keyboard.press('Escape');
-    await page.getByRole('button',{name:'阅读设置',exact:true}).blur();
+    await expect(page.locator('.reader-panel')).toHaveCount(0);
+    await page.locator('.app-route-reader').focus();
     await page.keyboard.press('g'); await page.getByRole('textbox',{name:'目标页码'}).fill('3');
     await page.getByRole('button',{name:'跳转',exact:true}).click();
     const image=page.locator('.reader-webtoon img[data-page-index="3"]');

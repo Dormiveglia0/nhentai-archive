@@ -6,9 +6,6 @@ import {
   PREFS_KEY,
   parsePrefs,
   serializePrefs,
-  type Direction,
-  type Fit,
-  type Mode,
   type ReaderPrefs,
 } from "./readerHelpers";
 
@@ -16,7 +13,12 @@ export function useReaderPrefs() {
   const modeChanged = useRef(false);
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => {
     if (typeof window === "undefined") return DEFAULT_PREFS;
-    return parsePrefs(window.localStorage.getItem(PREFS_KEY));
+    try {
+      const raw = window.localStorage.getItem(PREFS_KEY);
+      const saved = raw ? JSON.parse(raw) : null;
+      modeChanged.current = saved?.mode === "single" || saved?.mode === "webtoon";
+      return parsePrefs(raw);
+    } catch { return DEFAULT_PREFS; }
   });
 
   useEffect(() => {
@@ -39,12 +41,10 @@ export function useReaderPrefs() {
     return () => { active = false; };
   }, []);
 
-  const setMode = useCallback((mode: Mode) => {
-    modeChanged.current = true;
-    setPrefs((p) => ({ ...p, mode }));
+  const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
+    if (patch.mode !== undefined) modeChanged.current = true;
+    setPrefs(current => ({ ...current, ...patch }));
   }, []);
-  const setDirection = useCallback((direction: Direction) => setPrefs((p) => ({ ...p, direction })), []);
-  const setFit = useCallback((fit: Fit) => setPrefs((p) => ({ ...p, fit })), []);
 
-  return { prefs, setMode, setDirection, setFit };
+  return { prefs, updatePrefs };
 }

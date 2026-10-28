@@ -145,9 +145,7 @@
   background-clip: padding-box;
 }
 
-.folio button,
-.folio input,
-.folio textarea {
+.folio :where(button, input, textarea) {
   font: inherit;
 }
 

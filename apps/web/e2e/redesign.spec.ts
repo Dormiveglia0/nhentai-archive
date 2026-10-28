@@ -158,9 +158,9 @@ test("移动端阅读控件覆盖图片且不改变图片尺寸，进度与设�
   const options = page.locator(".reader-display-options");
   await expect(options).toBeVisible();
   await options.getByRole("button", { name: "单页", exact: true }).click();
-  const fit = options.locator(".reader-option-row").filter({ hasText: "页面适配" }).getByRole("button");
-  for (let index = 0; index < 3 && await fit.textContent() !== "适配高度"; index++) await fit.click();
-  await expect(fit).toHaveText("适配高度");
+  const fit = options.getByRole("group", { name: "页面适配", exact: true }).getByRole("button", { name: "适高", exact: true });
+  await fit.click();
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(options).not.toBeVisible();
   await expect.poll(() => page.locator(".reader-single-img").evaluate((image: HTMLImageElement) => image.naturalHeight > 0)).toBe(true);
