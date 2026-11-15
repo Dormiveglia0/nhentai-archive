@@ -19,6 +19,68 @@ def work(library, title, authors=()):
     return work_id
 
 
+@pytest.mark.parametrize('mode', ['none', 'manual', 'author'])
+def test_random_sort_keeps_pages_stable_complete_and_grouped(library, mode):
+    ids = [work(library, f'Book {index}', ['Writer'] if index < 3 else ()) for index in range(8)]
+    if mode == 'manual':
+        library.groups.create('Series', ids[:3])
+    revision = library.revision()
+    params = {'sort': 'random', 'random_seed': 0, 'group_by': mode}
+    all_rows = library.search(per_page=100, **params)['result']
+    all_ids = [row['id'] for row in all_rows]
+    assert [row['id'] for row in library.search(per_page=100, **params)['result']] == all_ids
+    assert [library.search(per_page=1, page=page, **params)['result'][0]['id']
+            for page in range(1, len(all_ids) + 1)] == all_ids
+    assert len(set(all_ids)) == len(all_ids)
+    assert sorted(wid for row in all_rows for wid in row.get('group', {}).get('member_ids', [row['id']])) == ids
+    assert [row['id'] for row in library.search(sort='random', random_seed=42, group_by=mode)['result']] != all_ids
+    assert library.revision() == revision
+    assert library.search(sort='random', random_seed=0, q='not present', group_by=mode)['result'] == []
+
+
+def test_random_sort_filters_preserve_relative_order_and_ordinary_sorts_ignore_seed(library):
+    ids = [work(library, f'Book {index}') for index in range(6)]
+    for wid in ids[::2]:
+        library.set_favorite(wid, True)
+    order = [row['id'] for row in library.search(sort='random', random_seed=42)['result']]
+    filtered = library.search(sort='random', random_seed=42, favorite_only=True)
+    assert [row['id'] for row in filtered['result']] == [wid for wid in order if wid in ids[::2]]
+    assert [row['id'] for row in library.search(sort='title', random_seed=42)['result']] == ids
+    library.db.execute("UPDATE works SET updated_at='2099-01-01' WHERE id=?", (ids[0],))
+    assert [row['id'] for row in library.search(sort='random', random_seed=42)['result']] == order
+
+
+@pytest.mark.parametrize('mode', ['manual', 'author'])
+def test_random_sort_group_members_keep_all_pages(library, mode):
+    ids = [work(library, f'Book {index}', ['Writer']) for index in range(4)]
+    work(library, 'Outside')
+    if mode == 'manual':
+        library.groups.create('Series', ids)
+    group = next(row['group'] for row in library.search(group_by=mode)['result'] if row.get('group'))
+    params = {'sort': 'random', 'random_seed': 42, 'group_by': mode, 'group_key': group['key']}
+    all_rows = library.search(**params)['result']
+    assert sorted(row['id'] for row in all_rows) == ids
+    assert [library.search(page=page, per_page=1, **params)['result'][0]['id']
+            for page in range(1, 5)] == [row['id'] for row in all_rows]
+
+
+def test_random_sort_http_validates_seed_and_passes_it_to_pagination(library, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    monkeypatch.setattr(main.services, 'library', library)
+    for index in range(4):
+        work(library, f'Book {index}')
+    client = TestClient(main.app)
+    for seed in (0, 4294967295):
+        expected = library.search(sort='random', random_seed=seed)['result']
+        for page, row in enumerate(expected, 1):
+            response = client.get('/api/library/search', params={'sort': 'random', 'random_seed': seed, 'page': page, 'per_page': 1})
+            assert response.status_code == 200
+            assert response.json()['result'][0]['id'] == row['id']
+    for seed in ('-1', '4294967296', '1.5', 'bad'):
+        assert client.get('/api/library/search', params={'sort': 'random', 'random_seed': seed}).status_code == 422
+
+
 def test_manual_groups_merge_across_pages_and_keep_selection_scoped_to_filters(library):
     a, b, c = [work(library, title) for title in ('Alpha', 'Middle', 'Zulu')]
     group = library.groups.create('Series', [a, c])

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from typing import Any
 
 from app.database import Database
@@ -17,6 +18,7 @@ SORT_ORDERS = {
     "title": "w.title COLLATE NOCASE ASC, w.id ASC",
     "pages_desc": "w.page_count DESC, w.id DESC",
     "pages_asc": "w.page_count ASC, w.id DESC",
+    "random": "w.id ASC",
 }
 
 READ_STATUSES = {"all", "unread", "reading", "completed"}
@@ -160,6 +162,7 @@ class LibraryService:
         library_id: int | None = None,
         group_by: str = "none",
         group_key: str | None = None,
+        random_seed: int = 0,
     ) -> dict[str, Any]:
         revision = self.revision()
         page = max(1, int(page))
@@ -207,8 +210,9 @@ class LibraryService:
                 params.append(key)
         where_sql = " AND ".join(where) if where else "1 = 1"
 
-        if group_by != "none":
-            return self._grouped_search(where_sql, params, order_by, page, per_page, group_by, group_key, revision)
+        if group_by != "none" or sort == "random":
+            return self._grouped_search(where_sql, params, order_by, page, per_page, group_by, group_key, revision,
+                                        random_seed if sort == "random" else None)
 
         total = int(
             self.db.fetchone(f"SELECT COUNT(*) AS value {WORK_JOINS} WHERE {where_sql}", params)["value"]
@@ -236,11 +240,16 @@ class LibraryService:
             "revision": revision,
         }
 
-    def _grouped_search(self, where, params, order, page, per_page, mode, group_key, revision):
+    def _grouped_search(self, where, params, order, page, per_page, mode, group_key, revision, random_seed=None):
         rows = self.db.fetchall(f"SELECT w.id {WORK_JOINS} WHERE {where} ORDER BY {order}", params)
-        buckets = self.groups.buckets(rows, mode)
-        if group_key:
+        buckets = (self.groups.buckets(rows, mode) if mode != "none" else
+                   [{'key': f"work:{row['id']}", 'ids': [row['id']], 'group': None} for row in rows])
+        if random_seed is not None:
+            buckets.sort(key=lambda bucket: sha256(f"{random_seed}:{bucket['key']}".encode()).digest())
+        if group_key and mode != "none":
             ids = next((bucket['ids'] for bucket in buckets if bucket['key'] == group_key), [])
+            if random_seed is not None:
+                ids.sort(key=lambda work_id: sha256(f"{random_seed}:work:{work_id}".encode()).digest())
             total, page_ids = len(ids), ids[(page - 1) * per_page:page * per_page]
             selected = []
         else:

@@ -10,7 +10,7 @@ import {
   type MediaLibrary,
 } from "../../lib/api";
 import type { LibraryView } from "./LibraryToolbar";
-import { readLibraryLocation, libraryLocationHash, type LibraryLocation } from "./libraryLocation";
+import { readLibraryLocation, libraryLocationHash, createLibraryRandomSeed, type LibraryLocation } from "./libraryLocation";
 import { libraryTagKey } from "../../lib/navigation";
 
 export function useLibraryState(perPage: number) {
@@ -31,6 +31,7 @@ export function useLibraryState(perPage: number) {
   const [libraryId, setLibraryId] = useState(initialFilters.current.libraryId);
   const [mediaLibraries, setMediaLibraries] = useState<MediaLibrary[]>([]);
   const [sort, setSort] = useState(initialFilters.current.sort);
+  const [randomSeed, setRandomSeed] = useState(initialFilters.current.randomSeed);
   const [tags, setTags] = useState<LibraryTagFilter[]>(() => initialFilters.current?.tags ?? []);
   const [favoriteOnly, setFavoriteOnly] = useState(initialFilters.current.favoriteOnly);
   const [view, setView] = useState<LibraryView>(initialFilters.current.view);
@@ -58,6 +59,7 @@ export function useLibraryState(perPage: number) {
       const filters = readLibraryLocation();
       setQ(filters.q); setTags(filters.tags); setLibraryId(filters.libraryId);
       setLanguage(filters.language); setReadStatus(filters.readStatus); setSort(filters.sort);
+      setRandomSeed(filters.randomSeed);
       setFavoriteOnly(filters.favoriteOnly); setView(filters.view); setPage(filters.page);
       setGroupBy(filters.groupBy);
       restoreScroll.current = window.history.state?.libraryScroll ?? 0;
@@ -71,7 +73,7 @@ export function useLibraryState(perPage: number) {
   }, []);
 
   function snapshot(): LibraryLocation {
-    return { q, tags, language, readStatus, libraryId, sort, favoriteOnly, view, page, groupBy };
+    return { q, tags, language, readStatus, libraryId, sort, randomSeed, favoriteOnly, view, page, groupBy };
   }
 
   useEffect(() => {
@@ -79,7 +81,7 @@ export function useLibraryState(perPage: number) {
     const hash = libraryLocationHash(snapshot());
     libraryHash.current = hash;
     window.history.replaceState({ ...window.history.state }, "", hash);
-  }, [q, tags, language, readStatus, libraryId, sort, favoriteOnly, view, page, groupBy]);
+  }, [q, tags, language, readStatus, libraryId, sort, randomSeed, favoriteOnly, view, page, groupBy]);
 
   useEffect(() => {
     const scroll = document.querySelector<HTMLElement>(".folio-scroll");
@@ -151,7 +153,7 @@ export function useLibraryState(perPage: number) {
 
   useEffect(() => {
     if (perPage < 1) return;
-    const query = JSON.stringify([q, page, perPage, sort, readStatus, language, tags, favoriteOnly, libraryId, groupBy]);
+    const query = JSON.stringify([q, page, perPage, sort, randomSeed, readStatus, language, tags, favoriteOnly, libraryId, groupBy]);
     const background = lastQuery.current === query;
     lastQuery.current = query;
     const current = ++requestToken.current;
@@ -167,6 +169,7 @@ export function useLibraryState(perPage: number) {
       per_page: perPage,
       group_by: groupBy,
       sort,
+      random_seed: randomSeed,
       read_status: readStatus,
       language,
       tag_keys: tags.map(libraryTagKey),
@@ -207,7 +210,7 @@ export function useLibraryState(perPage: number) {
     return () => {
       if (requestToken.current === current) requestToken.current += 1;
     };
-  }, [q, page, perPage, sort, readStatus, language, tags, favoriteOnly, libraryId, groupBy, reloadKey]);
+  }, [q, page, perPage, sort, randomSeed, readStatus, language, tags, favoriteOnly, libraryId, groupBy, reloadKey]);
 
   useEffect(() => {
     let stopped = false;
@@ -252,6 +255,7 @@ export function useLibraryState(perPage: number) {
     setReadStatus("all");
     setLibraryId("all");
     setSort("recent_updated");
+    setRandomSeed(undefined);
     setTags([]);
     setFavoriteOnly(false);
     setPage(1);
@@ -332,7 +336,8 @@ export function useLibraryState(perPage: number) {
     mediaLibraries,
     setLibraryId: (value: string) => resetPage(() => setLibraryId(value)),
     sort,
-    setSort: (value: string) => resetPage(() => setSort(value)),
+    randomSeed,
+    setSort: (value: string) => resetPage(() => { setSort(value); setRandomSeed(value === "random" ? createLibraryRandomSeed() : undefined); }),
     tags,
     setTags: (value: LibraryTagFilter[]) => resetPage(() => setTags(value)),
     favoriteOnly,

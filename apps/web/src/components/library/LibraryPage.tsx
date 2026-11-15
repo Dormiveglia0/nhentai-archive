@@ -198,7 +198,7 @@ export function LibraryPage({ blurCovers }: { blurCovers: boolean }) {
       ) : null}
       {uploading ? <UploadDialog blurCovers={blurCovers} onClose={() => setUploading(false)} onImported={library.reload} /> : null}
       {openGroup || createGroupIds ? <WorkGroupDialog key={openGroup?.key ?? 'create'} group={openGroup ?? undefined} createIds={createGroupIds ?? undefined}
-        filters={{ q: library.q, language: library.language, read_status: library.readStatus, sort: library.sort,
+        filters={{ q: library.q, language: library.language, read_status: library.readStatus, sort: library.sort, random_seed: library.randomSeed,
           favorite_only: library.favoriteOnly, library_id: library.libraryId === 'all' ? undefined : Number(library.libraryId), tag_keys: library.tags.map(libraryTagKey) }}
         blurCovers={blurCovers} onClose={() => { setOpenGroup(null); setCreateGroupIds(null); }}
         onChanged={() => { if (createGroupIds) library.afterBulkAction(); else library.reload(); }}

@@ -59,6 +59,7 @@
 - `reader/ReaderPopup.tsx`：信息和设置共用非模态中央面板及先出后入动画，统一由 `ReaderPage.activePanel` 控制；不恢复独立popover。桌面信息为封面/标题进度/标签三列，封面使用自然比例图片，无氛围背景。设置在 `readerHelpers` / `useReaderPrefs` 校验和保存在当前浏览器；原图保留实际尺寸，双页仅桌面单页模式生效。`ReaderViewport` 对下滚意图立即隐藏控件，弹窗滚动和程序恢复位置不触发隐藏，退场焦点恢复不得重新唤出已隐藏控件。
 
 - 库/发现卡片名称：`library/WorkCard.tsx`、`WorkGroupCard.tsx`、`discover/DiscoverCard.tsx` 对截断标题设置原生 `title`；`ContinueReadingRow` 已有完整名称提示。
+- 库随机排序：`sort=random` 与32位 `random_seed` 沿用库URL、API和分组查询；按种子与作品/组身份排序后分页，不能对每页单独调用随机排序。再次选择“随机排序”生成新种子并回到第一页；翻页、历史、详情和刷新保留本轮顺序，重置或其他排序清除种子。
 - 动作字号：`base.css` 的输入/按钮 `font: inherit` 使用低权重 `:where`，避免覆盖功能控件的字号；普通/紧凑动作统一13px，审批和目录操作按组等宽。按钮可见文案保持简短，必要的完整动作名使用 `aria-label`。
 - 邮件：`apps/api/app/services/notification_service.py` 统一主/副标题、词典标签和纯文本/HTML，手机封面与正文上下排列；保持HTML转义与无脚本预览沙箱。
 - 删除与派生文件：`FileMaintenanceService._remove_work_records` 清除作品对应的扫描索引与变更记录；`archive_service.clear_unused_covers` 复用于导入/扫描/远端替代，必须保留仍有引用的封面。缩略图发布与删除共用锁并重查作品存在；不能因后台解码完成重新产生已删作品缓存。

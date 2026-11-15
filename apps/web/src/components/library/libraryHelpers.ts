@@ -39,6 +39,7 @@ export const SORT_OPTIONS = [
   { value: "title", label: "标题 A–Z" },
   { value: "pages_desc", label: "页数最多" },
   { value: "pages_asc", label: "页数最少" },
+  { value: "random", label: "随机排序" },
 ];
 
 export const READ_STATUS_OPTIONS = [

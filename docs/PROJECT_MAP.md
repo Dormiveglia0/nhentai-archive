@@ -1,5 +1,11 @@
 # NH Archive Project Map
 
+## 我的库随机排序（2026-11-13）
+
+- `libraryHelpers` 增加“随机排序”；`libraryLocation`、`useLibraryState` 和 `api.librarySearch` 传递32位随机种子，保存在库链接中。再次选择同一选项重新随机并回到第一页；普通翻页、历史、详情和刷新不换序，重置及其他排序清除种子。
+- `GET /api/library/search` 新增可选 `random_seed`（0至4294967295），`LibraryService` 复用分组的ID分页流程，按种子与作品/组身份的SHA256排序；保留筛选、逐部/手动分组/作者合并及组内分页。不新增依赖或schema，不写作品数据。
+- 7项新增回归覆盖稳定分页、不同种子、筛选、分组、只读性及HTTP范围校验；浏览器使用115部既有真实资料的隔离副本，不读取正式库或请求远端。
+
 ## 标题、通知与删除回收（2026-10-28）
 
 - `WorkCard`、`WorkGroupCard`、`DiscoverCard` 的截断名称用原生 `title` 保留全名；共用表单字体重置降低选择器权重，普通/紧凑动作统一13px。库、审批、目录和资料操作使用短文案及规则尺寸，必要的完整动作名保留在无障碍标签。

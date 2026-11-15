@@ -3,8 +3,12 @@ import type { LibraryView } from "./LibraryToolbar";
 
 export type LibraryLocation = {
   q: string; tags: LibraryTagFilter[]; language: string; readStatus: string;
-  libraryId: string; sort: string; favoriteOnly: boolean; view: LibraryView; page: number; groupBy: LibraryGrouping;
+  libraryId: string; sort: string; randomSeed?: number; favoriteOnly: boolean; view: LibraryView; page: number; groupBy: LibraryGrouping;
 };
+
+export function createLibraryRandomSeed() {
+  return crypto.getRandomValues(new Uint32Array(1))[0];
+}
 
 export function readLibraryLocation(): LibraryLocation {
   const p = new URLSearchParams(window.location.hash.split("?")[1]);
@@ -21,10 +25,13 @@ export function readLibraryLocation(): LibraryLocation {
   }];
   const library = Number(p.get("library_id"));
   const page = Number(p.get("page"));
+  const sort = p.get("sort") || "recent_updated";
+  const seed = p.has("random_seed") ? Number(p.get("random_seed")) : NaN;
   return {
     q: p.get("q") || "", tags, language: p.get("language") || "all", readStatus: p.get("read_status") || "all",
     libraryId: Number.isSafeInteger(library) && (library > 0 || library === -1) ? String(library) : "all",
-    sort: p.get("sort") || "recent_updated", favoriteOnly: p.get("favorite") === "true",
+    sort, randomSeed: sort === "random" ? (Number.isSafeInteger(seed) && seed >= 0 && seed <= 4294967295 ? seed : createLibraryRandomSeed()) : undefined,
+    favoriteOnly: p.get("favorite") === "true",
     groupBy: p.get("group_by") === "author" ? "author" : p.get("group_by") === "none" ? "none" : "manual",
     view: p.get("view") === "list" ? "list" : "grid", page: Number.isSafeInteger(page) && page > 0 ? page : 1,
   };
@@ -38,6 +45,7 @@ export function libraryLocationHash(state: LibraryLocation) {
   if (state.language !== "all") p.set("language", state.language);
   if (state.readStatus !== "all") p.set("read_status", state.readStatus);
   if (state.sort !== "recent_updated") p.set("sort", state.sort);
+  if (state.sort === "random" && state.randomSeed !== undefined) p.set("random_seed", String(state.randomSeed));
   if (state.favoriteOnly) p.set("favorite", "true");
   if (state.view !== "grid") p.set("view", state.view);
   if (state.groupBy !== "manual") p.set("group_by", state.groupBy);

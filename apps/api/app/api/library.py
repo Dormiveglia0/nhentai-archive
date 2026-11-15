@@ -138,10 +138,11 @@ def search(
     library_id: int | None = None,
     group_by: str = "none",
     group_key: str | None = Query(default=None, max_length=128),
+    random_seed: int = Query(default=0, ge=0, le=4294967295),
 ):
     ids = [int(value) for value in tag_ids.split(",") if value.strip().isdigit()]
     try:
-        return services.library.search(q, page, per_page, sort, read_status, source, language, ids, favorite_only, tag_keys, library_id, group_by, group_key)
+        return services.library.search(q, page, per_page, sort, read_status, source, language, ids, favorite_only, tag_keys, library_id, group_by, group_key, random_seed)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

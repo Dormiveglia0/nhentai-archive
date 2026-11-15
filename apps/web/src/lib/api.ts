@@ -321,6 +321,7 @@ export type LibrarySearchParams = {
   page?: number;
   per_page?: number;
   sort?: string;
+  random_seed?: number;
   read_status?: string;
   source?: string;
   language?: string;
@@ -1460,6 +1461,7 @@ export const api = {
     query.set("page", String(params.page ?? 1));
     query.set("per_page", String(params.per_page ?? 24));
     query.set("sort", params.sort ?? "recent_updated");
+    if (params.sort === "random" && params.random_seed !== undefined) query.set("random_seed", String(params.random_seed));
     query.set("read_status", params.read_status ?? "all");
     query.set("source", params.source ?? "all");
     if (params.library_id) query.set("library_id", String(params.library_id));
