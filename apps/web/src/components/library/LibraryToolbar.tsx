@@ -1,7 +1,8 @@
-import { ClipboardCheck, RotateCcw, Search, Upload, X } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { ClipboardCheck, RotateCcw, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { LibrarySummary, LibraryGrouping, MediaLibrary, LibraryTagFilter as LibraryTagFilterItem } from "../../lib/api";
+import { SearchComposer } from "../folio/ui/SearchComposer";
 import { FilterDisclosure } from "../folio/ui/FilterDisclosure";
 import { FolioSelect } from "../folio/ui/FolioPrimitives";
 import { LibraryTagFilter } from "./LibraryTagFilter";
@@ -30,23 +31,25 @@ type Props = {
 };
 
 export function LibraryToolbar(props: Props) {
-  const [draft, setDraft] = useState(props.q);
+  const [draft, setDraft] = useState<string | null>(null);
+  const keyword = draft ?? props.q;
   useEffect(() => {
-    setDraft(props.q);
+    setDraft(null);
   }, [props.q]);
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    props.onQ(draft.trim());
+  function submit() {
+    props.onQ(keyword.trim());
+    setDraft(null);
   }
 
-  function changeDraft(value: string) {
-    setDraft(value);
-    if (!value && props.q) props.onQ("");
+  function changeTags(tags: LibraryTagFilterItem[]) {
+    if (draft !== null) props.onQ(draft.trim());
+    setDraft(null);
+    props.onTags(tags);
   }
 
   function clearSearch() {
-    setDraft("");
+    setDraft(null);
     if (props.q) props.onQ("");
   }
 
@@ -60,26 +63,15 @@ export function LibraryToolbar(props: Props) {
 
   return (
     <section className="folio-library-toolbar" aria-label="作品搜索与筛选">
-      <div className="folio-library-toolbar-top">
-      <form className="folio-library-query folio-library-search" onSubmit={submit}>
-          <div className="folio-library-search-field">
-            <Search size={17} />
-            <input
-              type="search"
-              value={draft}
-              onChange={(event) => changeDraft(event.target.value)}
-              placeholder="搜索标题、作者、标签或画廊 ID"
-              aria-label="搜索作品"
-            />
-            {draft ? <button className="folio-library-search-clear" type="button" onClick={clearSearch} aria-label="清除文字搜索"><X size={15} /></button> : null}
-            <i />
-          </div>
-        <LibraryTagFilter selected={props.tags} onChange={props.onTags} />
-        <button type="submit"><Search size={15} />搜索</button>
-      </form>
-      <a className="folio-line-button" href="#governance?view=scrape" title="刮削审批" aria-label="刮削审批"><ClipboardCheck size={16} />审批</a>
-      <button className="folio-line-button" type="button" onClick={props.onUpload}><Upload size={16} />上传</button>
-      </div>
+      <SearchComposer scope="library" keyword={keyword} label="搜索作品"
+        placeholder="搜索标题、作者、标签或画廊 ID"
+        onChange={setDraft} onClear={clearSearch} onSubmit={submit}
+        actions={<>
+          <a className="folio-line-button" href="#governance?view=scrape" title="刮削审批" aria-label="刮削审批"><ClipboardCheck size={16} />审批</a>
+          <button className="folio-line-button" type="button" onClick={props.onUpload}><Upload size={16} />上传</button>
+        </>}>
+        <LibraryTagFilter selected={props.tags} onChange={changeTags} />
+      </SearchComposer>
 
       <FilterDisclosure active={props.canReset}>
       <div className="folio-library-filter-row">
@@ -97,7 +89,7 @@ export function LibraryToolbar(props: Props) {
         <button
           type="button"
           className="folio-library-reset"
-          onClick={props.onReset}
+          onClick={() => { setDraft(null); props.onReset(); }}
           disabled={!props.canReset}
         >
           <RotateCcw size={15} />

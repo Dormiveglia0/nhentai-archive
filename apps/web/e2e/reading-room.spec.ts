@@ -288,3 +288,52 @@ test("词典切换筛选只重取候选，手动刷新才更新统计", async ({
   await page.getByRole("button", { name: "刷新候选" }).click();
   await expect.poll(() => counts).toBe(previous + 1);
 });
+
+for (const width of [1440, 1024, 390, 320]) {
+  test(`${width}px 库页文字与标签组合检索、刷新及移除保持同步`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#library");
+    const form = page.locator(".folio-library-query");
+    const input = form.getByRole("searchbox", { name: "搜索作品", exact: true });
+    const keyword = "archive";
+    const search = (tagCount: number) => page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return url.pathname === "/api/library/search" && url.searchParams.get("q") === keyword
+        && url.searchParams.getAll("tag_keys").length === tagCount;
+    });
+    await input.fill(keyword);
+    await Promise.all([search(0), input.press("Enter")]);
+    await form.getByRole("button", { name: "添加标签" }).click();
+    const option = form.locator(".folio-library-tag-options a:not(.is-active)").first();
+    for (let count = 1; count <= 3; count++) {
+      await Promise.all([search(count), option.click()]);
+      await expect(input).toHaveValue(keyword);
+      expect(await input.evaluate(node => node.clientWidth)).toBeGreaterThan(125);
+    }
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split("?")[1]).get("q"))).toBe(keyword);
+    await Promise.all([search(3), page.reload()]);
+    await expect(input).toHaveValue(keyword);
+    await Promise.all([search(2), form.getByRole("button", { name: /^移除标签/ }).last().click()]);
+    await Promise.all([search(0), form.getByRole("button", { name: "清空标签" }).click()]);
+    await expect(input).toHaveValue(keyword);
+    await expect(form.locator(".folio-library-tag-selection")).toHaveCount(0);
+  });
+}
+
+test("作品卡标签筛选保留画廊编号搜索", async ({ page }) => {
+  await page.goto("/#library");
+  const card = page.locator(".folio-library-card").filter({ has: page.locator(".folio-library-card-tags a"), hasText: /Gallery \d+/ }).first();
+  const info = await card.locator(".folio-library-card-body > small").innerText();
+  const keyword = info.match(/Gallery (\d+)/)![1];
+  const input = page.getByRole("searchbox", { name: "搜索作品", exact: true });
+  await input.fill(keyword);
+  const results = page.waitForResponse(r => new URL(r.url()).pathname === "/api/library/search" && new URL(r.url()).searchParams.get("q") === keyword);
+  await input.press("Enter");
+  await results;
+  await expect(page.locator(".folio-library-results")).toHaveAttribute("aria-busy", "false");
+  await card.locator(".folio-library-card-tags a").first().click();
+  await expect(page.locator(".folio-library-tag-selection")).toBeVisible();
+  await expect(input).toHaveValue(keyword);
+  expect(await page.evaluate(() => new URLSearchParams(location.hash.split("?")[1]).get("q"))).toBe(keyword);
+});

@@ -1,4 +1,5 @@
-import { Check, ChevronDown, Minus, Search, Tag, X } from "lucide-react";
+import { TagConditions } from "../folio/ui/SearchComposer";
+import { Check, Minus, Search } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
@@ -16,14 +17,13 @@ type Props = {
 export function TagFilterSelector({ selected, onSelect }: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [cached, setCached] = useState<RemoteTag[]>([]);
+  const [candidates, setCandidates] = useState<Partial<Record<"tag" | "meta", RemoteTag[]>>>({});
   const [suggestions, setSuggestions] = useState<RemoteTag[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<"tag" | "meta">("tag");
   const [mode, setMode] = useState<"include" | "exclude">("include");
-  const cachedRequested = useRef(false);
-  const latestQuery = useRef("");
+  const cached = candidates[scope] ?? [];
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -45,63 +45,41 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
     };
   }, [open]);
 
+  const normalizedQuery = query.trim();
   useEffect(() => {
-    if (!open || cachedRequested.current) return;
-    let cancelled = false;
-    cachedRequested.current = true;
-    setLoading(true);
+    const searching = canSearchTag(normalizedQuery);
     setError(null);
-    void api.dictionaryCandidates({ limit: 80 })
-      .then((payload) => {
-        if (!cancelled) {
-          setCached(uniqueRemoteTags(payload.result.filter((tag): tag is RemoteTag => typeof tag.id === "number")));
-        }
-      })
-      .catch((exception) => {
-        if (!cancelled) {
-          cachedRequested.current = false;
-          setError(exception instanceof Error ? exception.message : String(exception));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    const normalizedQuery = query.trim();
-    latestQuery.current = normalizedQuery;
-    setError(null);
-    if (!open || !canSearchTag(normalizedQuery)) {
-      setSuggestions([]);
+    setSuggestions([]);
+    if (!open || (!searching && candidates[scope])) {
+      setLoading(false);
       return;
     }
 
     let cancelled = false;
-    const handle = window.setTimeout(async () => {
-      setLoading(true);
+    setLoading(true);
+    async function loadTags() {
       try {
-        const payload = await api.dictionaryAutocomplete(normalizedQuery, 12);
-        if (!cancelled && latestQuery.current === normalizedQuery) {
-          setSuggestions(uniqueRemoteTags(payload.result));
+        if (searching) {
+          const { result } = await api.dictionaryAutocomplete(normalizedQuery, 12);
+          if (!cancelled) setSuggestions(uniqueRemoteTags(result));
+        } else {
+          const { result } = await api.dictionaryCandidates({ limit: 80, type: scope === "tag" ? "tag" : "all" });
+          if (cancelled) return;
+          const tags = uniqueRemoteTags(result.filter((tag): tag is RemoteTag => typeof tag.id === "number"));
+          setCandidates(previous => ({ ...previous, [scope]: tags }));
         }
       } catch (exception) {
-        if (!cancelled && latestQuery.current === normalizedQuery) {
-          setError(exception instanceof Error ? exception.message : String(exception));
-        }
+        if (!cancelled) setError(exception instanceof Error ? exception.message : String(exception));
       } finally {
-        if (!cancelled && latestQuery.current === normalizedQuery) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-    }, 220);
-
+    }
+    const handle = window.setTimeout(loadTags, searching ? 220 : 0);
     return () => {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [open, query]);
+  }, [open, scope, candidates, normalizedQuery]);
 
   function chooseFirst() {
     const first = (canSearchTag(query.trim()) ? suggestions : cached).find((tag) => matchesScope(tag, scope));
@@ -109,7 +87,7 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
   }
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     chooseFirst();
   }
@@ -131,40 +109,17 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
     setSuggestions([]);
   }
 
-  const normalizedQuery = query.trim();
   const visible = uniqueRemoteTags([...selected, ...(canSearchTag(normalizedQuery) ? suggestions : cached)])
     .filter((tag) => matchesScope(tag, scope));
 
   return (
     <div ref={rootRef} className={open ? "folio-discover-tags is-open" : "folio-discover-tags"}>
-      {selected.length ? (
-        <div className="folio-discover-tag-selection">
-          <div className="folio-discover-tag-chips" aria-label="已选远端标签">
-            {selected.map((tag) => (
-              <span key={tag.id} className={tag.excluded ? "is-excluded" : undefined}>
-                <b aria-hidden="true">{tag.excluded ? "−" : "+"}</b>
-                <a href={tagSearchHref(tag)}>{defaultDisplayTag(tag)}</a>
-                <button type="button" aria-label={`移除标签 ${defaultDisplayTag(tag)}`} onClick={() => remove(tag)}><X size={12} /></button>
-              </span>
-            ))}
-          </div>
-          <button className="folio-discover-tag-clear" type="button" onClick={() => onSelect([])}><X size={13} />清空</button>
-        </div>
-      ) : null}
-
-      <button
-        ref={triggerRef}
-        className="folio-discover-tag-trigger"
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Tag size={15} />
-        <strong>{selected.length ? `${selected.length} 个条件` : "添加标签"}</strong>
-        <ChevronDown size={14} />
-      </button>
+      <TagConditions scope="discover" panelId={panelId} open={open} toggle={() => setOpen(value => !value)}
+        triggerRef={triggerRef} clear={() => onSelect([])}
+        items={selected.map(tag => ({
+          key: tag.id, href: tagSearchHref(tag), label: defaultDisplayTag(tag), excluded: tag.excluded, remove: () => remove(tag),
+        }))}
+      />
 
       <AnimatePresence>
         {open ? (

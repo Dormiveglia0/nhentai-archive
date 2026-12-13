@@ -262,7 +262,7 @@ export function useLibraryState(perPage: number) {
   }
 
   function pickTag(tag: LibraryTag) {
-    resetFilters();
+    setPage(1);
     setTags([{
       id: tag.id,
       key: libraryTagKey(tag),

@@ -1,5 +1,9 @@
 # NH Archive Project Map
 
+## 共享检索栏（2026-12-13）
+
+库页和发现页通过 `folio/ui/SearchComposer` 共用关键词输入、已选条件、清空与提交布局。库页保留本地标签分组，发现页保留远端排除条件。
+
 ## 纸本档案馆与远端阅读历史（2026-12-13）
 
 - 整理页 `GovernancePage` 和词典 `DictionaryPage` 默认选中首条并展示编辑区，桌面并排浏览列表，手机按需打开列表。`TasksPage` 控制筛选和详情抽屉，`TaskList` 按日期、类型或进度分组。文件页的 `MediaLibrariesSection` 按路径和异常过滤目录并展开扫描记录。`SettingsPage` 提供章节搜索与快捷跳转。分页数字使用 `IconPager` 和 `folio/styles/base.css`。

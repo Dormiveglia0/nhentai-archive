@@ -1,4 +1,5 @@
-import { Check, ChevronDown, Search, Tags, X } from "lucide-react";
+import { TagConditions } from "../folio/ui/SearchComposer";
+import { Check, Search } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -72,38 +73,19 @@ export function LibraryTagFilter({ selected, onChange }: Props) {
     } else {
       onChange([...selected, tag]);
     }
+    setQuery("");
   }
 
   const visibleOptions = options.filter((tag) => matchesScope(tag, scope));
 
   return (
     <div ref={rootRef} className={open ? "folio-library-tag-filter is-open" : "folio-library-tag-filter"}>
-      {selected.length ? (
-        <div className="folio-library-tag-selection" aria-label="已选本地标签">
-          <div className="folio-library-tag-chips">
-            {selected.map((tag) => (
-              <span key={libraryTagKey(tag)} className={(tag.type || "tag") === "tag" ? undefined : "is-meta"}>
-                <b>{tagTypeLabel(tag.type)}</b>
-                <a href={libraryTagHref(tag)} title={tag.display}>{tag.display}</a>
-                <button type="button" aria-label={`移除标签 ${tag.display}`} onClick={() => toggle(tag)}><X size={12} /></button>
-              </span>
-            ))}
-          </div>
-          <button type="button" className="folio-library-tag-clear" aria-label="清空标签" title="清空标签" onClick={() => onChange([])}><X size={15} /></button>
-        </div>
-      ) : null}
-
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Tags size={16} />
-        <strong>{selected.length ? `标签 ${selected.length}` : "添加标签"}</strong>
-        <ChevronDown size={15} />
-      </button>
+      <TagConditions scope="library" panelId={panelId} open={open} toggle={() => setOpen(value => !value)}
+        clear={() => onChange([])}
+        items={selected.map(tag => ({
+          key: libraryTagKey(tag), href: libraryTagHref(tag), label: tag.display, remove: () => toggle(tag),
+        }))}
+      />
 
       <AnimatePresence>
         {open ? (
@@ -124,7 +106,11 @@ export function LibraryTagFilter({ selected, onChange }: Props) {
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                onKeyDown={event => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  if (!loading && !error && visibleOptions.length) toggle(visibleOptions[0]);
+                }}
                 placeholder="标签、作者、社团或中文译名"
                 aria-label="搜索本地标签"
               />

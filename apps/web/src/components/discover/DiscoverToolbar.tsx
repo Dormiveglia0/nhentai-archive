@@ -1,6 +1,6 @@
-import { Search, Shuffle, SlidersHorizontal, X } from "lucide-react";
-import type { FormEvent } from "react";
+import { Shuffle, SlidersHorizontal } from "lucide-react";
 
+import { SearchComposer } from "../folio/ui/SearchComposer";
 import { FilterDisclosure } from "../folio/ui/FilterDisclosure";
 import { FolioSelect } from "../folio/ui/FolioPrimitives";
 import type { TagFilter } from "./discoverTypes";
@@ -46,39 +46,20 @@ const SORT_OPTIONS = [
 ];
 
 export function DiscoverToolbar(props: Props) {
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    props.onSubmit();
-  }
-
   return (
     <section className="folio-discover-toolbar" aria-label="远端检索条件">
-      <form onSubmit={submit}>
-        <div className="folio-discover-query">
-          <div className="folio-discover-keyword">
-            <Search size={17} />
-            <input
-              type="search"
-              value={props.query}
-              onChange={(event) => event.target.value ? props.onQuery(event.target.value) : props.onClearQuery()}
-              placeholder="关键字、标题、社团、角色或 Gallery ID"
-              aria-label="检索关键字或 Gallery ID"
-            />
-            {props.query ? <button className="folio-discover-query-clear" type="button" onClick={props.onClearQuery} aria-label="清除文字搜索"><X size={15} /></button> : null}
-          </div>
-          <TagFilterSelector selected={props.selectedTags} onSelect={props.onTags} />
-        </div>
-
-        <div className="folio-discover-query-actions">
+      <SearchComposer scope="discover" keyword={props.query} label="检索关键字或 Gallery ID"
+        placeholder="关键字、标题、社团、角色或 Gallery ID"
+        onChange={props.onQuery} onClear={props.onClearQuery} onSubmit={props.onSubmit}
+        actions={
           <button className="folio-discover-random" type="button" onClick={props.onRandom} aria-label="随机作品" title="随机作品">
             <Shuffle size={17} />
           </button>
-          <button className="folio-ink-button folio-discover-submit" type="submit">
-            <Search size={16} />检索
-          </button>
-        </div>
+        }>
+        <TagFilterSelector selected={props.selectedTags} onSelect={props.onTags} />
+      </SearchComposer>
 
-        <FilterDisclosure active={props.language !== "all" || props.kind !== "all" || props.sort !== "date" || props.unimportedOnly}>
+      <FilterDisclosure active={props.language !== "all" || props.kind !== "all" || props.sort !== "date" || props.unimportedOnly}>
         <div className="folio-discover-filter-row">
           <FolioSelect label="语言" value={props.language} options={LANGUAGE_OPTIONS} onChange={props.onLanguage} />
           <FolioSelect label="类型" value={props.kind} options={KIND_OPTIONS} onChange={props.onKind} />
@@ -92,8 +73,7 @@ export function DiscoverToolbar(props: Props) {
             <SlidersHorizontal size={16} />仅未入库
           </button>
         </div>
-        </FilterDisclosure>
-      </form>
+      </FilterDisclosure>
     </section>
   );
 }

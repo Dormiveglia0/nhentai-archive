@@ -69,30 +69,37 @@ for (const width of [1440, 390, 320]) {
     const searchBefore = (await search.boundingBox())!;
     const add = page.locator(".folio-library-tag-filter > button");
     await add.click();
-    for (let index = 0; index < 10; index++) {
-      const candidate = page.locator(".folio-library-tag-options a:not(.is-active)").first();
-      await expect(candidate).toBeVisible();
-      await candidate.click();
+    const choice = page.locator(".folio-library-tag-options a:not(.is-active)").first();
+    await choice.click();
+    const firstSelection = (await query.boundingBox())!;
+    for (let index = 1; index < 10; index++) {
+      await choice.click();
     }
     await page.getByRole("searchbox", { name: "搜索作品", exact: true }).click();
     await expect(page.locator(".folio-library-tag-panel")).toHaveCount(0);
-    expect((await query.boundingBox())!.height).toBe(before.height);
+    expect((await query.boundingBox())!.height).toBe(firstSelection.height);
     const searchAfter = (await search.boundingBox())!;
     expect(searchAfter.x).toBe(searchBefore.x);
     expect(searchAfter.width).toBe(searchBefore.width);
     const addBox = (await add.boundingBox())!;
-    expect(addBox.x + addBox.width).toBeLessThanOrEqual(searchAfter.x);
-    expect(addBox.y).toBe(searchAfter.y);
-    await expect(add.locator("strong")).toHaveText("标签 10");
+
+    await expect(add.locator("strong")).toHaveText("10 个条件");
     expect(await add.locator("strong").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await expect(page.getByRole("button", { name: "清空标签", exact: true })).toHaveText("");
+    await expect(page.getByRole("button", { name: "清空标签", exact: true })).toHaveText("清空");
     const chips = (await page.locator(".folio-library-tag-selection").boundingBox())!;
-    expect(chips.y).toBe(searchAfter.y);
-    expect(chips.x + chips.width).toBeLessThanOrEqual(searchAfter.x + 1);
+    if (width <= 700) {
+      expect(chips.y + chips.height).toBeLessThanOrEqual(addBox.y);
+      expect(addBox.y + addBox.height).toBeLessThanOrEqual(searchAfter.y);
+      expect(addBox.width).toBe(chips.width);
+    } else {
+      expect(firstSelection.height).toBe(before.height);
+      expect(chips.x + chips.width).toBeLessThanOrEqual(addBox.x);
+      expect(addBox.x + addBox.width).toBeLessThanOrEqual(searchAfter.x);
+    }
     expect(await page.locator(".folio-library-tag-chips").evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
     expect(await query.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     if (width <= 390) {
-      expect((await input.boundingBox())!.width).toBe(before.width);
+      expect((await input.boundingBox())!.width).toBe(before.width - 2);
       expect((await page.locator(".folio-library-toolbar .folio-filter-disclosure").boundingBox())!.width).toBe(before.width);
       await expect(page.locator(".folio-library-toolbar .folio-filter-disclosure")).not.toHaveAttribute("open", "");
       await page.locator(".folio-library-toolbar .folio-filter-disclosure > summary").click();
