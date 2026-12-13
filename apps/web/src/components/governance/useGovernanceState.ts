@@ -1,3 +1,4 @@
+import { confirmAction } from "../folio/ui/confirmAction";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -50,8 +51,8 @@ export function useGovernanceState(initialWorkId?: number) {
   const [bulkBusy, setBulkBusy] = useState(false);
 
   useEffect(() => {
-    if (initialWorkId) setSelectedId(initialWorkId);
-  }, [initialWorkId]);
+    setSelectedId(initialWorkId ?? queue?.result[0]?.work.id ?? null);
+  }, [initialWorkId, queue?.page, queue?.result[0]?.work.id]);
 
   useEffect(() => {
     const sync = () => {
@@ -70,7 +71,7 @@ export function useGovernanceState(initialWorkId?: number) {
       .then((payload) => {
         if (!alive) return;
         setQueue(payload);
-        setSelectedId(current => /^#governance\/\d+/.test(window.location.hash) ? current : payload.result[0]?.work.id ?? null);
+
       })
       .catch((err: Error) => alive && setError(err.message))
       .finally(() => alive && setLoading(false));
@@ -86,6 +87,7 @@ export function useGovernanceState(initialWorkId?: number) {
       return;
     }
     let alive = true;
+    setAggregate(null);
     setAggregateLoading(true);
     setError(null);
     api
@@ -144,7 +146,7 @@ export function useGovernanceState(initialWorkId?: number) {
       setNotice("没有需要保存的修改。");
       return;
     }
-    if (canWriteBack && !window.confirm("将就地改写源 CBZ 的 ComicInfo，此操作不可撤销。是否继续？")) {
+    if (canWriteBack && !await confirmAction("将就地改写源 CBZ 的 ComicInfo，此操作不可撤销。是否继续？", "确认回写")) {
       return;
     }
     setSaving(true);
@@ -308,6 +310,7 @@ export function useGovernanceState(initialWorkId?: number) {
   const changeQueue = (next: Partial<typeof filters>) => {
     const value = { ...filters, page: 1, ...next };
     if (value.q === filters.q && value.status === filters.status && value.page === filters.page) return;
+    setQueue(null);
     setFilters(value);
     setSelectedId(null);
     setAggregate(null);
@@ -385,7 +388,7 @@ export function useGovernanceState(initialWorkId?: number) {
       setNotice("请至少选择一个批量动作。");
       return;
     }
-    if (bulkWriteBack && !window.confirm("将就地改写所选作品源 CBZ 的 ComicInfo，此操作不可撤销。是否继续？")) {
+    if (bulkWriteBack && !await confirmAction("将就地改写所选作品源 CBZ 的 ComicInfo，此操作不可撤销。是否继续？", "确认回写")) {
       return;
     }
     setBulkBusy(true);

@@ -29,7 +29,7 @@ export function pageFromLocation(): Page {
   if (governanceMatch) return { name: "governance", workId: Number(governanceMatch[1]) };
   const exportMatch = hash.match(/^export\/(\d+)$/);
   if (exportMatch) return { name: "export", workId: Number(exportMatch[1]) };
-  if (route === "workbench") return { name: "workbench" };
+  if (!route || route === "workbench") return { name: "workbench" };
   if (route === "library") return { name: "library" };
   if (route === "scrape") return { name: "governance", view: "scrape" };
   if (route === "governance") return { name: "governance", view: query.get("view") === "scrape" ? "scrape" : undefined };

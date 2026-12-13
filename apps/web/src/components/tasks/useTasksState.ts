@@ -1,3 +1,4 @@
+import { confirmAction } from "../folio/ui/confirmAction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../../lib/api";
@@ -28,6 +29,8 @@ export type TasksViewModel = {
   error: string | null;
   notice: string | null;
   query: string;
+  todayOnly: boolean;
+  setTodayOnly: (value: boolean) => void;
   statusFilter: JobStatusFilter;
   retryingId: number | null;
   actingId: number | null;
@@ -48,6 +51,7 @@ export function useTasksState(): TasksViewModel {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [focusId, setFocusId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const [todayOnly, setTodayOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<JobStatusFilter>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -131,6 +135,7 @@ export function useTasksState(): TasksViewModel {
   const visibleJobs = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return jobs.filter((job) => {
+      if (todayOnly && !isToday(job.updated_at)) return false;
       if (statusFilter !== "all" && job.status !== statusFilter) return false;
       if (!normalized) return true;
       const haystack = [
@@ -148,7 +153,7 @@ export function useTasksState(): TasksViewModel {
         .toLowerCase();
       return haystack.includes(normalized);
     });
-  }, [jobs, query, statusFilter]);
+  }, [jobs, query, statusFilter, todayOnly]);
 
   const focus = useMemo(() => {
     if (!focusId) return visibleJobs[0] ?? null;
@@ -161,7 +166,7 @@ export function useTasksState(): TasksViewModel {
 
   const summary = useMemo<TaskSummary>(() => {
     const base: TaskSummary = {
-      total: jobs.length,
+      total: 0,
       running: 0,
       queued: 0,
       paused: 0,
@@ -172,11 +177,14 @@ export function useTasksState(): TasksViewModel {
       today: 0,
     };
     for (const job of jobs) {
+      const today = isToday(job.updated_at);
+      if (today) base.today += 1;
+      if (todayOnly && !today) continue;
+      base.total += 1;
       base[job.status] += 1;
-      if (isToday(job.updated_at)) base.today += 1;
     }
     return base;
-  }, [jobs]);
+  }, [jobs, todayOnly]);
 
   const retryJob = useCallback(
     async (id: number) => {
@@ -231,7 +239,7 @@ export function useTasksState(): TasksViewModel {
 
   const deleteJob = useCallback(
     async (id: number) => {
-      if (!window.confirm(`确定删除任务 #${id} 的记录吗？此操作不可撤销。`)) return;
+      if (!await confirmAction(`确定删除任务 #${id} 的记录吗？此操作不可撤销。`, "删除记录")) return;
       setActingId(id);
       setError(null);
       setNotice(null);
@@ -274,6 +282,8 @@ export function useTasksState(): TasksViewModel {
     error,
     notice,
     query,
+    todayOnly,
+    setTodayOnly,
     statusFilter,
     retryingId,
     actingId,

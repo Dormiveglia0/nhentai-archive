@@ -44,15 +44,6 @@ function DiscoverWorks({ blurCovers, initialTag }: { blurCovers: boolean; initia
 
   return (
     <div className="folio-discover-works">
-      <PopularFan
-        loading={discover.popularLoading}
-        items={discover.popularItems}
-        blurCovers={blurCovers}
-        onOpen={discover.openDetail}
-        hrefFor={discover.detailHref}
-        onImport={discover.enqueueGalleryId}
-      />
-
       <DiscoverToolbar
         query={discover.query}
         language={discover.language}
@@ -70,6 +61,15 @@ function DiscoverWorks({ blurCovers, initialTag }: { blurCovers: boolean; initia
         onClearQuery={discover.clearQuery}
         onRandom={discover.openRandom}
       />
+
+      {discover.showPopular && <PopularFan
+        loading={discover.popularLoading}
+        items={discover.popularItems}
+        blurCovers={blurCovers}
+        onOpen={discover.openDetail}
+        hrefFor={discover.detailHref}
+        onImport={discover.enqueueGalleryId}
+      />}
 
       <DiscoverFeed
         gridRef={gridRef}

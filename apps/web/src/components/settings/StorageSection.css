@@ -1,10 +1,21 @@
+.folio-library-directory-list { display:grid; gap:20px; margin-top:18px; grid-template-columns:minmax(0,1fr); }
+.folio-library-directory-main > div svg { color:var(--folio-red); flex-shrink:0; }
+.folio-library-directory-main > div > span {
+  padding:4px 9px;
+  background:var(--folio-paper-deep);
+  border-radius:var(--atelier-radius-sm);
+}
+.folio-media-libraries h3 small { color:var(--folio-muted); font:400 13px system-ui; }
 .folio-library-directory {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 18px;
   align-items: center;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--folio-line);
+  padding:20px 0;
+}
+
+.folio-library-directory + .folio-library-directory {
+  border-top:1px solid var(--folio-line);
 }
 
 .folio-media-libraries > .folio-settings-subhead { flex-wrap: wrap; }
@@ -14,10 +25,10 @@
 .folio-download-library .folio-select > button { min-width: 0; flex: 1; }
 
 .folio-library-directory-main { min-width: 0; }
-.folio-library-directory-main > div { display: flex; gap: 14px; align-items: baseline; }
+.folio-library-directory-main > div { display: flex; gap: 12px; align-items: center; }
 .folio-library-directory h4 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .folio-library-directory-main > div > span { flex-shrink: 0; font-size: 13px; color: var(--folio-muted); }
-.folio-library-directory-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 8px 0; font-size: 13px; }
+.folio-library-directory-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 12px 0; font: 13px monospace; }
 .folio-library-directory-stats { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0; color: var(--folio-muted); font-size: 13px; }
 .folio-library-directory-stats :is(button,a) { min-height: 24px; display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
 .folio-library-directory-stats button:hover { color: var(--folio-red); }
@@ -67,10 +78,10 @@
   padding: 0;
   margin: auto;
   border: 1px solid var(--folio-ink);
-  border-radius: 0;
+  border-radius:var(--atelier-radius-sm);
   background: var(--folio-paper);
   color: var(--folio-ink);
-  box-shadow: 10px 10px 0 rgba(23, 24, 21, .15);
+  box-shadow: var(--atelier-shadow-md);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -127,18 +138,18 @@
 .folio-directory-picker-list button:hover { color: var(--folio-red); background: var(--folio-red-soft); }
 .folio-remove-library { width: min(580px, calc(100vw - 32px)); }
 .folio-remove-options { display: grid; gap: 12px; }
-.folio-remove-options label { display: flex; align-items: start; gap: 12px; padding: 16px; border: 1px solid var(--folio-line); cursor: pointer; }
+.folio-remove-options label { border-radius:var(--atelier-radius-sm); display: flex; align-items: start; gap: 12px; padding: 16px; border: 1px solid var(--folio-line); cursor: pointer; }
 .folio-remove-options input { margin-top: 4px; accent-color: var(--folio-red); }
 .folio-remove-options strong { display: block; font-size: 14px; font-weight: 500; }
 .folio-remove-options small { display: block; margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--folio-muted); }
-.folio-remove-options label:has(input:checked) { border-color: var(--folio-red); background: var(--folio-red-soft); }
+.folio-remove-options label:has(input:checked) { border-color: var(--atelier-border-strong); background: var(--atelier-canvas-subtle); }
 
 .folio-storage-groups { display: grid; gap: 32px; }
 .folio-storage-group { min-width: 0; display: grid; gap: 20px; }
 .folio-storage-head-actions { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 600px) { .folio-storage-head-actions { gap: 4px; } .folio-storage-head-actions .folio-line-button { padding-inline: 10px; font-size: 12px; } }
 
-.folio-media-activity { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--folio-line); padding: 16px 12px 0; }
+.folio-media-activity { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--folio-line); padding: 16px; background:var(--folio-paper); }
 .folio-media-activity > header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
 .folio-media-activity > header > time { color: var(--folio-muted); font-size: 12px; }
 .folio-media-activity > header > div { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -161,3 +172,25 @@
 .folio-media-activity-history li { display: flex; gap: 8px 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--folio-line); font-size: 12px; overflow-wrap: anywhere; }
 .folio-media-activity-history li span { min-width: 0; flex: 1 1 160px; }
 .folio-media-activity-history li p { flex-basis: 100%; margin: 0; }
+
+.media-workspace { margin-top:24px; }
+.directory-filter { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.directory-filter input { min-width:140px; flex:1; padding:0 14px; background:var(--atelier-surface-input); border:1px solid var(--folio-line); color:inherit; min-height:44px; font:inherit; font-size:14px; }
+.directory-filter button, .directory-history > button { border:0; padding:0 14px; min-height:42px; background:transparent; color:var(--folio-muted); font-size:13px; }
+.directory-filter [aria-pressed=true] { background:var(--folio-paper-deep); color:var(--folio-red); }
+.media-workspace .folio-library-directory-list { gap:0; }
+.media-workspace .folio-library-directory { gap:8px 20px; }
+.media-workspace .folio-library-directory h4 { font:700 18px var(--print-serif); }
+.directory-history { grid-column:1/-1; min-width:0; }
+.directory-history > button { display:inline-flex; align-items:center; gap:8px; padding:0 0 0 2px; }
+.directory-history > button[aria-expanded=true] svg { transform:rotate(180deg); }
+.media-workspace .folio-library-directory > .folio-media-actions { display:flex; flex-wrap:wrap; }
+.media-workspace .folio-library-directory > .folio-media-actions button { min-height:40px; padding-inline:12px; }
+.media-workspace .folio-library-directory > .folio-media-actions .is-danger { order:2; color:var(--folio-red); }
+@media(max-width:1100px) {
+  .media-workspace .folio-library-directory { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:610px) {
+  .directory-filter input { flex-basis:100%; }
+  .media-workspace .folio-library-directory > .folio-media-actions button { padding-inline:9px; flex:1; white-space:nowrap; }
+}

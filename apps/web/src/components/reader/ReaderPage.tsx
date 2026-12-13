@@ -46,13 +46,7 @@ export function ReaderPage({ source }: Props) {
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 900px)").matches);
   const spread = desktop && prefs.mode === "single" && prefs.spread;
   const [uiError, setUiError] = useState<string | null>(null);
-  useReadingSession(
-    data.isRemote
-      ? source.kind === "remote" && data.pageCount > 0 ? { kind: "remote", id: source.galleryId } : null
-      : data.sessionSource,
-    data.pageIndex,
-    data.cacheLease,
-  );
+  useReadingSession(data.sessionSource, data.pageIndex, data.cacheLease);
 
   useEffect(() => {
     setZoom(1);

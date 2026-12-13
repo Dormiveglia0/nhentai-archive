@@ -1,5 +1,5 @@
-import { Check, Download, Flame, Heart } from "lucide-react";
-import { Fragment, type CSSProperties } from "react";
+import { Check, ChevronDown, Download, Flame, Heart } from "lucide-react";
+import { Fragment, useState, type CSSProperties } from "react";
 
 import type { GallerySummary } from "../../lib/api";
 import { AmbientCover } from "../folio/ui/AmbientCover";
@@ -14,6 +14,7 @@ type Props = {
 };
 
 export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImport }: Props) {
+  const [expanded, setExpanded] = useState(true);
   const visibleItems = items.slice(0, 5);
 
   if (!loading && visibleItems.length === 0) return null;
@@ -24,9 +25,12 @@ export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImpo
         <span className="folio-discover-popular-mark" aria-hidden="true"><Flame size={16} /></span>
         <span><strong>今日热门</strong></span>
         <em>{loading ? "读取中" : `${visibleItems.length} 部`}</em>
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+          {expanded ? "收起热门" : "展开热门"}<ChevronDown size={15} />
+        </button>
       </header>
 
-      {loading && !visibleItems.length ? (
+      {!expanded ? null : loading && !visibleItems.length ? (
         <div className="folio-discover-popular-loading" role="status">正在读取热门作品…</div>
       ) : (
         <div className="folio-discover-popular-track" role="list">

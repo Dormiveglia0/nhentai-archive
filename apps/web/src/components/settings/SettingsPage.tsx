@@ -1,6 +1,7 @@
-import { AlertTriangle, RefreshCw, Save } from "lucide-react";
+import { confirmAction } from "../folio/ui/confirmAction";
+import { AlertTriangle, RefreshCw, Save, Search } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { type FormEvent, useEffect, useRef } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { SlidingIndicator, transitionTabs } from "../../lib/motion";
 import { SETTINGS_SECTIONS, type SettingsSection } from "../folio/config";
@@ -14,12 +15,27 @@ import { SmtpSection } from "./SmtpSection";
 import { useSettingsState } from "./useSettingsState";
 import "./SettingsPage.css";
 
+const searchTerms: Record<SettingsSection, string> = {
+  connection: "API Key 连接验证 远端缓存 配额 超时 User-Agent",
+  translation: "DeepL 机翻 词典 翻译建议",
+  privacy: "隐私 模糊 封面 密码 漫画 翻页",
+  export: "压缩 导出 文件名",
+  data: "阅读时长 阅读图谱 作品排行 馆藏维护 历史",
+  storage: "磁盘 目录 阅读缓存 空间",
+  notifications: "邮箱 SMTP 服务器 发件 收件 测试邮件",
+};
+
 export function SettingsPage({
+  blurCovers,
   onBlurCoversChange,
 }: {
+  blurCovers: boolean;
   onBlurCoversChange: (value: boolean) => void;
 }) {
   const vm = useSettingsState(onBlurCoversChange);
+  const [query, setQuery] = useState("");
+  const matching = SETTINGS_SECTIONS.filter(item =>
+    [item.label, item.description, searchTerms[item.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const current = SETTINGS_SECTIONS.find(section => section.id === vm.section)!;
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -28,6 +44,7 @@ export function SettingsPage({
   }, [vm.section]);
 
   function selectSection(section: SettingsSection) {
+    setQuery("");
     transitionTabs(SETTINGS_SECTIONS.map(item => item.id), vm.section, section, target => {
       vm.setSection(target);
       window.history.replaceState(null, "", "#settings?section=" + target);
@@ -44,8 +61,8 @@ export function SettingsPage({
     if (vm.dirty && !vm.loading) void vm.save();
   }
 
-  function reload() {
-    if (vm.dirty && !window.confirm("重新读取会放弃尚未保存的设置，确定继续吗？")) return;
+  async function reload() {
+    if (vm.dirty && !await confirmAction("重新读取会放弃尚未保存的设置，确定继续吗？", "放弃修改")) return;
     void vm.load();
   }
 
@@ -53,8 +70,25 @@ export function SettingsPage({
 
   return (
     <form ref={formRef} className={`folio-page-body folio-settings-body folio-settings-page${showActions ? "" : " is-readonly"}`} onSubmit={onSubmit}>
+      <div className="settings-finder">
+        <div><h2>{current.label}</h2><span>{current.description}</span></div>
+        <label>
+          <Search size={16}/>
+          <input type="search" placeholder="查找设置" aria-label="查找设置" value={query}
+            onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape") setQuery("");
+              if (event.key === "Enter") {
+                event.preventDefault();
+                if (query.trim() && matching.length) selectSection(matching[0].id);
+              }
+            }}/>
+        </label>
+      </div>
       <nav className="folio-settings-nav" aria-label="设置章节">
-        {SETTINGS_SECTIONS.map((item) => {
+        {!matching.length && <p role="status">未找到相关设置</p>}
+        {matching.map((item) => {
           const Icon = item.icon;
           const active = vm.section === item.id;
           return (
@@ -70,6 +104,7 @@ export function SettingsPage({
               ) : null}
               <Icon size={16} />
               <strong>{item.label}</strong>
+              <small>{item.description}</small>
             </button>
           );
         })}
@@ -80,7 +115,7 @@ export function SettingsPage({
           {vm.section === "translation" ? <TranslationSection vm={vm} /> : null}
           {vm.section === "privacy" ? <PreferencesSection vm={vm} /> : null}
           {vm.section === "export" ? <ExportDefaultsSection vm={vm} /> : null}
-          {vm.section === "data" ? <DataSection /> : null}
+          {vm.section === "data" ? <DataSection blurCovers={blurCovers} /> : null}
           {vm.section === "storage" ? <StorageSection vm={vm} /> : null}
           {vm.section === "notifications" ? <SmtpSection /> : null}
 

@@ -1,59 +1,43 @@
-/* Canvas tokens, paper atmosphere, binding progress and global focus states. */
+/* Shared paper and ink tokens */
 .folio {
-  --folio-paper: #f3efe5;
-  --folio-paper-bright: #faf7ef;
-  --folio-paper-deep: #e5dfd1;
-  --folio-ink: #171815;
-  --folio-muted: #6d695f;
-  --folio-faint: #726c61;
-  --folio-line: rgba(23, 24, 21, 0.16);
-  --folio-line-strong: rgba(23, 24, 21, 0.58);
-  --folio-red: #ad382e;
-  --folio-red-soft: rgba(173, 56, 46, 0.1);
-  --folio-green: #3c4039;
+  --folio-paper: var(--atelier-canvas);
+  --folio-paper-bright: var(--atelier-surface-solid);
+  --folio-paper-deep: var(--atelier-canvas-subtle);
+  --folio-ink: var(--atelier-ink);
+  --folio-muted: var(--atelier-muted);
+  --folio-faint: var(--atelier-faint);
+  --folio-line: var(--atelier-border);
+  --folio-line-strong: var(--atelier-border-strong);
+  --folio-red: var(--atelier-accent);
+  --folio-red-soft: var(--atelier-accent-soft);
+  --folio-green: var(--atelier-green);
+
+  --atelier-sidebar-w: 212px;
+  --atelier-topbar-h: 74px;
+
   width: 100vw;
   height: 100dvh;
   display: grid;
-  grid-template-rows: 78px minmax(0, 1fr) 68px;
+  grid-template-columns: var(--atelier-sidebar-w) minmax(0, 1fr);
+  grid-template-rows: var(--atelier-topbar-h) minmax(0, 1fr) 68px;
   color: var(--folio-ink);
   background: var(--folio-paper);
-  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   position: fixed;
   inset: 0;
   overflow: clip;
   isolation: isolate;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: grid-template-columns 340ms var(--atelier-ease);
+  }
+}
+
+.folio.is-sidebar-collapsed {
+  --atelier-sidebar-w: 76px;
 }
 
 .folio.folio-no-command {
-  grid-template-rows: 78px minmax(0, 1fr);
-}
-
-.folio::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  opacity: 0.48;
-  background-image:
-    repeating-linear-gradient(0deg, transparent 0 5px, rgba(23, 24, 21, 0.018) 5px 6px),
-    repeating-linear-gradient(90deg, transparent 0 83px, rgba(255, 255, 255, 0.15) 83px 84px);
-}
-
-.folio::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: min(760px, 70vw);
-  height: min(560px, 60dvh);
-  inset: 0 4vw auto auto;
-  pointer-events: none;
-  background: radial-gradient(ellipse, rgba(255, 255, 255, 0.34), transparent 70%);
-  animation: folio-paper-light 18s ease-in-out infinite alternate;
-}
-
-.folio.is-scrolling::after {
-  animation-play-state: paused;
+  grid-template-rows: var(--atelier-topbar-h) minmax(0, 1fr);
 }
 
 .app-route-archive[aria-hidden="true"] .folio,
@@ -65,50 +49,29 @@
   animation-play-state: paused !important;
 }
 
+/* Luminous top hairline scroll progress beam */
 .folio-binding {
-  --folio-scroll-size: 1;
+  --folio-scroll-size: 0;
   --folio-scroll-offset: 0;
-  width: 24px;
+  --folio-scroll-ratio: 0;
+  height: 2px;
   position: absolute;
-  z-index: 55;
-  inset: 0 auto 0 0;
+  z-index: 65;
+  inset: 0 0 auto var(--atelier-sidebar-w);
   pointer-events: none;
-}
-
-.folio-binding::before,
-.folio-binding::after {
-  content: "";
-  position: absolute;
-}
-
-.folio-binding::before {
-  width: 1px;
-  top: 0;
-  bottom: 0;
-  left: 18px;
-  background: rgba(173, 56, 46, 0.34);
-}
-
-.folio-binding::after {
-  width: 1px;
-  top: 0;
-  bottom: 0;
-  left: 21px;
-  background: rgba(23, 24, 21, 0.07);
+  background: transparent;
+  transition: left 340ms var(--atelier-ease);
 }
 
 .folio-binding-progress {
-  width: 3px;
+  width: 100%;
   height: 100%;
   display: block;
-  position: absolute;
-  top: 0;
-  transform-origin: top;
-  transform: translateY(calc(var(--folio-scroll-offset) * 100%)) scaleY(var(--folio-scroll-size));
-  left: 17px;
-  background: linear-gradient(180deg, rgba(173, 56, 46, 0.48), var(--folio-red) 8% 92%, rgba(173, 56, 46, 0.48));
-  box-shadow: 4px 0 11px rgba(173, 56, 46, 0.12);
-
+  transform-origin: left center;
+  transform: scaleX(var(--folio-scroll-ratio, 0));
+  background: linear-gradient(90deg, var(--atelier-accent), var(--atelier-accent-strong));
+  box-shadow: 0 0 12px var(--atelier-accent-glow);
+  transition: transform 80ms linear;
 }
 
 .folio *,
@@ -117,46 +80,22 @@
   box-sizing: border-box;
 }
 
-.folio * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(173, 56, 46, 0.56) transparent;
-}
-
-.folio *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-.folio *::-webkit-scrollbar-track {
-  background: transparent;
-  border-left: 1px solid rgba(23, 24, 21, 0.08);
-}
-
-.folio *::-webkit-scrollbar-thumb {
-  min-height: 46px;
-  border: 3px solid transparent;
-  border-radius: 0;
-  background: rgba(173, 56, 46, 0.55);
-  background-clip: padding-box;
-}
-
-.folio *::-webkit-scrollbar-thumb:hover {
-  background: var(--folio-red);
-  background-clip: padding-box;
-}
-
 .folio :where(button, input, textarea) {
   font: inherit;
+  border-radius:var(--atelier-radius-sm);
+}
+
+.folio :where(select, .folio-line-button, .folio-filter-toggle, .folio-slide-indicator) {
+  border-radius:var(--atelier-radius-sm);
 }
 
 .folio button {
   cursor: pointer;
 }
 
-.folio input,
+.folio input:not([type=checkbox],[type=radio]),
 .folio textarea {
   appearance: none;
-  border-radius: 0;
 }
 
 .folio input[type="search"]::-webkit-search-cancel-button,
@@ -171,11 +110,181 @@
 .folio textarea:focus-visible {
   outline: 0;
   box-shadow:
-    0 0 0 1px var(--folio-paper-bright),
-    0 0 0 3px var(--folio-red);
+    0 0 0 2px var(--atelier-surface-solid),
+    0 0 0 4px var(--atelier-accent);
 }
 
 .folio button:disabled {
   cursor: not-allowed;
-  opacity: 0.38;
+  opacity: 0.4;
 }
+
+/* Shared kinetic 3D tilt & pointer spotlight surface helpers */
+.atelier-kinetic {
+  --mx: 50%;
+  --my: 50%;
+  --rx: 0deg;
+  --ry: 0deg;
+  --glare-o: 0;
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .atelier-kinetic-tilt {
+    transform: perspective(960px) rotateX(var(--rx)) rotateY(var(--ry)) translateZ(0);
+    transition:
+      transform 220ms var(--atelier-ease),
+      border-color 200ms ease,
+      box-shadow 260ms var(--atelier-ease),
+      background-color 200ms ease;
+  }
+
+  .atelier-kinetic-tilt:hover {
+    transition:
+      transform 90ms linear,
+      border-color 200ms ease,
+      box-shadow 260ms var(--atelier-ease),
+      background-color 200ms ease;
+  }
+}
+
+.atelier-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: var(--glare-o, 0);
+  background: radial-gradient(
+    340px circle at var(--mx, 50%) var(--my, 50%),
+    light-dark(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.085)),
+    transparent 62%
+  );
+  transition: opacity 280ms ease;
+}
+
+/* Specular light sheen sweep on primary CTAs */
+.atelier-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.atelier-sheen::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -60%;
+  width: 48%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  transform: skewX(-18deg) translateX(-140%);
+  transition: transform 620ms var(--atelier-ease);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .atelier-sheen:hover::after {
+    transform: skewX(-18deg) translateX(460%);
+  }
+}
+
+/* Native <dialog> modern top-layer styling */
+dialog.atelier-dialog,
+.folio-work-dialog,
+.folio-work-delete-dialog,
+.folio-upload-dialog,
+.folio-group-dialog,
+.folio-export-dialog {
+  border-radius: var(--atelier-radius-lg);
+  border: 1px solid var(--atelier-border-strong);
+  background: var(--atelier-surface-solid);
+  color: var(--atelier-ink);
+  box-shadow:
+    inset 0 1px 0 var(--atelier-specular),
+    var(--atelier-shadow-lg);
+}
+
+dialog::backdrop {
+  background: light-dark(rgba(16, 17, 22, 0.44), rgba(4, 5, 8, 0.72));
+  backdrop-filter: blur(14px) saturate(135%);
+}
+
+.archive-signature {
+  display: inline-flex;
+  align-items: baseline;
+  font: 1em/1 var(--print-caption);
+  letter-spacing: -.045em;
+  white-space: nowrap;
+}
+.archive-signature b {
+  font: 950 .94em/1 system-ui, sans-serif;
+  letter-spacing: -.07em;
+}
+.archive-signature b::after {
+  content: "";
+  display: inline-block;
+  width: .32em;
+  height: .32em;
+  margin: 0 .2em .02em;
+  background: var(--folio-red);
+}
+.archive-caption {
+  font: bold 12px/1.4 var(--print-caption);
+  letter-spacing: .28em;
+  text-transform: uppercase;
+}
+.archive-caption::before {
+  display: block;
+  content: "";
+  width: 42px;
+  height: 3px;
+  background: var(--folio-red);
+  margin-bottom: 16px;
+}
+
+.folio .folio-icon-pager :is(input, span) {
+  font-family: var(--number-face);
+  font-weight: 500;
+  font-size: 14px;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.folio .folio-icon-pager input { font-weight: 600; }
+.folio .folio-icon-pager span { color: var(--folio-muted); }
+.folio .folio-icon-pager :is(input,button) { border-radius: var(--atelier-radius-sm); }
+@media (max-width: 400px) {
+  .folio .folio-icon-pager { gap: 4px; }
+  .folio .folio-icon-pager input { min-width: 0; width: 52px; }
+}
+
+.folio dialog:is(.folio-media-editor,.folio-mail-preview,.folio-work-group-dialog,.folio-export-dialog,.folio-work-delete-dialog) {
+  border:1px solid var(--atelier-border-strong);
+  border-radius:var(--atelier-radius-lg);
+  color:var(--folio-ink);
+  background:var(--atelier-surface-solid);
+  box-shadow:var(--atelier-shadow-lg);
+}
+.folio dialog::backdrop, dialog.folio-confirm-action::backdrop {
+  background:light-dark(rgb(28 25 20 / 34%), rgb(0 0 0 / 58%));
+  backdrop-filter:blur(4px);
+}
+.folio :is(.folio-remove-options,.folio-smtp-clear) input {
+  width:17px;
+  height:17px;
+  flex:none;
+  accent-color:var(--atelier-ink-soft);
+}
+.folio :is(.folio-field,.folio-dictionary-field):focus-within > :is(input,textarea),
+.folio :is(.folio-search-field,.folio-secret,.folio-query-composer,.folio-dictionary-chip-field > div,.settings-finder label):focus-within,
+.folio .folio-select.is-open > button {
+  border-color:var(--atelier-muted);
+  background:var(--atelier-surface-elevated);
+  box-shadow:0 0 0 3px var(--atelier-surface-hover);
+}
+.folio :is(.folio-search-field,.folio-field,.folio-dictionary-field) > i { display:none; }

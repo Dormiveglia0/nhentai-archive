@@ -1,11 +1,11 @@
-.folio-scrape { width: min(1040px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 26px clamp(18px, 3vw, 32px); overflow: auto; border: 1px solid var(--folio-line-strong); border-radius: 0; background: var(--folio-paper); color: var(--folio-ink); container: folio-scrape / inline-size; }
+.folio-scrape { width: min(1040px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 26px clamp(18px, 3vw, 32px); overflow: auto; border: 1px solid var(--folio-line-strong); border-radius:var(--atelier-radius-sm); background: var(--folio-paper); color: var(--folio-ink); container: folio-scrape / inline-size; }
 .folio-scrape::backdrop { background: rgba(23, 24, 21, .5); backdrop-filter: blur(4px); }
 .folio-scrape-embedded { width: 100%; min-width: 0; max-height: none; margin: 0; padding: 0; overflow: visible; border: 0; background: transparent; }
 .folio-scrape-heading { display: flex; align-items: start; justify-content: space-between; gap: 20px; }
 .folio-scrape-heading > div { min-width: 0; }
 .folio-scrape-heading h3 { margin: 0; font-family: "Noto Serif SC", "Songti SC", serif; font-size: 18px; font-weight: 600; line-height: 1.5; }
 .folio-scrape-heading p { margin: 8px 0 0; color: var(--folio-muted); font-size: 12px; line-height: 1.7; }
-.folio-scrape button { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border: 1px solid var(--folio-line-strong); border-radius: 0; background: transparent; color: var(--folio-ink); font: inherit; font-size: 13px; cursor: pointer; transition: color 180ms, background-color 180ms, border-color 180ms; }
+.folio-scrape button { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border: 1px solid var(--folio-line-strong); border-radius:var(--atelier-radius-sm); background: transparent; color: var(--folio-ink); font: inherit; font-size: 13px; cursor: pointer; transition: color 180ms, background-color 180ms, border-color 180ms; }
 .folio-scrape-heading > button { flex-shrink: 0; width: 42px; padding: 0; border: 0; }
 .folio-scrape button:hover:not(:disabled) { border-color: var(--folio-red); background: var(--folio-red-soft); color: var(--folio-red); }
 .folio-scrape button:disabled { opacity: .45; cursor: default; }
@@ -13,7 +13,7 @@
 .folio-scrape-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin-block: 22px 4px; }
 .folio-scrape-search label { min-width: 0; display: grid; gap: 8px; }
 .folio-scrape-search label > span { color: var(--folio-muted); font-size: 12px; }
-.folio-scrape-search input { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--folio-line-strong); border-radius: 0; color: var(--folio-ink); background: transparent; font: inherit; font-size: 13px; text-overflow: ellipsis; }
+.folio-scrape-search input { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--folio-line-strong); border-radius:var(--atelier-radius-sm); color: var(--folio-ink); background: transparent; font: inherit; font-size: 13px; text-overflow: ellipsis; }
 .folio-scrape-search input:focus { border-color: var(--folio-red); }
 .folio-scrape-search > button { min-width: 92px; min-height: 44px; background: var(--folio-ink); color: var(--folio-paper-bright); border-color: var(--folio-ink); }
 .folio-scrape-search > button:hover:not(:disabled) { background: var(--folio-red); border-color: var(--folio-red); color: var(--folio-paper-bright); }
@@ -52,7 +52,7 @@
 .folio-scrape th:first-child { width: 56px; padding-left: 0; }
 .folio-scrape th span { display: block; width: fit-content; margin-top: 5px; padding: 0 4px; border: 1px solid var(--folio-line); color: var(--folio-muted); font-size: 10px; }
 .folio-scrape thead { color: var(--folio-muted); }
-.folio-scrape tr[data-changed]:not([data-protected]) td:last-child { color: var(--folio-red); background: rgba(173, 56, 46, .035); }
+.folio-scrape tr[data-changed]:not([data-protected]) td:last-child { color: var(--folio-red); background: var(--atelier-surface-hover); }
 .folio-scrape tr[data-protected] td:last-child { color: var(--folio-muted); }
 .folio-scrape-note { margin-block: 14px; color: var(--folio-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .folio-scrape-confirm { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--folio-line-strong); }

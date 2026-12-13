@@ -104,6 +104,11 @@ def import_gallery(gallery_id: int):
     return services.imports.enqueue_remote_import(gallery_id)
 
 
+@router.get("/galleries/{gallery_id}/reader-state")
+def remote_reader_state(gallery_id: int):
+    return services.reader.get_remote_state(gallery_id)
+
+
 @router.post("/galleries/{gallery_id}/reading-sessions")
 def start_remote_reading_session(gallery_id: int, payload: ReadingSessionStart):
     try:

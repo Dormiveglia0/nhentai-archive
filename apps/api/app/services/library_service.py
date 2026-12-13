@@ -6,6 +6,7 @@ from typing import Any
 
 from app.database import Database
 from app.services.library_group_service import LibraryGroupService
+from app.services.nhentai_client import NhentaiClient
 from app.services.work_tag_display import visible_work_tags
 import json
 
@@ -359,39 +360,59 @@ class LibraryService:
         page = max(1, int(page))
         per_page = max(1, min(int(per_page), 100))
         timezone_modifier = f"{max(-840, min(int(timezone_offset_minutes), 840)):+d} minutes"
-        total = int(
-            self.db.fetchone(
-                "SELECT COUNT(*) AS value FROM ("
-                " SELECT 1 FROM reading_history GROUP BY work_id, date(opened_at, ?)"
-                ")",
-                [timezone_modifier],
-            )["value"]
-        )
-        num_pages = max(1, (total + per_page - 1) // per_page)
-        offset = (page - 1) * per_page
+        # A downloaded work can itself have source="remote". Keep the reader
+        # namespace separate from provenance, including when numeric IDs match.
+        # Count and page the same snapshot. Resolve details / JSON only for the
+        # requested page, including an empty page past the end of the history.
         rows = self.db.fetchall(
             """
-            SELECT
-              h.work_id AS id,
-              date(h.opened_at, ?) AS date,
-              MAX(h.opened_at) AS last_opened_at,
-              COUNT(*) AS read_events,
-              MAX(h.page_index) AS furthest_page,
-              w.title, w.title_japanese, w.pretty_title, w.source,
-              w.remote_gallery_id, w.page_count, w.cover_path,
-              COALESCE(rp.progress_percent, 0) AS progress_percent,
-              COALESCE(rp.completed, 0) AS completed
-            FROM reading_history h
-            JOIN works w ON w.id = h.work_id
-            LEFT JOIN reader_progress rp ON rp.work_id = h.work_id
-            GROUP BY h.work_id, date(h.opened_at, ?)
-            ORDER BY last_opened_at DESC, h.work_id DESC
-            LIMIT ? OFFSET ?
+            WITH daily AS (
+                SELECT 'local' AS reader_kind, work_id AS id, date(opened_at, ?) AS day,
+                       MAX(opened_at) AS last_opened_at, COUNT(*) AS read_events,
+                       MAX(page_index) AS furthest_page
+                FROM reading_history GROUP BY work_id, day
+                UNION ALL
+                SELECT 'remote', gallery_id, date(started_at, ?) AS day,
+                       MAX(started_at), COUNT(*), MAX(last_page_index)
+                FROM remote_reading_sessions GROUP BY gallery_id, day
+            ), page_rows AS (
+                SELECT * FROM daily
+                ORDER BY last_opened_at DESC, id DESC, reader_kind
+                LIMIT ? OFFSET ?
+            )
+            SELECT totals.total, d.*, d.day AS date, COALESCE(r.title, w.title) AS title,
+                   COALESCE(r.title_japanese, w.title_japanese) AS title_japanese,
+                   COALESCE(r.pretty_title, w.pretty_title) AS pretty_title,
+                   COALESCE(w.source, 'remote') AS source,
+                   COALESCE(r.gallery_id, w.remote_gallery_id) AS remote_gallery_id,
+                   COALESCE(r.page_count, w.page_count) AS page_count, w.cover_path,
+                   CASE WHEN r.id IS NULL THEN COALESCE(rp.progress_percent, 0)
+                        WHEN r.page_count > 0 THEN ROUND(100.0 * r.last_page_index / r.page_count)
+                        ELSE 0 END AS progress_percent,
+                   CASE WHEN r.id IS NULL THEN COALESCE(rp.completed, 0)
+                        ELSE r.page_count > 0 AND r.last_page_index >= r.page_count END AS completed,
+                   r.last_page_index,
+                   CASE WHEN json_valid(g.payload_json) THEN json_extract(g.payload_json, '$.thumbnail.path') END AS thumb
+            FROM (SELECT COUNT(*) AS total FROM daily) totals
+            LEFT JOIN page_rows d ON 1 = 1
+            LEFT JOIN works w ON d.reader_kind = 'local' AND w.id = d.id
+            LEFT JOIN reader_progress rp ON rp.work_id = w.id
+            LEFT JOIN remote_reading_sessions r ON r.id = CASE WHEN d.reader_kind = 'remote' THEN (
+                SELECT MAX(id) FROM remote_reading_sessions
+                WHERE gallery_id = d.id AND started_at = d.last_opened_at
+            ) END
+            LEFT JOIN remote_galleries g ON g.gallery_id = r.gallery_id
+            ORDER BY d.last_opened_at DESC, d.id DESC, d.reader_kind
             """,
-            [timezone_modifier, timezone_modifier, per_page, offset],
+            [timezone_modifier, timezone_modifier, per_page, (page - 1) * per_page],
         )
+        total = int(rows[0]["total"])
+        num_pages = max(1, (total + per_page - 1) // per_page)
         result = [
             {
+                "reader_kind": row["reader_kind"],
+                "thumbnail_url": NhentaiClient.media_proxy_url(row["thumb"], thumbnail=True) if isinstance(row["thumb"], str) else None,
+                "last_page_index": row["last_page_index"],
                 "id": int(row["id"]),
                 "title": row["title"],
                 "title_japanese": row["title_japanese"],
@@ -407,7 +428,7 @@ class LibraryService:
                 "progress_percent": int(row["progress_percent"]),
                 "completed": bool(row["completed"]),
             }
-            for row in rows
+            for row in rows if row["reader_kind"] is not None
         ]
         return {"result": result, "total": total, "page": page, "per_page": per_page, "num_pages": num_pages}
 

@@ -28,7 +28,9 @@
 .folio-subscription-update-link span { display: block; margin-top: 8px; color: var(--folio-muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .folio-subscription-update-link > i { width: 5px; height: 14px; background: var(--folio-red); flex-shrink: 0; }
 .folio-subscription-update-link:hover strong { color: var(--folio-red); }
-.folio-smtp .folio-toggle-row { margin-top: 12px; }
+.folio-smtp .folio-toggle-row { margin-top: 12px; border:0; background:var(--folio-paper-deep); }
+.folio-smtp .folio-field > i { display:none; }
+.folio-smtp .folio-field > input:focus-visible { outline:2px solid var(--folio-red); outline-offset:1px; }
 .folio-smtp .folio-field-matrix { margin-top: 24px; }
 .folio-smtp-clear { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; color: var(--folio-muted); font-size: 13px; }
 .folio-smtp-actions { margin-top: 24px; flex-wrap: wrap; }
@@ -52,7 +54,7 @@
   .folio-subscriptions-list .folio-media-actions button { padding-inline: 8px; }
   .folio-subscription-updates { grid-template-columns: minmax(0, 1fr); }
 }
-.folio-mail-preview { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--folio-ink); border-radius: 0; background: var(--folio-paper); color: var(--folio-ink); }
+.folio-mail-preview { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--folio-line); border-radius:var(--atelier-radius-lg); background: var(--folio-paper); color: var(--folio-ink); }
 .folio-mail-preview::backdrop { background: rgba(23,24,21,.6); }
 .folio-mail-preview header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--folio-line); }
 .folio-mail-preview h2 { margin: 0; font-size: 17px; font-weight: 500; }
@@ -82,3 +84,11 @@
 .folio-subscription-preview-empty { grid-column: 1 / -1; margin: 0; min-height: 76px; display: flex; align-items: center; color: var(--folio-muted); font-size: 13px; }
 @media (max-width: 1200px) { .folio-subscription-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .folio-subscriptions-list .folio-media-actions { gap: 2px; } .folio-subscription-preview { gap: 12px; } }
+
+.folio .folio-smtp :is(.folio-field input, .folio-select > button, .folio-line-button, .folio-settings-mini-action, .folio-toggle-row),
+.folio-mail-preview header button,
+.folio-subscription-mail-settings,
+.folio-subscription-update-actions :is(a,button),
+.folio-subscription-update-cover { border-radius: var(--atelier-radius-sm); }
+.folio-smtp .folio-smtp-actions { display: flex; gap: 8px; }
+.folio-smtp-outbox summary { font-weight: 600; }

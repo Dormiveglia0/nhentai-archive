@@ -1,5 +1,17 @@
 # NH Archive Project Map
 
+## 纸本档案馆与远端阅读历史（2026-12-13）
+
+- 整理页 `GovernancePage` 和词典 `DictionaryPage` 默认选中首条并展示编辑区，桌面并排浏览列表，手机按需打开列表。`TasksPage` 控制筛选和详情抽屉，`TaskList` 按日期、类型或进度分组。文件页的 `MediaLibrariesSection` 按路径和异常过滤目录并展开扫描记录。`SettingsPage` 提供章节搜索与快捷跳转。分页数字使用 `IconPager` 和 `folio/styles/base.css`。
+- 设置统计由 `settings/DataSection.tsx` 管理周期和馆藏数据，`ReadingStatisticsReport.tsx` 展示可切换每日、星期和时段的图表、作品排行和最近足迹。`Statistics.css` 按内容宽度响应，阅读状态链接到我的库。
+- 发现和我的库使用无外框的封面网格，发现页的热门作品可折叠。设置、词典、整理和队列使用同一底色上的分栏或列表。滚动区在 `folio/styles/chrome.css` 预留滚动条位置，设置章节只淡入淡出。
+- `library_service.reading_history` 按日期合并本地和远端会话，前端用 `reader_kind` 区分阅读器路由。`GET /api/discover/galleries/{gallery_id}/reader-state` 读取远端会话进度，页数匹配时恢复。
+- 登录与首次设密使用 `auth/AuthWakeDemo.tsx` 与空书架共用的 `folio/ui/BookCat.tsx`。SVG 和 CSS 控制猫、尾巴和茶杯蒸汽。主题和印刷风格的色彩、字号变量在 `styles/app.css` 与 `folio/styles/base.css`。
+- 有馆藏时 `folio/ui/HomeHero` 用可点选的真实封面和进度替换插画。`workbench/WorkbenchPage` 负责作品来源切换和离线回退。`library/LibrarySummaryStrip` 控制阅读状态与收藏筛选。
+- `folio/shell/PageNavigation` 桌面分组共用一个指示条。位置相对于整个导航计算，切页时不重建节点。
+- `FolioChrome` 管理可折叠桌面侧栏、移动抽屉、底部快捷导航、主题和快捷指令。`layout/CommandPalette` 提供本地与远端检索及页面跳转。
+- `folio/ui/StartCollection` 复用于空库和首页，库页保留直接上传。`folio/ui/FilterDisclosure` 复用在我的库和发现页，窄屏可折叠。
+
 ## 我的库随机排序（2026-11-13）
 
 - `libraryHelpers` 增加“随机排序”；`libraryLocation`、`useLibraryState` 和 `api.librarySearch` 传递32位随机种子，保存在库链接中。再次选择同一选项重新随机并回到第一页；普通翻页、历史、详情和刷新不换序，重置及其他排序清除种子。

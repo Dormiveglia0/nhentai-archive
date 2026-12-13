@@ -1,3 +1,4 @@
+import { confirmAction } from "../folio/ui/confirmAction";
 import { Check, Eye, EyeOff, Languages, LoaderCircle, RefreshCw, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -56,8 +57,8 @@ export function TranslationSection({ vm }: { vm: SettingsVM }) {
     }
   }
 
-  function clearKey() {
-    if (!window.confirm("确定清除已保存的 DeepL API Key 吗？环境变量中的 Key 不会被删除。")) return;
+  async function clearKey() {
+    if (!await confirmAction("确定清除已保存的 DeepL API Key 吗？环境变量中的 Key 不会被删除。", "清除密钥")) return;
     void vm.clearDeeplKey();
   }
 

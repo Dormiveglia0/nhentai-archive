@@ -1,6 +1,7 @@
 import { BookOpen, Download, Library } from "lucide-react";
 
 import type { GallerySummary, RemoteTag } from "../../lib/api";
+import { usePointerKinetic } from "../../lib/motion";
 import { pageHref } from "../../lib/navigation";
 import { AmbientCover } from "../folio/ui/AmbientCover";
 import type { TagFilter } from "./discoverTypes";
@@ -31,9 +32,16 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
     onOpen();
   };
 
+  const kinetic = usePointerKinetic<HTMLAnchorElement>({ maxTilt: 4.5 });
+
   return (
     <article className="folio-discover-card">
-      <a href={href} className={`folio-discover-cover${isLandscape ? " is-landscape" : ""}`} onClick={openCurrent} aria-label={`打开作品详情：${title}`}>
+      <a
+        ref={kinetic.ref}
+        onPointerMove={kinetic.onPointerMove}
+        onPointerLeave={kinetic.onPointerLeave}
+        href={href}
+        className={`folio-discover-cover atelier-kinetic atelier-kinetic-tilt atelier-spotlight${isLandscape ? " is-landscape" : ""}`} onClick={openCurrent} aria-label={`打开作品详情：${title}`}>
         {item.thumbnail.url ? (
           <AmbientCover
             className={`folio-discover-cover-artwork is-fill-portrait${isLandscape ? " is-landscape" : ""}`}

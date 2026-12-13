@@ -62,7 +62,7 @@ export default function App() {
 function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
   const isDemo = window.location.pathname === "/demo" || window.location.hash === "#demo";
   return isDemo ? (
-    <Suspense fallback={<div role="status" aria-label="正在载入前端演示" style={{ minHeight: "100vh", background: "#f3efe5" }} />}>
+    <Suspense fallback={<div role="status" aria-label="正在载入前端演示" style={{ minHeight: "100vh", background: "var(--atelier-canvas)" }} />}>
       <FrontendDemo onLogout={onLogout} />
     </Suspense>
   ) : (
@@ -188,6 +188,8 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
             scrollKey={archivePage.name === "gallery" ? `gallery:${archivePage.galleryId}` : archivePage.name}
             onLogout={onLogout}
             suspended={Boolean(readerSource)}
+            blurCovers={blurCovers}
+            onToggleBlurCovers={() => setBlurCovers((value) => !value)}
           >
             {navigating ? <div className="folio-detail-pending" role="status" aria-label="正在打开作品详情" /> : null}
             <Suspense fallback={<FolioRouteFallback />}>
@@ -201,7 +203,7 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
               {archivePage.name === "tasks" ? <TasksPage blurCovers={blurCovers} /> : null}
               {archivePage.name === "export" ? <LegacyExportEntry initialWorkId={archivePage.workId} blurCovers={blurCovers} /> : null}
               {archivePage.name === "files" ? <FilesPage blurCovers={blurCovers} /> : null}
-              {archivePage.name === "settings" ? <SettingsPage onBlurCoversChange={setBlurCovers} /> : null}
+              {archivePage.name === "settings" ? <SettingsPage blurCovers={blurCovers} onBlurCoversChange={setBlurCovers} /> : null}
             </Suspense>
           </ArchiveShell>
         </div>

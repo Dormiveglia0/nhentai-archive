@@ -1,6 +1,7 @@
 import { Check, FolderOpen, Minus } from 'lucide-react';
 import { useState } from 'react';
 import type { LibraryWorkGroup } from '../../lib/api';
+import { usePointerKinetic } from '../../lib/motion';
 import { librarySearchHref } from '../../lib/navigation';
 import { AmbientCover } from '../folio/ui/AmbientCover';
 import { TagScroller } from '../folio/ui/TagScroller';
@@ -18,9 +19,15 @@ export function WorkGroupCard({ group, view, blurCovers, multiSelect, checked, p
   const [failedSrc, setFailedSrc] = useState('');
   const cover = group.covers.find(cover => cover.id === coverId && cover.cover_path) || group.covers.find(cover => cover.cover_path);
   const src = cover ? workCoverHref(cover) : '';
+  const kinetic = usePointerKinetic<HTMLElement>({ maxTilt: 4.5, spotlightOnly: view === 'list' });
   const total = group.total_count ?? group.count;
 
-  return <article className={`folio-library-card folio-library-group-card${view === 'list' ? ' is-list' : ''}${checked ? ' is-batch-selected' : ''}`}>
+  return <article
+    ref={kinetic.ref}
+    onPointerMove={kinetic.onPointerMove}
+    onPointerLeave={kinetic.onPointerLeave}
+    className={`folio-library-card folio-library-group-card atelier-kinetic atelier-spotlight${view === 'list' ? ' is-list' : ' atelier-kinetic-tilt'}${checked ? ' is-batch-selected' : ''}`}
+  >
     <button type="button" className="folio-library-cover" onClick={multiSelect ? onToggle : onOpen}
       aria-label={multiSelect ? `${checked ? '取消选择' : '选择'}分组${group.name}中的${group.count}部作品` : `打开分组${group.name}`}
       aria-pressed={multiSelect ? partial ? 'mixed' : checked : undefined}>

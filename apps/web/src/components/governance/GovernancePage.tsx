@@ -1,6 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { confirmAction } from "../folio/ui/confirmAction";
+import { useCompactWorkspace } from "../folio/useCompactWorkspace";
+import { lazy, Suspense, useRef, useState } from "react";
 import { MetadataScrapePanel } from "../library/MetadataScrapePanel";
-import { AlertTriangle, ListChecks, PenLine } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, ListChecks, PenLine } from "lucide-react";
 
 import { FadeIn, SlidingIndicator, usePrefersReducedMotion } from "../../lib/motion";
 import { FolioEmptyState } from "../folio/ui/FolioPrimitives";
@@ -40,11 +42,37 @@ export function GovernancePage({ initialWorkId, blurCovers, view }: Props) {
 
 function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
   const gov = useGovernanceState(initialWorkId);
+  const [panel, setPanel] = useState("fields");
+  const [focused, setFocused] = useState(false);
+  const listPosition = useRef(0);
+  const compact = useCompactWorkspace();
+  const [showList, setShowList] = useState(false);
+  const overview = compact && (showList || !gov.selectedId) && !gov.bulkMode;
+  const results = gov.queue?.result ?? [];
+  const position = results.findIndex(item => item.work.id === gov.selectedId);
+
+  function returnToQueue() {
+    setShowList(true);
+    setFocused(false);
+    requestAnimationFrame(() => document.querySelector(".folio-scroll")?.scrollTo({ top: listPosition.current }));
+  }
   const [scrapeBusy, setScrapeBusy] = useState(false);
   const reduced = usePrefersReducedMotion();
-  function selectWork(id: number) {
+  function navigateToPanel(section: "fields" | "tags") {
+    setPanel(section);
+    requestAnimationFrame(() => {
+      document.querySelector(".governance-sections")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    });
+  }
+
+  async function selectWork(id: number) {
+    if (gov.bulkMode) { gov.toggleSelected(id); return; }
+    if (id !== gov.selectedId && gov.changedFields.length && !await confirmAction("切换作品将放弃未保存的字段修改，继续吗？", "放弃修改")) return;
+    if (overview) listPosition.current = document.querySelector(".folio-scroll")?.scrollTop ?? 0;
+    setShowList(false);
     gov.selectWork(id);
-    if (!gov.bulkMode && window.matchMedia("(max-width: 860px)").matches) {
+    if (overview || focused) document.querySelector(".folio-scroll")?.scrollTo({ top: 0 });
+    if (compact) {
       window.requestAnimationFrame(() => document.querySelector(".folio-governance-editor")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" }));
     }
   }
@@ -67,8 +95,11 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
       {gov.loading && !gov.queue ? <div className="folio-governance-loading" role="status">正在读取整理队列…</div> : null}
 
       {gov.queue ? (
-        <div className={gov.bulkMode ? "folio-governance-workspace is-bulk" : "folio-governance-workspace"}>
+        <div className={gov.bulkMode ? "folio-governance-workspace is-bulk" : "folio-governance-workspace"} data-overview={overview} data-focused={!overview && focused && !gov.bulkMode && Boolean(gov.selectedId)}>
           <GovernanceQueueRail
+            overview={overview}
+            blurCovers={blurCovers}
+            onBulk={gov.toggleBulkMode}
             queue={gov.queue}
             selectedId={gov.selectedId}
             onSelect={selectWork}
@@ -76,14 +107,29 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
             selectedIds={gov.selectedIds}
             onToggleSelected={gov.toggleSelected}
             filters={gov.filters}
-            onChange={gov.changeQueue}
+            onChange={async next => {
+              if (gov.changedFields.length && !await confirmAction("更换筛选会放弃未保存的修改，继续吗？", "放弃修改")) return;
+              gov.changeQueue(next);
+            }}
             loading={gov.loading}
           />
 
-          <section className="folio-governance-editor" aria-label={gov.bulkMode ? "批量编辑区" : "单部编辑区"}>
+          {!overview && <section className="folio-governance-editor" aria-label={gov.bulkMode ? "批量编辑区" : "单部编辑区"}>
             <header className="folio-governance-modebar">
+            {!gov.bulkMode && <div className="review-traverse">
+              {compact && <button type="button" onClick={returnToQueue}><ArrowLeft size={16}/>作品列表</button>}
+              {position >= 0 && <>
+                <button type="button" aria-label="上一部待核对作品" disabled={!position || scrapeBusy} onClick={() => selectWork(results[position - 1].work.id)}><ChevronLeft size={16}/></button>
+                <span>{position + 1} / {results.length}</span>
+                <button type="button" aria-label="下一部待核对作品" disabled={position === results.length - 1 || scrapeBusy} onClick={() => selectWork(results[position + 1].work.id)}><ChevronRight size={16}/></button>
+              </>}
+            </div>}
               <div>
-                <strong>{gov.bulkMode ? "批量编辑" : "单部编辑"}</strong>
+                {!gov.bulkMode && gov.aggregate ? (
+                  <button type="button" className="governance-focus" aria-pressed={focused} onClick={() => setFocused(!focused)}>
+                    {focused ? "展开作品列表" : "收起作品列表"}
+                  </button>
+                ) : <strong>{gov.bulkMode ? "批量编辑" : ""}</strong>}
               </div>
               <button
                 className={gov.bulkMode ? "folio-filter-toggle is-active" : "folio-filter-toggle"}
@@ -116,37 +162,53 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
                 {!gov.aggregateLoading && gov.aggregate ? (
                   <FadeIn key={gov.aggregate.work.id} className="folio-governance-document" y={10}>
                     <GovernanceWorkHeader aggregate={gov.aggregate} blurCovers={blurCovers} />
-                    <MetadataEditor
-                      aggregate={gov.aggregate}
-                      edits={gov.edits}
-                      onChange={gov.changeField}
-                      onlyDiff={gov.onlyDiff}
-                      onToggleDiff={() => gov.setOnlyDiff((value) => !value)}
-                      onTranslate={gov.translateMetadata}
-                      translating={gov.translating}
-                      translationSuggestions={gov.translationSuggestions}
-                      onAcceptTranslation={gov.acceptTranslation}
-                      onAcceptAllTranslations={gov.acceptAllTranslations}
-                      onDismissTranslation={gov.dismissTranslation}
-                      scrapeBusy={scrapeBusy}
-                      scrapePanel={gov.changedFields.length
-                        ? <p className="folio-governance-scrape-lock"><AlertTriangle size={16} />请先保存或还原字段修改，再应用远端元数据。</p>
-                        : <MetadataScrapePanel embedded showBridge workId={gov.aggregate.work.id} title={gov.aggregate.work.title} blurCovers={blurCovers} onBusyChange={setScrapeBusy} onClose={() => {}} onApplied={() => void gov.reload()} />}
-                    />
-                    <GovernanceTagBoard
-                      aggregate={gov.aggregate}
-                      onApplyDictionaryTag={gov.applyDictionaryTag}
-                      onReviewDictionaryTag={gov.reviewDictionaryTag}
-                      applyingTagId={gov.dictionaryApplyingId}
-                    />
-                    <GovernanceReviewPanel
-                      aggregate={gov.aggregate}
-                      changedCount={gov.changedFields.length}
-                      busy={gov.reviewing}
-                      note={gov.reviewNote}
-                      onNoteChange={gov.setReviewNote}
-                      onReview={gov.reviewWork}
-                    />
+                    <div className="governance-sections" role="group" aria-label="作品核对步骤">
+                      {[["fields", "作品字段"], ["tags", "标签映射"], ["source", "来源检查"], ["review", "核对结论"]].map(([key, label]) => (
+                        <button type="button" key={key} aria-pressed={panel === key} onClick={() => setPanel(key)}>
+                          {panel === key && <SlidingIndicator layoutId="governance-section" />}{label}
+                        </button>
+                      ))}
+                    </div>
+                    <div hidden={panel !== "fields"}>
+                      <MetadataEditor
+                        aggregate={gov.aggregate}
+                        edits={gov.edits}
+                        onChange={gov.changeField}
+                        onlyDiff={gov.onlyDiff}
+                        onToggleDiff={() => gov.setOnlyDiff((value) => !value)}
+                        onTranslate={gov.translateMetadata}
+                        translating={gov.translating}
+                        translationSuggestions={gov.translationSuggestions}
+                        onAcceptTranslation={gov.acceptTranslation}
+                        onAcceptAllTranslations={gov.acceptAllTranslations}
+                        onDismissTranslation={gov.dismissTranslation}
+                        scrapeBusy={scrapeBusy}
+                        scrapePanel={gov.changedFields.length
+                          ? <p className="folio-governance-scrape-lock"><AlertTriangle size={16} />请先保存或还原字段修改，再应用远端元数据。</p>
+                          : <MetadataScrapePanel embedded showBridge workId={gov.aggregate.work.id} title={gov.aggregate.work.title} blurCovers={blurCovers} onBusyChange={setScrapeBusy} onClose={() => {}} onApplied={() => void gov.reload()} />}
+                      />
+                    </div>
+                    <div hidden={panel !== "tags"}>
+                      <GovernanceTagBoard
+                        aggregate={gov.aggregate}
+                        onApplyDictionaryTag={gov.applyDictionaryTag}
+                        onReviewDictionaryTag={gov.reviewDictionaryTag}
+                        applyingTagId={gov.dictionaryApplyingId}
+                      />
+                    </div>
+                    <div hidden={panel !== "source"}>
+                      <GovernanceSourceRail onNavigate={navigateToPanel} aggregate={gov.aggregate} disabled={gov.changedFields.length > 0 || gov.saving || scrapeBusy} onReload={() => void gov.reload()} />
+                    </div>
+                    <div hidden={panel !== "review"}>
+                      <GovernanceReviewPanel
+                        aggregate={gov.aggregate}
+                        changedCount={gov.changedFields.length}
+                        busy={gov.reviewing}
+                        note={gov.reviewNote}
+                        onNoteChange={gov.setReviewNote}
+                        onReview={gov.reviewWork}
+                      />
+                    </div>
                   </FadeIn>
                 ) : null}
                 {!gov.aggregateLoading && gov.aggregate ? (
@@ -162,13 +224,19 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
                   />
                 ) : null}
                 {!gov.aggregateLoading && !gov.aggregate && !gov.selectedId ? (
-                  <FolioEmptyState icon={PenLine} title="选择一部作品" copy="从队列选择作品后，在这里核对来源、字段与词典映射。" />
+                  <FolioEmptyState
+                    icon={PenLine}
+                    title={gov.queue.counts.all ? "选择一部作品" : "没有可整理的作品"}
+                    copy={gov.queue.counts.all ? "选择作品以核对来源、字段和词典映射。" : "添加作品后，可以在这里核对标签和文件名。"}
+                    action={gov.queue.counts.all ? "查看刮削审批" : "前往我的库"}
+                    actionHref={gov.queue.counts.all ? "#governance?view=scrape" : "#library"}
+                  />
                 ) : null}
               </>
             )}
-          </section>
+          </section>}
 
-          {!gov.bulkMode && !gov.aggregateLoading && gov.aggregate ? <GovernanceSourceRail aggregate={gov.aggregate} disabled={gov.changedFields.length > 0 || gov.saving || scrapeBusy} onReload={() => void gov.reload()} /> : null}
+
         </div>
       ) : null}
     </div>

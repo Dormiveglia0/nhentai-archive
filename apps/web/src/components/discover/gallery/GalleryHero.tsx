@@ -3,7 +3,7 @@ import { m } from "motion/react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import type { GalleryDetail } from "../../../lib/api";
-import { duration, ease, usePrefersReducedMotion } from "../../../lib/motion";
+import { duration, ease, usePointerKinetic, usePrefersReducedMotion } from "../../../lib/motion";
 import { pageHref } from "../../../lib/navigation";
 import { AmbientCover } from "../../folio/ui/AmbientCover";
 import { WorkDeleteAction } from "../../folio/ui/WorkDeleteAction";
@@ -47,6 +47,7 @@ export function GalleryHero({
   onDeleted: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const coverTilt = usePointerKinetic<HTMLDivElement>({ maxTilt: 7 });
   const { src, onError } = useCoverSource(detail);
   const coverSize = detail.cover?.width && detail.cover.height ? detail.cover : detail.thumbnail;
   const coverRatio = coverSize?.width && coverSize.height ? coverSize.width / coverSize.height : 3 / 4;
@@ -64,7 +65,12 @@ export function GalleryHero({
           transition={{ duration: duration.slow, ease: ease.standard }}
         >
           <span className="folio-gallery-cover-register" aria-hidden="true"><i /><i /><i /><i /></span>
-          <div className="folio-gallery-cover-slot">
+          <div
+            ref={coverTilt.ref}
+            onPointerMove={coverTilt.onPointerMove}
+            onPointerLeave={coverTilt.onPointerLeave}
+            className="folio-gallery-cover-slot atelier-kinetic atelier-kinetic-tilt atelier-spotlight"
+          >
             {src ? (
               <AmbientCover
                 className="folio-gallery-cover-artwork"
@@ -103,7 +109,7 @@ export function GalleryHero({
 
           <div className="folio-gallery-actions">
             <div className="folio-gallery-read-actions">
-            <a className="is-primary" href={readHref}>
+            <a className="is-primary atelier-sheen" href={readHref}>
               <BookOpen size={17} />
               <span>{detail.imported ? "阅读本地" : "在线阅读"}</span>
             </a>

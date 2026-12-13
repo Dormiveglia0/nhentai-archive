@@ -4,3 +4,4 @@ export { duration, ease, stagger } from "./tokens";
 export { usePrefersReducedMotion } from "./useReducedMotion";
 export { cancelPageTransition, transitionPage, transitionTabs } from "./pageTransition";
 export { SlidingIndicator } from "./SlidingIndicator";
+export { usePointerKinetic } from "./kinetic";

@@ -1,3 +1,4 @@
+import { confirmAction } from "../folio/ui/confirmAction";
 import { Activity, BadgeCheck, Cable, Database, Eraser, Eye, EyeOff, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, TimerReset } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -45,8 +46,8 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
     };
   }, [loadRuntime]);
 
-  function clearKey() {
-    if (!window.confirm("确定清除已保存的 NH API Key 吗？环境变量中的 Key 不会被删除。")) return;
+  async function clearKey() {
+    if (!await confirmAction("确定清除已保存的 NH API Key 吗？环境变量中的 Key 不会被删除。", "清除密钥")) return;
     void vm.clearKey();
   }
 
@@ -114,7 +115,9 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
   ];
 
   return (
-    <section className="folio-settings-section" aria-label="数据源与连接配置">
+    <section className="folio-settings-section settings-connection" aria-label="数据源与连接配置">
+      <div className="connection-edit">
+      <h3>远端访问</h3>
       <div className="folio-field-matrix">
         <label className="folio-field folio-field-wide">
           <span>NH API Key</span>
@@ -132,9 +135,6 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
           </div>
           <i />
         </label>
-        <FolioField label="Base URL" value={nh?.base_url ?? ""} readOnly />
-        <FolioField label="请求超时（秒）" value={nh ? String(nh.request_timeout) : ""} readOnly />
-        <FolioField label="User-Agent" value={nh?.user_agent ?? ""} readOnly wide />
       </div>
 
       <div className="folio-settings-inline-actions">
@@ -152,7 +152,16 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
         {vm.dirty ? <span className="folio-settings-action-hint">请先保存或重新读取当前配置</span> : null}
       </div>
 
-      <FolioMetricGrid ariaLabel="连接状态" className="folio-settings-metric-group" items={connectionMetrics} />
+      <details className="connection-runtime">
+        <summary>服务器与请求参数</summary>
+        <div className="folio-field-matrix">
+        <FolioField label="Base URL" value={nh?.base_url ?? ""} readOnly />
+        <FolioField label="请求超时（秒）" value={nh ? String(nh.request_timeout) : ""} readOnly />
+        <FolioField label="User-Agent" value={nh?.user_agent ?? ""} readOnly wide />
+        </div>
+      </details>
+      </div>
+      <div className="connection-health">
 
       <div className="folio-settings-subhead">
         <h3><Gauge size={16} />连接状态与配额</h3>
@@ -161,12 +170,14 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
           刷新状态
         </button>
       </div>
+      <FolioMetricGrid ariaLabel="连接状态" className="folio-settings-metric-group" items={connectionMetrics} />
       {runtimeError ? <p className="folio-settings-inline-error" role="alert">{runtimeError}</p> : null}
       <FolioMetricGrid ariaLabel="连接状态与配额" className="folio-settings-metric-group is-runtime" items={runtimeMetrics} />
 
       <div className={`folio-settings-status-band${nh?.api_key_configured ? " is-ready" : " is-attention"}`}>
         <StatusDot ok={Boolean(nh?.api_key_configured)} />
         <span>{nh?.api_key_configured ? "连接配置已就绪，可进行发现与导入。" : "尚未配置 API Key，发现与导入将不可用。"}</span>
+      </div>
       </div>
     </section>
   );

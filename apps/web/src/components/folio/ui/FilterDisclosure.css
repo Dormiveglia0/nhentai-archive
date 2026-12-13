@@ -1,0 +1,17 @@
+.folio-filter-disclosure { grid-column: 1 / -1; min-width: 0; }
+.folio-filter-disclosure > summary { display: none; }
+@media (max-width: 700px) {
+  .folio-filter-disclosure > summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 13px;
+  }
+  .folio-filter-disclosure > summary::-webkit-details-marker { display: none; }
+  .folio-filter-disclosure > summary span { color: var(--folio-red); font-size: 12px; }
+  .folio-filter-disclosure > summary svg:last-child { margin-left: auto; color: var(--folio-red); transition: transform .18s; }
+  .folio-filter-disclosure[open] > summary svg:last-child { transform: rotate(180deg); }
+}

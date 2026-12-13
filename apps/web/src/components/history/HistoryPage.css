@@ -40,9 +40,32 @@
   font-variant-numeric: tabular-nums;
 }
 
-.folio-history-summary {
-  margin-bottom: 34px;
+.history-dates {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin-bottom: 20px;
 }
+.history-dates :is(strong, button) {
+  border-radius:var(--atelier-radius-sm);
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  border: 1px solid var(--folio-line);
+}
+.history-dates strong, .history-dates button:hover {
+  background: var(--folio-ink);
+  color: var(--folio-paper-bright);
+}
+.history-dates small { color: var(--folio-red); }
+.history-dates button:hover small { color: inherit; }
+.folio-history-bucket h2 { scroll-margin-top: 18px; }
 
 .folio-history-error {
   min-height: 54px;
@@ -88,7 +111,7 @@
 .folio-history-timeline::before {
   content: "";
   width: 1px;
-  background: linear-gradient(180deg, var(--folio-red), rgba(173, 56, 46, 0.16) 26%, var(--folio-line) 82%, transparent);
+  background: linear-gradient(180deg, var(--folio-red), var(--atelier-border-strong) 26%, var(--folio-line) 82%, transparent);
   position: absolute;
   top: 10px;
   bottom: 28px;
@@ -170,7 +193,8 @@
 
 .folio-history-row:hover,
 .folio-history-row:focus-visible {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--atelier-surface);
+  border-radius: var(--atelier-radius-md);
 }
 
 .folio-history-row:hover::before,
@@ -182,7 +206,9 @@
 .folio-history-cover {
   width: 52px;
   height: 70px;
-  display: block;
+  display:grid;
+  place-items:center;
+  border-radius:var(--atelier-radius-sm);
   overflow: hidden;
   border: 1px solid var(--folio-line);
   background: var(--folio-paper-deep);
@@ -326,7 +352,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--folio-line);
-  border-radius: 0;
+  border-radius:var(--atelier-radius-sm);
   background: transparent;
   color: var(--folio-ink);
 }

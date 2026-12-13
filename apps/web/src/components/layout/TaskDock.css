@@ -1,27 +1,29 @@
 .folio-task-dock {
-  --dock-paper: #f3efe5;
-  --dock-paper-bright: #faf7ef;
-  --dock-ink: #171815;
-  --dock-muted: #6d695f;
-  --dock-line: rgba(23, 24, 21, 0.2);
-  --dock-line-strong: rgba(23, 24, 21, 0.56);
-  --dock-red: #ad382e;
-  width: min(510px, calc(100vw - 36px));
-  padding: 8px 12px 11px;
+  --dock-paper: var(--atelier-glass-strong);
+  --dock-paper-bright: var(--atelier-surface-elevated);
+  --dock-ink: var(--atelier-ink);
+  --dock-muted: var(--atelier-muted);
+  --dock-line: var(--atelier-border);
+  --dock-line-strong: var(--atelier-border-strong);
+  --dock-red: var(--atelier-accent);
+  width: min(460px, calc(100vw - 32px));
+  padding: 10px 14px 12px;
   display: grid;
-  gap: 7px;
+  gap: 8px;
   border: 1px solid var(--dock-line-strong);
-  border-left: 3px solid var(--dock-red);
-  background:
-    repeating-linear-gradient(0deg, transparent 0 5px, rgba(23,24,21,.014) 5px 6px),
-    rgba(243, 239, 229, 0.97);
+  border-radius: var(--atelier-radius-lg);
+  background: var(--dock-paper);
+  backdrop-filter: blur(26px) saturate(160%);
   color: var(--dock-ink);
-  box-shadow: 8px 9px 0 rgba(250,247,239,.72), 0 22px 52px rgba(23,24,21,.18);
-  font-family: Inter, "Noto Sans SC", "PingFang SC", sans-serif;
+  box-shadow:
+    inset 0 1px 0 var(--atelier-specular),
+    var(--atelier-shadow-lg),
+    0 0 28px var(--atelier-accent-soft);
+  font-family: "Inter", "Noto Sans SC", "PingFang SC", sans-serif;
   position: fixed;
   z-index: 140;
   right: 20px;
-  bottom: 96px;
+  bottom: 24px;
 }
 
 .folio-task-dock button {
@@ -35,8 +37,8 @@
 
 .folio-task-dock-head {
   width: 100%;
-  min-height: 46px;
-  padding: 4px 38px 4px 2px;
+  min-height: 44px;
+  padding: 2px 36px 6px 2px;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto auto;
   align-items: center;
@@ -55,39 +57,47 @@
   padding: 0;
   display: grid;
   place-items: center;
+  border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--dock-muted);
   position: absolute;
   z-index: 2;
-  top: 16px;
-  right: 10px;
+  top: 14px;
+  right: 12px;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
 .folio-task-dock-dismiss:hover {
   border-color: var(--dock-line);
-  background: var(--dock-paper-bright);
+  background: var(--atelier-accent-soft);
   color: var(--dock-red);
 }
 
 .folio-task-dock-mark {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--dock-line-strong);
+  border: 1px solid color-mix(in oklab, var(--dock-red) 40%, var(--dock-line));
+  background: var(--atelier-accent-soft);
+  color: var(--dock-red);
   position: relative;
 }
 
 .folio-task-dock-mark i {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--dock-red);
+  box-shadow: 0 0 8px var(--atelier-accent-glow);
   position: absolute;
-  top: -3px;
-  right: -3px;
-  animation: folio-task-dock-pulse 1.8s ease-out infinite;
+  top: -2px;
+  right: -2px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: folio-task-dock-pulse 1.8s ease-out infinite;
+  }
 }
 
 .folio-task-dock-head > span:nth-child(2),
@@ -99,20 +109,24 @@
 
 .folio-task-dock-head small {
   color: var(--dock-red);
-  font: 12px Georgia, "Times New Roman", serif;
-  letter-spacing: .13em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .folio-task-dock-head strong {
-  margin-top: 3px;
-  font-family: "Noto Serif SC", "Songti SC", serif;
-  font-size: 14px;
+  margin-top: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
 .folio-task-dock-head em {
-  min-width: 30px;
-  padding: 4px 7px;
-  border: 1px solid var(--dock-line);
+  min-width: 28px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--dock-red) 36%, transparent);
+  background: var(--atelier-accent-soft);
   color: var(--dock-red);
   font: normal 12px Georgia, serif;
   text-align: center;
@@ -120,7 +134,7 @@
 
 .folio-task-dock-head > svg {
   color: var(--dock-muted);
-  transition: color 180ms ease, transform 220ms cubic-bezier(.22,1,.36,1);
+  transition: color 180ms ease, transform 220ms var(--atelier-ease);
 }
 
 .folio-task-dock-head:hover > svg {
@@ -134,8 +148,8 @@
 }
 
 .folio-task-dock-list article {
-  min-height: 52px;
-  padding: 7px 2px;
+  min-height: 48px;
+  padding: 6px 2px;
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
@@ -152,7 +166,9 @@
 }
 
 .folio-task-dock-status .is-spinning {
-  animation: folio-task-dock-spin .9s linear infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: folio-task-dock-spin 0.9s linear infinite;
+  }
 }
 
 .folio-task-dock-copy,
@@ -164,16 +180,16 @@
 
 .folio-task-dock-copy strong {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .folio-task-dock-copy small {
-  margin-top: 4px;
+  margin-top: 3px;
   overflow: hidden;
   color: var(--dock-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -187,42 +203,45 @@
 
 .folio-task-dock-progress {
   height: 3px;
+  border-radius: 999px;
   grid-column: 2 / -1;
   display: block;
-  background: rgba(23,24,21,.12);
+  background: var(--dock-line);
   overflow: hidden;
 }
 
 .folio-task-dock-progress i {
   height: 100%;
   display: block;
-  background: var(--dock-red);
-  transition: width 360ms cubic-bezier(.22,1,.36,1);
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--atelier-accent), var(--atelier-accent-strong));
+  transition: width 360ms var(--atelier-ease);
 }
 
 .folio-task-dock-list article > button {
-  min-width: 82px;
-  min-height: 38px;
+  min-width: 78px;
+  min-height: 34px;
   padding: 0 10px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   border: 1px solid var(--dock-red);
-  background: transparent;
+  background: var(--atelier-accent-soft);
   color: var(--dock-red);
   font-size: 12px;
 }
 
 .folio-task-dock-list article > button:hover:not(:disabled) {
   background: var(--dock-red);
-  color: var(--dock-paper-bright);
+  color: #fff;
 }
 
 .folio-task-dock-error {
-  min-height: 40px;
+  min-height: 38px;
   margin: 0;
-  padding: 8px 5px;
+  padding: 6px 4px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -242,16 +261,22 @@
 }
 
 @keyframes folio-task-dock-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(173,56,46,.34); }
-  72%, 100% { box-shadow: 0 0 0 8px rgba(173,56,46,0); }
+  0% { box-shadow: 0 0 0 0 var(--atelier-accent-glow); }
+  72%, 100% { box-shadow: 0 0 0 8px transparent; }
+}
+
+@media (max-width: 980px) {
+  .folio-task-dock {
+    bottom: 84px;
+  }
 }
 
 @media (max-width: 680px) {
   .folio-task-dock {
     width: calc(100vw - 24px);
-    padding: 7px 10px 9px;
+    padding: 8px 12px 10px;
     right: 12px;
-    bottom: 126px;
+    bottom: 92px;
   }
 
   .folio-task-dock-list article:nth-child(n + 2) {
@@ -259,7 +284,7 @@
   }
 
   .folio-task-dock-head {
-    min-height: 44px;
+    min-height: 42px;
   }
 }
 

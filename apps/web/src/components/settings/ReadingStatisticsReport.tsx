@@ -1,15 +1,4 @@
-import {
-  ArrowUpRight,
-  BookOpen,
-  CalendarDays,
-  Clock3,
-  History,
-  LibraryBig,
-  MousePointerClick,
-  Tags,
-  TimerReset,
-  Users,
-} from "lucide-react";
+import { ArrowUpRight, History, Tags, Users } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { type CSSProperties, useState } from "react";
 
@@ -17,25 +6,16 @@ import type { ReadingSessionRank, ReadingStatistics, ReadingTagRank, ReadingWork
 import { parseUtcTimestamp } from "../../lib/format";
 import { SlidingIndicator, duration, ease, stagger, usePrefersReducedMotion } from "../../lib/motion";
 import { libraryTagHref, pageHref } from "../../lib/navigation";
-import { NumberTicker } from "../effects/NumberTicker";
 import { AmbientCover } from "../folio/ui/AmbientCover";
 
-const PERIODS = [
-  { value: 7, label: "7 天" },
-  { value: 30, label: "30 天" },
-  { value: 90, label: "90 天" },
-  { value: 365, label: "1 年" },
-] as const;
+const PERIODS = [7, 30, 90, 365];
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const SESSION_DATE_FORMAT = new Intl.DateTimeFormat("zh-CN", {
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
+  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 
 type Props = {
+  blurCovers: boolean;
   statistics: ReadingStatistics | null;
   loading: boolean;
   error: string | null;
@@ -45,92 +25,134 @@ type Props = {
 
 type CssVars = CSSProperties & Record<`--${string}`, string | number>;
 
-export function ReadingStatisticsReport({ statistics, loading, error, periodDays, onPeriodDays }: Props) {
-  const reduceMotion = usePrefersReducedMotion();
+export function ReadingStatisticsReport({ blurCovers, statistics, loading, error, periodDays, onPeriodDays }: Props) {
   const overview = statistics?.overview;
-  const activity = statistics?.activity ?? [];
   const period = statistics?.period;
-  const activeCoverage = overview ? overview.active_days / Math.max(1, periodDays) : 0;
+  const change = period?.seconds_change_percent;
+  const [mode, setMode] = useState<"activity" | "weekdays" | "hours">("activity");
+  const summary = [
+    ["阅读次数", overview?.sessions, "次"],
+    ["读过作品", overview?.works_read, "部"],
+    ["活跃天数", overview?.active_days, "天"],
+    ["连续阅读", overview?.current_streak_days, "天"],
+  ] as const;
 
   return (
-    <section className={`folio-reading-atlas${loading ? " is-loading" : ""}`} aria-label="阅读统计与作品报表" aria-busy={loading}>
-      <header className="folio-reading-atlas-head">
-        <div>
-          <h2>阅读图谱</h2>
-        </div>
-        <div className="folio-reading-period" aria-label="统计周期">
-          {PERIODS.map((periodOption) => (
-            <button
-              key={periodOption.value}
-              type="button"
-              className={periodDays === periodOption.value ? "is-active" : ""}
-              onClick={() => onPeriodDays(periodOption.value)}
-              aria-pressed={periodDays === periodOption.value}
-            >
-              {periodDays === periodOption.value ? <SlidingIndicator layoutId="folio-reading-period" /> : null}
-              <span>{periodOption.label}</span>
+    <section className="folio-reading-atlas" aria-label="阅读统计与作品报表" aria-busy={loading}>
+      <header className="report-header">
+        <h2>阅读图谱</h2>
+        <div className="folio-reading-period report-switch" aria-label="统计周期">
+          {PERIODS.map(days => (
+            <button key={days} type="button" aria-pressed={days === periodDays} onClick={() => onPeriodDays(days)}>
+              {days === periodDays && <SlidingIndicator layoutId="folio-reading-period" />}
+              {days === 365 ? "1 年" : days + " 天"}
             </button>
           ))}
         </div>
       </header>
-
-      {error ? <p className="folio-reading-atlas-error" role="alert">{error}</p> : null}
-
-      <m.section
-        key={periodDays}
-        className="folio-reading-pulse"
-        aria-label="周期阅读概览"
-        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduceMotion ? 0 : duration.base, ease: ease.standard }}
-      >
-        <m.div
-          className="folio-reading-pulse-total"
-          initial={reduceMotion ? false : { opacity: 0, x: -12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: reduceMotion ? 0 : 0.12, duration: reduceMotion ? 0 : duration.base, ease: ease.standard }}
-        >
-          <span>{period ? `${formatShortDate(period.start_date)} — ${formatShortDate(period.end_date)}` : `最近 ${periodDays} 天`}</span>
-          <strong>{overview ? <NumberTicker value={overview.total_seconds} format={formatDuration} /> : "—"}</strong>
-          <TrendLine statistics={statistics} />
-          <div className="folio-reading-coverage" aria-label={overview ? `周期内 ${overview.active_days} 个活跃日` : "正在读取活跃覆盖"}>
-            <span>活跃覆盖</span>
-            <i><m.b initial={{ scaleX: reduceMotion ? activeCoverage : 0 }} animate={{ scaleX: activeCoverage }} transition={{ delay: reduceMotion ? 0 : 0.2, duration: reduceMotion ? 0 : duration.slow, ease: ease.standard }} /></i>
-            <em>{overview ? `${overview.active_days} / ${periodDays}` : "—"}</em>
-          </div>
-          <footer>
-            <span>累计记录 {overview ? formatDuration(overview.all_time_seconds) : "—"}</span>
-            <span>{overview?.tracking_since ? `始于 ${formatDate(overview.tracking_since)}` : "等待首次阅读"}</span>
-          </footer>
-        </m.div>
-        <ActivityCalendar key={periodDays} activity={activity} />
-      </m.section>
-
-      <div className="folio-reading-metrics" aria-label="周期关键指标">
-        <Metric icon={MousePointerClick} label="阅读会话" value={overview?.sessions} detail={overview ? `平均 ${formatDuration(overview.average_session_seconds)}` : "正在读取"} />
-        <Metric icon={BookOpen} label="触达作品" value={overview?.works_read} detail={overview ? `累计 ${overview.all_time_works_read} 部作品留下记录` : "正在读取"} />
-        <Metric icon={CalendarDays} label="活跃天数" value={overview?.active_days} detail={overview ? `${Math.round((overview.active_days / Math.max(1, periodDays)) * 100)}% 周期覆盖` : "正在读取"} />
-        <Metric icon={TimerReset} label="连续阅读" value={overview?.current_streak_days} suffix="天" detail={overview ? `最长单次 ${formatDuration(overview.longest_session_seconds)}` : "正在读取"} />
+      {error && <p role="alert">{error}</p>}
+      <div className="folio-reading-pulse">
+        <div className="folio-reading-pulse-total">
+          <span>{period ? formatShortDate(period.start_date) + " — " + formatShortDate(period.end_date) : "最近 " + periodDays + " 天"} · 阅读时长</span>
+          <strong>{overview ? formatDuration(overview.total_seconds) : "—"}</strong>
+          <small>{change != null ? "较上期 " + (change > 0 ? "+" : "") + change + "%" : period ? "上期无阅读记录" : "—"}</small>
+        </div>
+        <dl>{summary.map(([label, value, unit]) => (
+          <div key={label}><dt>{label}</dt><dd>{value ?? "—"}<small>{unit}</small></dd></div>
+        ))}</dl>
       </div>
-
-      <ReadingRhythm statistics={statistics} />
-
+      <header className="report-header">
+        <h3>阅读节奏</h3>
+        <div className="report-switch" aria-label="阅读分布">
+          {(["activity", "weekdays", "hours"] as const).map((key, i) => (
+            <button type="button" key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
+              {key === mode && <SlidingIndicator layoutId="report-mode" />}
+              {["每日", "星期", "时段"][i]}
+            </button>
+          ))}
+        </div>
+      </header>
+      <ReadingChart key={mode + periodDays} statistics={statistics} mode={mode} loading={loading} />
+      {overview && <div className="report-notes">
+        <span>平均每次 {formatDuration(overview.average_session_seconds)}</span>
+        <span>最长一次 {formatDuration(overview.longest_session_seconds)}</span>
+        <span>{overview.tracking_since && "自 " + formatDate(overview.tracking_since) + " 起，"}累计阅读 {overview.all_time_works_read} 部 · {formatDuration(overview.all_time_seconds)}</span>
+      </div>}
       <div className="folio-reading-deep-dive">
-        <WorkRanking statistics={statistics} />
+        <WorkRanking blurCovers={blurCovers} statistics={statistics} />
         <RecentSessions sessions={statistics?.recent_sessions ?? []} />
       </div>
-
     </section>
+  );
+}
+
+type ChartPoint = { label: string; seconds: number; sessions: number; works?: number };
+
+function ReadingChart({ statistics, mode, loading }: {
+  statistics: ReadingStatistics | null;
+  mode: "activity" | "weekdays" | "hours";
+  loading: boolean;
+}) {
+  const [cursor, setCursor] = useState<number | null>(null);
+  if (!statistics) return <div className="report-placeholder">{loading ? "正在读取阅读记录…" : "暂无可用数据"}</div>;
+  const points: ChartPoint[] = mode === "activity"
+    ? statistics.activity.map(day => ({ ...day, label: formatShortDate(day.date) }))
+    : mode === "weekdays"
+      ? statistics.weekdays.map(day => ({ ...day, label: WEEKDAYS[day.weekday] }))
+      : statistics.hours.map(hour => ({ ...hour, label: String(hour.hour).padStart(2, "0") + ":00" }));
+  const peak = points.reduce((best, item, i) => item.seconds >= points[best].seconds ? i : best, 0);
+  const max = points[peak]?.seconds ?? 0;
+  const index = cursor ?? peak;
+  const selected = points[index];
+  if (!selected) return <div className="report-placeholder">暂无阅读记录</div>;
+  const info = [selected.label, formatDuration(selected.seconds), selected.sessions + " 次", selected.works != null ? selected.works + " 部" : ""].filter(Boolean).join(" · ");
+  const ticks = points.length === 7 ? [0, 1, 2, 3, 4, 5, 6]
+    : mode === "hours" ? [0, 6, 12, 18, 23]
+    : [0, 1, 2, 3, 4].map(i => Math.round(i * (points.length - 1) / 4));
+  function locate(element: HTMLElement, x: number) {
+    const rect = element.getBoundingClientRect();
+    setCursor(Math.max(0, Math.min(points.length - 1, Math.floor((x - rect.left) / rect.width * points.length))));
+  }
+  return (
+    <div className="report-chart">
+      <div className="report-readout">
+        <span>{cursor === null && !max && !statistics.overview.sessions ? "这段时间还没有阅读记录" : (cursor === null && max ? "峰值　" : "") + info}</span>
+        {cursor !== null && <button type="button" onClick={() => setCursor(null)}>重置</button>}
+      </div>
+      <div className="report-plot">
+        {max > 0 && <div className="report-scale" aria-hidden="true">
+          <span>{formatDuration(max)}</span>
+          <span>{max >= 2 ? formatDuration(max / 2) : ""}</span>
+          <span>0</span>
+        </div>}
+        <div className="folio-reading-calendar-grid" role="slider" tabIndex={0} aria-label="查看阅读时长"
+          aria-valuemin={0} aria-valuemax={points.length - 1} aria-valuenow={index} aria-valuetext={info}
+          onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); locate(e.currentTarget, e.clientX); }}
+          onPointerMove={e => { if (e.pointerType === "mouse" || e.buttons) locate(e.currentTarget, e.clientX); }}
+          onKeyDown={e => {
+            const target: Record<string, number> = { ArrowRight: index + 1, ArrowUp: index + 1, ArrowLeft: index - 1, ArrowDown: index - 1, Home: 0, End: points.length - 1 };
+            if (e.key === "Escape") setCursor(null);
+            if (Object.prototype.hasOwnProperty.call(target, e.key)) {
+              e.preventDefault();
+              setCursor(Math.max(0, Math.min(points.length - 1, target[e.key])));
+            }
+          }}>
+          {points.map((point, i) => (
+            <i key={point.label} data-empty={point.seconds === 0} className={index === i && (max || cursor !== null) ? "is-selected" : ""}
+              style={{ "--height": point.seconds ? (point.seconds / max * 100) + "%" : "0%" } as CssVars} />
+          ))}
+        </div>
+        <div className={points.length === 7 ? "report-axis is-week" : "report-axis"}>{ticks.map(i => (
+          <span key={i} style={{ left: ((i + 0.5) / points.length * 100) + "%" }}>{points[i].label}</span>
+        ))}</div>
+      </div>
+    </div>
   );
 }
 
 export function CollectionStatistics({ statistics, loading }: { statistics: ReadingStatistics | null; loading: boolean }) {
   return (
-    <section className={`folio-collection-map${loading ? " is-loading" : ""}`} aria-label="本地作品组成" aria-busy={loading}>
-      <header>
-        <div><LibraryBig size={17} /><span><strong>作品分布</strong><small>按本地库中的作品数量统计，不从收藏结果推测偏好</small></span></div>
-        <em>{statistics ? `${statistics.collection_total_works} WORKS INDEXED` : "LOCAL INDEX"}</em>
-      </header>
+    <section className="folio-collection-map" aria-label="本地作品组成" aria-busy={loading}>
       <div>
         <DistributionRanking kind="artist" rows={statistics?.top_authors ?? []} loading={loading} />
         <DistributionRanking kind="tag" rows={statistics?.top_tags ?? []} loading={loading} />
@@ -139,105 +161,7 @@ export function CollectionStatistics({ statistics, loading }: { statistics: Read
   );
 }
 
-function TrendLine({ statistics }: { statistics: ReadingStatistics | null }) {
-  if (!statistics) return <p className="folio-reading-trend">正在读取会话…</p>;
-  const current = statistics.overview.total_seconds;
-  const previous = statistics.period.previous_total_seconds;
-  const change = statistics.period.seconds_change_percent;
-  if (!current && !previous) return <p className="folio-reading-trend">这个周期还没有阅读记录</p>;
-  if (!previous) return <p className="folio-reading-trend is-new"><ArrowUpRight size={13} />本周期开始形成记录</p>;
-  return (
-    <p className={`folio-reading-trend${(change ?? 0) >= 0 ? " is-up" : " is-down"}`}>
-      <ArrowUpRight size={13} />较前一等长周期 {(change ?? 0) > 0 ? "+" : ""}{change}%
-    </p>
-  );
-}
-
-function ActivityCalendar({ activity }: { activity: ReadingStatistics["activity"] }) {
-  const reduceMotion = usePrefersReducedMotion();
-  const maxSeconds = Math.max(1, ...activity.map((day) => day.seconds));
-  const periodSeconds = activity.reduce((sum, day) => sum + day.seconds, 0);
-  const activeDays = activity.filter((day) => day.seconds > 0).length;
-
-  return (
-    <div className="folio-reading-calendar">
-      <header><span>阅读活跃度</span><strong>{activeDays} 个活跃日 · {formatDuration(periodSeconds)}</strong></header>
-      <div className="folio-reading-calendar-scroll">
-        <div className="folio-reading-calendar-grid" style={{ "--day-count": Math.max(1, activity.length) } as CssVars} role="img" aria-label="按天显示的阅读活跃度图">
-          {activity.map((day, index) => {
-            const intensity = day.seconds ? 0.2 + (day.seconds / maxSeconds) * 0.8 : 0;
-            return (
-              <m.i
-                key={day.date}
-                className={day.seconds ? "is-active" : "is-empty"}
-                title={`${day.date} · ${formatDuration(day.seconds)} · ${day.sessions} 次`}
-                style={{ "--intensity": intensity, height: `${day.seconds ? intensity * 100 : 3}%` } as CssVars}
-                initial={{ opacity: reduceMotion ? 1 : 0, scaleY: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 }}
-                animate={{ opacity: 1, scaleY: 1, y: 0 }}
-                transition={reduceMotion ? { duration: 0 } : { delay: Math.min(index, 70) * (stagger.base / 5), type: "spring", stiffness: 230, damping: 22 }}
-              />
-            );
-          })}
-        </div>
-      </div>
-      <footer><span>{activity[0] ? formatShortDate(activity[0].date) : "—"}</span><span className="folio-reading-calendar-scale">少 <i /><i /><i /><i /> 多</span><span>{activity.length ? formatShortDate(activity[activity.length - 1].date) : "—"}</span></footer>
-    </div>
-  );
-}
-
-function Metric({ icon: Icon, label, value, suffix, detail }: { icon: typeof Clock3; label: string; value?: number; suffix?: string; detail: string }) {
-  return (
-    <article>
-      <span><Icon size={15} />{label}</span>
-      <strong>{value === undefined ? "—" : <NumberTicker value={value} />}{value !== undefined && suffix ? <small>{suffix}</small> : null}</strong>
-      <p>{detail}</p>
-    </article>
-  );
-}
-
-function ReadingRhythm({ statistics }: { statistics: ReadingStatistics | null }) {
-  const reduceMotion = usePrefersReducedMotion();
-  const weekdays = statistics?.weekdays ?? [];
-  const hours = statistics?.hours ?? [];
-  const maxWeekday = Math.max(1, ...weekdays.map((item) => item.seconds));
-  const maxHour = Math.max(1, ...hours.map((item) => item.seconds));
-  const peakWeekday = weekdays.reduce<typeof weekdays[number] | null>((peak, item) => !peak || item.seconds > peak.seconds ? item : peak, null);
-  const peakHour = hours.reduce<typeof hours[number] | null>((peak, item) => !peak || item.seconds > peak.seconds ? item : peak, null);
-
-  return (
-    <section className="folio-reading-rhythm" aria-label="阅读时间规律">
-      <header>
-        <div><Clock3 size={17} /><span><strong>阅读节奏</strong><small>从会话开始时间观察一周与一天中的阅读习惯</small></span></div>
-        <em>{peakHour?.seconds ? `${WEEKDAYS[peakWeekday?.weekday ?? 0]} · ${String(peakHour.hour).padStart(2, "0")}:00 最活跃` : "AWAITING RHYTHM"}</em>
-      </header>
-      <div className="folio-reading-rhythm-grid">
-        <div className="folio-reading-weekdays">
-          {WEEKDAYS.map((label, index) => {
-            const item = weekdays[index] ?? { seconds: 0, sessions: 0 };
-            return (
-              <div key={label}>
-                <span>{label}</span>
-                <i><m.b initial={{ scaleX: reduceMotion ? 1 : 0 }} animate={{ scaleX: item.seconds / maxWeekday }} transition={{ duration: reduceMotion ? 0 : duration.slow, delay: reduceMotion ? 0 : index * stagger.base, ease: ease.standard }} /></i>
-                <small>{item.sessions} 次</small>
-              </div>
-            );
-          })}
-        </div>
-        <div className="folio-reading-hours" role="img" aria-label="一天二十四小时阅读会话分布">
-          <div>
-            {Array.from({ length: 24 }, (_, hour) => {
-              const item = hours[hour] ?? { seconds: 0, sessions: 0 };
-              return <m.i key={hour} title={`${String(hour).padStart(2, "0")}:00 · ${formatDuration(item.seconds)} · ${item.sessions} 次`} className={item.seconds ? "is-active" : "is-empty"} initial={{ scaleY: reduceMotion ? 1 : 0 }} animate={{ scaleY: Math.max(0.05, item.seconds / maxHour) }} transition={{ duration: reduceMotion ? 0 : duration.slow, delay: reduceMotion ? 0 : hour * (stagger.base / 3), ease: ease.standard }} />;
-            })}
-          </div>
-          <footer><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></footer>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function WorkRanking({ statistics }: { statistics: ReadingStatistics | null }) {
+function WorkRanking({ blurCovers, statistics }: { blurCovers: boolean; statistics: ReadingStatistics | null }) {
   const reduceMotion = usePrefersReducedMotion();
   const [mode, setMode] = useState<"time" | "sessions">("time");
   const rows = mode === "time" ? statistics?.top_by_time ?? [] : statistics?.top_by_sessions ?? [];
@@ -246,7 +170,7 @@ function WorkRanking({ statistics }: { statistics: ReadingStatistics | null }) {
     <section className="folio-reading-work-ranking">
       <header>
         <span><strong>作品深读榜</strong></span>
-        <div aria-label="作品排行口径">
+        <div className="report-switch" aria-label="作品排行口径">
           <button type="button" aria-pressed={mode === "time"} className={`folio-slide-choice${mode === "time" ? " is-active" : ""}`} onClick={() => setMode("time")}>{mode === "time" ? <SlidingIndicator layoutId="reading-rank-mode" /> : null}按时长</button>
           <button type="button" aria-pressed={mode === "sessions"} className={`folio-slide-choice${mode === "sessions" ? " is-active" : ""}`} onClick={() => setMode("sessions")}>{mode === "sessions" ? <SlidingIndicator layoutId="reading-rank-mode" /> : null}按次数</button>
         </div>
@@ -260,7 +184,7 @@ function WorkRanking({ statistics }: { statistics: ReadingStatistics | null }) {
             exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }}
             transition={{ duration: reduceMotion ? 0 : duration.base, ease: ease.standard }}
           >
-            {rows.slice(0, 6).map((row, index) => <WorkRankRow key={`${row.source}-${row.id}`} row={row} index={index} mode={mode} />)}
+            {rows.slice(0, 6).map((row, index) => <WorkRankRow blurCovers={blurCovers} key={`${row.source}-${row.id}`} row={row} index={index} mode={mode} />)}
           </m.ol>
         </AnimatePresence>
       ) : <p className="folio-reading-empty">完成一次阅读后，这里才会出现排行。</p>}
@@ -268,7 +192,7 @@ function WorkRanking({ statistics }: { statistics: ReadingStatistics | null }) {
   );
 }
 
-function WorkRankRow({ row, index, mode }: { row: ReadingWorkRank; index: number; mode: "time" | "sessions" }) {
+function WorkRankRow({ blurCovers, row, index, mode }: { blurCovers: boolean; row: ReadingWorkRank; index: number; mode: "time" | "sessions" }) {
   const title = row.title_japanese || row.pretty_title || row.title;
   const href = row.work_id != null
     ? pageHref({ name: "reader", workId: row.work_id })
@@ -277,8 +201,8 @@ function WorkRankRow({ row, index, mode }: { row: ReadingWorkRank; index: number
     <li className={index === 0 ? "is-leader" : ""}>
       <a href={href}>
         <em>{String(index + 1).padStart(2, "0")}</em>
-        {row.work_id != null && row.cover_path ? <AmbientCover className="folio-reading-rank-cover" src={`/api/works/${row.work_id}/cover?w=240`} alt="" loading="lazy" /> : <span className="folio-reading-rank-cover" />}
-        <span><strong>{title}</strong><small>{formatDuration(row.reading_seconds)} · {row.reading_sessions} 次会话</small></span>
+        {row.work_id != null && row.cover_path ? <AmbientCover privateBlur={blurCovers} className="folio-reading-rank-cover" src={`/api/works/${row.work_id}/cover?w=240`} alt="" loading="lazy" /> : <span className="folio-reading-rank-cover" />}
+        <span><strong>{title}</strong><small>{mode === "time" ? row.reading_sessions + " 次阅读" : formatDuration(row.reading_seconds)}</small></span>
         <b>{mode === "time" ? formatDuration(row.reading_seconds) : `${row.reading_sessions} 次`}</b>
         <ArrowUpRight size={14} />
       </a>

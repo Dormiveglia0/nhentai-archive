@@ -21,7 +21,7 @@ test("收藏可从作品卡、详情弹窗和阅读器统一操作并快速筛�
   await expect(card.locator(".folio-library-favorite")).toHaveAttribute("aria-pressed", "true");
   await card.screenshot({ path: "/tmp/nh-archive-favorite-card-desktop.png" });
 
-  const favoriteFilter = page.locator(".folio-library-favorite-filter");
+  const favoriteFilter = page.getByRole("group", { name: "按阅读状态和收藏筛选" }).getByRole("button", { name: /^收藏/ });
   const filtered = page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.pathname === "/api/library/search" && url.searchParams.get("favorite_only") === "true";
@@ -65,7 +65,7 @@ test("收藏可从作品卡、详情弹窗和阅读器统一操作并快速筛�
     const statistics = await (await request.get("/api/library/statistics?days=30")).json();
     return statistics.top_by_time.find((row: { id: number }) => row.id === work.id)?.reading_seconds ?? 0;
   }).toBeGreaterThan(0);
-  await request.patch(`/api/works/${work.id}/favorite`, { data: { favorite: false } });
+  await request.patch(`/api/works/${work.id}/favorite`, { data: { favorite: work.favorite } });
 });
 
 test("阅读图谱支持周期、节奏、馆藏分布和本地钻取并适配移动端", async ({ page, request, context }) => {
@@ -108,6 +108,20 @@ test("阅读图谱支持周期、节奏、馆藏分布和本地钻取并适配�
   await expect(report.locator(".folio-reading-calendar-grid i")).toHaveCount(7);
   await report.getByRole("button", { name: "30 天" }).click();
   await expect(report.locator(".folio-reading-calendar-grid i")).toHaveCount(30);
+  const chart = report.getByRole("slider", { name: "查看阅读时长" });
+  await report.getByRole("button", { name: "星期", exact: true }).click();
+  await expect(chart.locator("i")).toHaveCount(7);
+  await chart.press("Home");
+  await expect(chart).toHaveAttribute("aria-valuetext", /^周一/);
+  await chart.press("ArrowRight");
+  await expect(chart).toHaveAttribute("aria-valuetext", /^周二/);
+  await report.getByRole("button", { name: "时段", exact: true }).click();
+  await expect(chart.locator("i")).toHaveCount(24);
+  await chart.press("End");
+  await expect(chart).toHaveAttribute("aria-valuetext", /^23:00/);
+  await report.getByRole("button", { name: "每日", exact: true }).click();
+  await expect(chart.locator("i")).toHaveCount(30);
+  await expect(page.locator(".report-ratio a").first()).toHaveAttribute("href", "#library?read_status=completed");
   const collection = page.locator(".folio-collection-map");
   await expect(collection.getByText("作者作品分布")).toBeVisible();
   await expect(collection.getByText("作品 Tag 占比")).toBeVisible();
@@ -151,7 +165,7 @@ test("阅读图谱支持周期、节奏、馆藏分布和本地钻取并适配�
   await collection.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/tmp/nh-archive-statistics-mobile-lower.png" });
   expect(browserErrors).toEqual([]);
-  await request.patch(`/api/works/${work.id}/favorite`, { data: { favorite: false } });
+  await request.patch(`/api/works/${work.id}/favorite`, { data: { favorite: work.favorite } });
 });
 
 async function positionReportBelowStickyNav(report: import("@playwright/test").Locator) {

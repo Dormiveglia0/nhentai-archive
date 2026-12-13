@@ -1,31 +1,74 @@
 .folio-tasks-page { min-width: 0; max-width: 1520px; margin: auto; }
-.folio-tasks-summary { margin-bottom: 28px; }
-.folio-tasks-summary .folio-metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.folio-tasks-message { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 18px; padding: 8px 14px; border-left: 2px solid var(--folio-ink); background: rgba(23, 24, 21, .035); font-size: 13px; }
+.task-desk {
+  display:flex;
+  grid-column:1/-1;
+  align-items:baseline;
+  justify-content:space-between;
+}
+.task-desk h2 { margin:0; font:800 22px var(--print-serif); }
+.task-desk button,.task-clear-filter { border:none; border-radius:9px; padding:10px 12px; font-size:13px; background:transparent; color:var(--folio-muted); }
+.task-desk button[aria-pressed=true],.task-clear-filter { background:var(--folio-red-soft); color:var(--folio-red); }
+.task-clear-filter { display:block; margin:10px auto; }
+.task-desk b { margin-left:8px; color:var(--folio-red); }
+
+.folio-tasks-main > .folio-empty {
+  background:transparent;
+}
+.folio-tasks-message { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 18px; padding: 10px 14px; border-radius: var(--atelier-radius-sm); border-left: 3px solid var(--atelier-accent); background: var(--atelier-surface); font-size: 13px; }
 .folio-tasks-message.is-error { color: var(--folio-red); border-color: var(--folio-red); background: var(--folio-red-soft); }
 .folio-tasks-message p { margin: 0; }
 .folio-tasks-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; margin-bottom: 30px; align-items: center; }
-.folio-tasks-tabs { grid-column: 1 / -1; display: flex; gap: 0; padding: 0; height: 52px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: transparent; border-top: 1px solid var(--folio-line-strong); border-bottom: 1px solid var(--folio-line-strong); }
-.folio-tasks-tabs button { min-height: 50px; padding: 0 14px; display: flex; align-items: center; gap: 8px; flex: 1 0 auto; position: relative; border: 0; background: transparent; color: var(--folio-muted); font-size: 13px; white-space: nowrap; isolation: isolate; }
-.folio-tasks-tabs button.is-active { color: var(--folio-red); }
-.folio-tasks-tabs small { color: inherit; opacity: .7; font-size: 12px; font-variant-numeric: tabular-nums; }
-.folio-tasks-tab-active { position: absolute; z-index: -1; inset: 0; border-bottom: 2px solid var(--folio-red); background: var(--folio-red-soft); }
+.folio-tasks-tabs {
+  display:grid;
+  align-content:start;
+  gap:4px;
+  position:sticky;
+  top:16px;
+}
+.folio-tasks-tabs button {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  min-height:46px;
+  padding:0 16px;
+  isolation:isolate;
+  position:relative;
+  color:var(--folio-muted);
+  font-size:14px;
+  border:0;
+  background:transparent;
+}
+.folio-tasks-tabs button:is(:hover,.is-active) { color:var(--folio-red); }
+.folio-tasks-tabs small { font:600 14px var(--number-face); font-variant-numeric:tabular-nums; }
+.folio-tasks-tab-active { background:var(--folio-paper-deep); }
+@media (max-width:900px) {
+  .folio-tasks-tabs { position:static; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; }
+  .folio-tasks-tabs button { flex-direction:column; justify-content:center; padding:6px 2px; gap:3px; font-size:12px; }
+}
 .folio-tasks-toolbar-actions { display: flex; gap: 8px; }
 .folio-tasks-toolbar-actions button, .folio-tasks-row-actions :is(button, a), .folio-tasks-inspector-actions :is(button, a), .folio-tasks-inspector-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid var(--folio-line); background: transparent; color: var(--folio-ink); font-size: 13px; text-decoration: none; transition: background .18s ease, color .18s ease; }
 .folio-tasks-toolbar-actions button:hover:not(:disabled), .folio-tasks-row-actions :is(button, a):hover:not(:disabled), .folio-tasks-inspector-actions button:hover:not(:disabled) { background: var(--folio-ink); color: var(--folio-paper-bright); }
 .folio-tasks-toolbar-actions .is-danger, .folio-tasks-row-actions .is-danger, .folio-tasks-inspector-actions .is-danger { color: var(--folio-red); }
 .folio-tasks-toolbar-actions .is-danger:hover:not(:disabled), .folio-tasks-row-actions .is-danger:hover:not(:disabled), .folio-tasks-inspector-actions .is-danger:hover:not(:disabled) { background: var(--folio-red); color: var(--folio-paper-bright); }
-.folio-tasks-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 28px; }
+.folio-tasks-layout { display: grid; grid-template-columns: clamp(168px,16vw,232px) minmax(0, 1fr); align-items: start; gap: 28px; }
 .folio-tasks-main { min-width: 0; }
 .folio-tasks-table { display: grid; gap: 30px; }
 .folio-tasks-group h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--folio-ink); font-size: 16px; font-weight: 500; }
 .folio-tasks-group h2 > span { color: var(--folio-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .folio-tasks-row-list { display: grid; gap: 10px; }
-.folio-tasks-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 18px; border: 1px solid var(--folio-line); background: rgba(250, 247, 239, .5); transition: border-color .18s ease, background .18s ease; }
-.folio-tasks-row:hover { border-color: var(--folio-line-strong); }
-.folio-tasks-row.is-focused { border-color: var(--folio-red); background: var(--folio-paper-bright); }
+.folio-tasks-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:12px;
+  padding:16px 12px;
+  border-bottom:1px solid var(--folio-line);
+  transition:background-color .18s ease;
+}
+.folio-tasks-row:hover { background:var(--atelier-surface-hover); }
+.folio-tasks-row.is-focused { background:var(--folio-paper-deep); }
 .folio-tasks-row-main { min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 14px; padding: 0; border: 0; background: transparent; color: var(--folio-ink); text-align: left; }
-.folio-tasks-kind-icon { width: 40px; height: 40px; display: grid; place-items: center; background: rgba(23, 24, 21, .045); }
+.folio-tasks-kind-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--atelier-accent-soft); color: var(--atelier-accent); }
 .folio-tasks-row:is([data-status=running], [data-status=failed]) .folio-tasks-kind-icon { color: var(--folio-red); background: var(--folio-red-soft); }
 .folio-tasks-row-content { min-width: 0; display: grid; gap: 10px; }
 .folio-tasks-kind { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -47,7 +90,10 @@
 .folio-tasks-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 152px; justify-content: end; }
 .folio-tasks-row-actions :is(button, a) { min-width: 44px; padding-inline: 10px; }
 .folio-tasks-row-actions button > span { display: none; }
-.folio-tasks-inspector { min-width: 0; max-height: calc(100dvh - 110px); overflow-y: auto; position: sticky; top: 16px; padding: 24px; border: 1px solid var(--folio-line); background: var(--folio-paper-bright); scrollbar-width: thin; scrollbar-color: var(--folio-red) transparent; }
+.folio-tasks-inspector {
+  min-width: 0; max-height: calc(100dvh - 110px); overflow-y: auto; position: sticky; top: 16px; scrollbar-width: thin;
+  padding:12px;
+}
 .folio-tasks-inspector-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; padding-bottom: 20px; border-bottom: 1px solid var(--folio-line); }
 .folio-tasks-inspector-head h2 { font: 600 22px/1.4 "Noto Serif SC", "Songti SC", serif; margin: 0; }
 .folio-tasks-inspector-head > strong { color: var(--folio-muted); font: 13px ui-monospace, monospace; }
@@ -81,14 +127,23 @@
 .folio-tasks-log time { color: var(--folio-muted); font-size: 11px; }
 .folio-tasks-log li.is-error { color: var(--folio-red); }
 .folio-tasks-inspector-empty, .folio-tasks-loading { padding: 32px 0; color: var(--folio-muted); font-size: 14px; text-align: center; }
-@media (max-width: 1080px) { .folio-tasks-layout { grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; } .folio-tasks-inspector { padding: 20px; } .folio-tasks-row-actions { max-width: 44px; } }
+@media (max-width: 1080px) { .folio-tasks-layout { grid-template-columns: 156px minmax(0, 1fr); gap: 20px; } .folio-tasks-inspector { padding: 20px; } .folio-tasks-row-actions { max-width: 44px; } }
 @media (max-width: 900px) { .folio-tasks-layout { grid-template-columns: minmax(0, 1fr); } .folio-tasks-inspector { position: static; max-height: none; } .folio-tasks-row-actions { max-width: 152px; } }
 @media (max-width: 600px) {
-  .folio-tasks-summary .folio-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .folio-tasks-toolbar { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .folio-tasks-toolbar-actions button { flex: 1; }
   .folio-tasks-row { padding: 14px; gap: 10px; }
-  .folio-tasks-row-main { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
+  .folio-tasks-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:12px;
+  padding:16px 12px;
+  border-bottom:1px solid var(--folio-line);
+  transition:background-color .18s ease;
+}
+.folio-tasks-row:hover { background:var(--atelier-surface-hover); }
+.folio-tasks-row.is-focused { background:var(--folio-paper-deep); }
+.folio-tasks-row-main { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
   .folio-tasks-kind-icon { width: 30px; height: 34px; }
   .folio-tasks-row-actions { max-width: 44px; }
   .folio-tasks-stage { flex-wrap: wrap; gap: 6px; }
@@ -96,8 +151,53 @@
   .folio-tasks-kind { gap: 6px; flex-wrap: wrap; }
   .folio-tasks-kind em { margin-left: 0; }
 }
-.folio-tasks-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--folio-line-strong); border-radius: 0; background: var(--folio-paper-bright); color: var(--folio-ink); box-shadow: 12px 16px 0 rgba(23,24,21,.12); }
-.folio-tasks-dialog::backdrop { background: rgba(23,24,21,.4); }
+.folio-tasks-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--atelier-border-strong); border-radius: var(--atelier-radius-lg); background: var(--atelier-glass-strong); backdrop-filter: blur(24px); color: var(--folio-ink); box-shadow: var(--atelier-shadow-lg); }
+.folio-tasks-dialog::backdrop { background: light-dark(rgba(16, 17, 22, 0.42), rgba(4, 5, 8, 0.72)); backdrop-filter: blur(12px); }
 .folio-tasks-dialog > header { position: sticky; top: 0; z-index: 2; padding-left: 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--folio-line); background: var(--folio-paper-bright); font-size: 14px; }
 .folio-tasks-dialog > header button { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-left: 1px solid var(--folio-line); background: transparent; color: var(--folio-ink); }
-.folio-tasks-dialog .folio-tasks-inspector { position: static; max-height: none; overflow: visible; border: 0; }
+.folio-tasks-dialog .folio-tasks-inspector { position: static; max-height: none; overflow: visible; border: 0; padding:22px; }
+@media(min-width:901px) {
+  .folio-tasks-dialog { margin:14px 14px 14px auto; height:calc(100dvh - 28px); max-height:none; width:min(500px,48vw); background:var(--folio-paper); }
+  .folio-tasks-dialog::backdrop { backdrop-filter:none; background:rgba(22,28,35,.28); }
+  .folio-tasks-group h2 { min-height:46px; margin:0; }
+  .folio-tasks-row-list { gap:0; }
+}
+
+.folio-tasks-page .task-desk { align-items:center; flex-wrap:wrap; gap:12px; justify-content:flex-start; }
+.task-desk h2 { margin-right:auto; }
+.task-desk h2 small { font:500 15px var(--number-face); color:var(--folio-muted); }
+.task-desk > div { display:flex; gap:3px; }
+.task-desk > div button[aria-pressed=true] { background:var(--folio-ink); color:var(--folio-paper); }
+.folio-tasks-page .folio-tasks-layout { display:block; }
+.folio-tasks-page .folio-tasks-tabs { position:static; display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; padding-bottom:16px; border-bottom:1px solid var(--folio-line); }
+.folio-tasks-page .folio-tasks-tabs button { min-height:40px; padding:0 10px; justify-content:center; font-size:13px; }
+.folio-tasks-page .folio-tasks-tabs small { font-size:13px; }
+.folio-tasks-group summary { padding:20px 0 12px; font:700 17px var(--print-serif); cursor:pointer; }
+.folio-tasks-group summary::marker { font-size:12px; color:var(--folio-muted); }
+.folio-tasks-group summary span { margin-left:10px; font:500 13px var(--number-face); color:var(--folio-muted); }
+.folio-tasks-page .folio-tasks-table { gap:4px; }
+.folio-tasks-page .folio-tasks-row { align-items:center; }
+.task-failure { color:var(--folio-red); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media(min-width:901px) {
+  .folio-tasks-group .folio-tasks-row-main { align-items:center; grid-template-columns:32px minmax(0,1fr); }
+  .folio-tasks-group .folio-tasks-kind-icon { width:32px; height:32px; background:none; color:var(--folio-muted); }
+  .folio-tasks-group .folio-tasks-row-content { grid-template-columns: minmax(148px, .8fr) minmax(120px, 1.4fr) minmax(140px,1fr); align-items:center; gap:6px 22px; }
+  .folio-tasks-group .folio-tasks-kind { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; }
+  .folio-tasks-group .folio-tasks-kind em { grid-column:1/-1; margin:0; }
+  .folio-tasks-group .folio-tasks-stage { display:grid; gap:4px; justify-items:end; text-align:right; }
+  .folio-tasks-group .folio-tasks-row-actions { max-width:none; }
+  .folio-tasks-group :is(.task-failure,.folio-tasks-progress) { grid-column:2/-1; }
+  .folio-tasks-group .folio-tasks-transfer { grid-column:2/-1; }
+  .folio-tasks-row-list { position:relative; }
+  .folio-tasks-row-list::before { position:absolute; content:""; width:1px; left:28px; top:18px; bottom:18px; background:var(--folio-line-strong); }
+  .folio-tasks-kind-icon svg { background:var(--folio-paper); z-index:1; }
+}
+@media(max-width:1100px) {
+  .folio-tasks-page .folio-tasks-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .folio-tasks-page .folio-tasks-tabs button { flex-direction:row; gap:6px; padding:0; }
+}
+@media(max-width:650px) {
+  .task-desk > div { order:3; width:100%; }
+  .task-desk > div button { flex:1; }
+  .folio-tasks-page .folio-tasks-tabs button { flex-direction:column; font-size:12px; min-height:52px; gap:4px; }
+}

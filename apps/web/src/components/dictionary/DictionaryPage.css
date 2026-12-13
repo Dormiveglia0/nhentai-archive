@@ -3,8 +3,36 @@
   padding-bottom: 112px;
 }
 
-.folio-dictionary-summary {
-  margin-bottom: 28px;
+.dictionary-index {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:6px;
+  margin-bottom:22px;
+}
+.dictionary-index button {
+  border:0;
+  display:grid;
+  align-items:center;
+  grid-template-columns:auto 1fr auto;
+  gap:10px;
+  padding:18px;
+  color:var(--folio-muted);
+  background:transparent;
+  border-radius:10px;
+  font-size:13px;
+  text-align:left;
+}
+.dictionary-index button:hover { color:var(--folio-red); }
+.dictionary-index button[aria-pressed=true] { background:var(--folio-red-soft); color:var(--folio-red); }
+.dictionary-index strong { font:700 23px var(--print-caption); }
+@media (max-width:1150px) {
+  .dictionary-index button { padding:12px; grid-template-columns:1fr auto; }
+  .dictionary-index svg { display:none; }
+}
+@media (max-width:680px) {
+  .dictionary-index button { padding:10px 2px; font-size:11px; text-align:center; grid-template-columns:1fr; gap:4px; }
+  .dictionary-index strong { font:700 clamp(12px,3.8vw,18px) system-ui; font-variant-numeric:tabular-nums; }
+  .dictionary-index { gap:1px; }
 }
 
 .folio-dictionary-message {
@@ -33,17 +61,14 @@
 .folio-dictionary-page .folio-dictionary-layout {
   display: grid;
   grid-template-columns: minmax(370px, 0.88fr) minmax(440px, 1.12fr);
-  gap: clamp(30px, 4vw, 62px);
   align-items: start;
+  gap:clamp(24px,3vw,48px);
 }
 
 .folio-dictionary-candidates,
 .folio-dictionary-editor,
 .folio-dictionary-evidence {
   min-width: 0;
-  border-top: 1px solid var(--folio-line-strong);
-  border-bottom: 1px solid var(--folio-line-strong);
-  background: rgba(250, 247, 239, 0.16);
 }
 
 .folio-dictionary-panel-head {
@@ -59,7 +84,7 @@
 .folio-dictionary-panel-head > div:first-child > span,
 .folio-dictionary-modal > header > span {
   color: var(--folio-red);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--number-face);
   font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -133,7 +158,7 @@
   align-items: center;
   gap: 2px 9px;
   border: 1px solid var(--folio-line);
-  background: linear-gradient(105deg, rgba(173, 56, 46, 0.075), transparent 68%);
+  background: linear-gradient(105deg, var(--atelier-surface-hover), transparent 68%);
   color: var(--folio-ink);
   text-align: left;
   transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
@@ -149,7 +174,7 @@
 }
 
 .folio-dictionary-suggest:hover:not(:disabled) {
-  border-color: rgba(173, 56, 46, 0.52);
+  border-color: var(--atelier-border-strong);
   background-color: var(--folio-red-soft);
   transform: translateY(-1px);
 }
@@ -166,7 +191,7 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(173, 56, 46, 0.62) rgba(23, 24, 21, 0.025);
+
 }
 
 .folio-dictionary-table::-webkit-scrollbar {
@@ -181,7 +206,7 @@
 
 .folio-dictionary-table::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  background: rgba(173, 56, 46, 0.62);
+  background: var(--atelier-border-strong);
   background-clip: padding-box;
 }
 
@@ -203,7 +228,8 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: rgba(243, 239, 229, 0.96);
+  background: var(--atelier-glass-strong);
+  backdrop-filter: blur(18px);
   backdrop-filter: blur(6px);
 }
 
@@ -255,13 +281,16 @@
 }
 
 .folio-dictionary-term i {
-  min-width: 34px;
+  min-width: 36px;
+  flex-shrink:0;
+  white-space:nowrap;
+  border-radius:var(--atelier-radius-xs);
   min-height: 22px;
   padding: 0 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(173, 56, 46, 0.3);
+  border: 1px solid var(--atelier-border-strong);
   color: var(--folio-red);
   font-size: 12px;
   font-style: normal;
@@ -288,7 +317,7 @@
 }
 
 .folio-dictionary-impact {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--number-face);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -299,7 +328,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid var(--folio-line-strong);
   color: var(--folio-muted);
   font-size: 12px;
   white-space: nowrap;
@@ -478,7 +506,7 @@
 }
 
 .folio-dictionary-preview-metrics strong {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--number-face);
   font-size: 25px;
   font-weight: 400;
 }
@@ -702,13 +730,15 @@
   justify-content: flex-end;
   gap: 9px;
   border-top: 1px solid var(--folio-line-strong);
-  background: rgba(243, 239, 229, 0.96);
+  background: var(--atelier-glass-strong);
+  backdrop-filter: blur(18px);
   backdrop-filter: blur(10px);
   position: fixed;
   z-index: 90;
   right: 0;
   bottom: 0;
-  left: 20px;
+  left: var(--atelier-sidebar-w, 0px);
+  transition: left 340ms var(--atelier-ease);
 }
 
 .folio-dictionary-action-state {
@@ -810,8 +840,10 @@
   padding: 32px;
   overflow-y: auto;
   border: 1px solid var(--folio-line-strong);
-  background: repeating-linear-gradient(0deg, transparent 0 5px, rgba(23, 24, 21, 0.018) 5px 6px), var(--folio-paper-bright);
-  box-shadow: 12px 14px 0 rgba(173, 56, 46, 0.28);
+  background: var(--atelier-glass-strong);
+  backdrop-filter: blur(24px);
+  border-radius: var(--atelier-radius-lg);
+  box-shadow: var(--atelier-shadow-md);
   scrollbar-width: thin;
 }
 
@@ -859,7 +891,7 @@
   border: 1px solid var(--folio-line-strong);
   outline: 0;
   resize: vertical;
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--atelier-surface-input);
   color: var(--folio-ink);
   font-family: inherit;
   line-height: 1.65;
@@ -867,8 +899,8 @@
 }
 
 .folio-dictionary-bulk-compose textarea:focus {
-  border-color: rgba(173, 56, 46, 0.68);
-  box-shadow: 5px 5px 0 var(--folio-red-soft);
+  border-color: var(--atelier-border-strong);
+  box-shadow: var(--atelier-shadow-md);
 }
 
 .folio-dictionary-bulk-compose aside {
@@ -1147,11 +1179,91 @@
 }
 @media (max-width: 700px) {
   .folio-dictionary-summary { margin-bottom: 18px; }
-  .folio-dictionary-summary .folio-metric-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border-block: 1px solid var(--folio-line); }
-  .folio-dictionary-summary .folio-metric-card { grid-column: span 2; min-height: 62px; padding: 10px 8px; display: block; border: 0; border-right: 1px solid var(--folio-line); border-radius: 0; background: transparent; }
-  .folio-dictionary-summary .folio-metric-card:nth-child(n+4) { grid-column: span 3; }
-  .folio-dictionary-summary .folio-metric-card:nth-child(3), .folio-dictionary-summary .folio-metric-card:last-child { border-right: 0; }
-  .folio-dictionary-summary .folio-metric-card:nth-child(-n+3) { border-bottom: 1px solid var(--folio-line); }
-  .folio-dictionary-summary .folio-metric-card::before, .folio-dictionary-summary .folio-metric-card-icon { display: none; }
-  .folio-dictionary-summary .folio-metric-card-copy > strong { margin-top: 4px; font-size: 20px; }
+}
+.dictionary-switch { display:none; }
+@media(max-width:860px) {
+  .dictionary-switch { display:flex; gap:6px; margin:0 0 16px; }
+  .dictionary-switch button {
+    background:transparent; color:var(--folio-muted); border:0; padding:12px 16px; font-size:14px; border-radius:10px;
+  }
+  .dictionary-switch [aria-pressed=true] { color:var(--folio-red); background:var(--folio-red-soft); font-weight:700; }
+  .folio-dictionary-page[data-editing=false] :is(.folio-dictionary-editor,.folio-dictionary-evidence,.folio-dictionary-actions),
+  .folio-dictionary-page[data-editing=true] :is(.folio-dictionary-candidates,.dictionary-index) { display:none; }
+  .folio-dictionary-page[data-editing=false] { padding-bottom:20px; }
+  .folio-dictionary-page .folio-dictionary-table { max-height:none; }
+}
+
+.dictionary-nav, .dictionary-switch { display:flex; gap:6px; align-items:center; }
+.dictionary-nav { justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; }
+.dictionary-switch { margin:0; }
+.dictionary-switch button {
+  background:transparent;
+  border:0;
+  min-height:44px;
+  padding:0 14px;
+  color:var(--folio-muted);
+  font-size:14px;
+}
+.dictionary-switch [aria-pressed=true] { background:var(--folio-paper-deep); color:var(--folio-red); font-weight:600; }
+.dictionary-nav .dictionary-index { margin:0; }
+.dictionary-nav .dictionary-index strong { font:600 13px var(--number-face); }
+.dictionary-entry { min-width:0; }
+.folio-dictionary-page[data-editing=false] :is(.dictionary-entry,.folio-dictionary-actions),
+.folio-dictionary-page[data-editing=true] .dictionary-add { display:none; }
+.folio-dictionary-page[data-editing=false] .folio-dictionary-layout { grid-template-columns:minmax(0,1fr); }
+.folio-dictionary-page[data-editing=false] { padding-bottom:32px; }
+.folio-dictionary-page[data-editing=false] .folio-dictionary-table { max-height:none; }
+.folio-dictionary-page .folio-dictionary-panel-head { min-height:64px; padding:8px 0; }
+.folio-dictionary-page .folio-dictionary-suggest { background:var(--folio-paper-deep); border:0; border-radius:var(--atelier-radius-sm); }
+.dictionary-entry .folio-dictionary-evidence-grid, .dictionary-entry .folio-dictionary-preview-metrics { grid-template-columns:minmax(0,1fr); }
+.dictionary-entry .folio-dictionary-evidence-grid > article { border-right:0; }
+@media(min-width:861px) {
+  .dictionary-nav .dictionary-index { display:flex; flex-wrap:wrap; }
+  .dictionary-nav .dictionary-index button { display:flex; padding:12px 10px; gap:6px; }
+  .dictionary-nav .dictionary-index svg { display:none; }
+  .folio-dictionary-page[data-editing=true] .folio-dictionary-candidates { position:sticky; top:0; max-height:calc(100dvh - 190px); overflow:auto; scrollbar-width:thin; }
+  .folio-dictionary-page[data-editing=true] .folio-dictionary-table { max-height:none; }
+}
+@media(max-width:860px) {
+  .dictionary-nav .dictionary-index { width:100%; }
+  .dictionary-nav { gap:10px; margin-bottom:10px; }
+  .folio-dictionary-page .folio-dictionary-head-actions .dictionary-add { display:none; }
+}
+.folio-dictionary-page[data-editing=true] .folio-dictionary-preview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.folio-dictionary-table-head { border-radius:var(--atelier-radius-sm); }
+.folio-dictionary-page .folio-dictionary-row { border:0; }
+.folio-dictionary-row-motion + .folio-dictionary-row-motion { border-top:1px solid var(--folio-line); }
+.folio-dictionary-page .folio-dictionary-row:is(:hover,.is-active) { background:var(--folio-paper-deep); }
+.folio-dictionary-page .folio-dictionary-row::before { display:none; }
+
+.dictionary-nav + .folio-dictionary-layout { margin-top:18px; }
+.term-walk, .term-walk button { display:flex; align-items:center; gap:8px; }
+.term-walk { font-size:13px; color:var(--folio-muted); }
+.term-walk button { background:var(--folio-paper-deep); border:0; padding:0 12px; min-height:40px; color:var(--folio-ink); font-size:13px; }
+.term-more { border-top:1px solid var(--folio-line); }
+.term-more summary { cursor:pointer; font-size:14px; padding:18px 0; }
+.term-more .folio-dictionary-field { margin-bottom:14px; }
+.dictionary-entry .folio-dictionary-translate-row { border:0; padding-top:0; }
+.dictionary-entry .folio-dictionary-form { gap:14px; }
+.folio-dictionary-layout .dictionary-index strong { font:600 13px var(--number-face); }
+@media(min-width:1080px) {
+  .folio-dictionary-layout .dictionary-index { position:sticky; top:12px; grid-template-columns:100%; gap:4px; }
+  .folio-dictionary-layout .dictionary-index button { min-height:46px; padding:12px; }
+}
+@media(max-width:1079px) {
+  .folio-dictionary-layout .dictionary-index { grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; }
+  .folio-dictionary-page[data-editing=false] .folio-dictionary-layout { gap:12px; }
+  .folio-dictionary-layout .dictionary-index button { display:flex; justify-content:center; align-items:center; gap:6px; }
+}
+
+@media(min-width:861px) {
+  .dictionary-nav { border-bottom:1px solid var(--folio-line); padding-bottom:14px; gap:12px; }
+  .dictionary-nav .dictionary-index { gap:4px; }
+  .dictionary-nav .dictionary-index button { min-height:40px; align-items:center; }
+  .dictionary-nav .term-walk { margin-left:auto; }
+  .folio-dictionary-candidates .folio-dictionary-filter-row { grid-template-columns:minmax(0,1fr); }
+  .folio-dictionary-filter-row .folio-select:nth-child(2) { display:none; }
+  .dictionary-filter-content { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:end; }
+  .dictionary-filter-content .folio-dictionary-suggest { margin:0; min-height:44px; padding:0 10px; }
+  .dictionary-entry { min-width:0; }
 }

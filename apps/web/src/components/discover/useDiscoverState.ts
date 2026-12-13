@@ -231,7 +231,9 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     setPage(1);
   }, [initialTag, initialTagKey]);
 
+  const showPopular = !activeQuery && !selectedTags.length && page === 1;
   useEffect(() => {
+    if (!showPopular || popularItems.length) return;
     let cancelled = false;
     setPopularLoading(true);
     void api.popular()
@@ -247,7 +249,7 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showPopular, popularItems.length]);
 
   function openDetail(id: number) {
     const state = snapshot();
@@ -360,6 +362,7 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     loading,
     error,
     notice,
+    showPopular,
     popularLoading,
     popularItems,
     openDetail,

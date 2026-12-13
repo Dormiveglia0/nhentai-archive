@@ -1,6 +1,8 @@
-import { AlertCircle, X } from "lucide-react";
+import { confirmAction } from "../folio/ui/confirmAction";
+import { useCompactWorkspace } from "../folio/useCompactWorkspace";
+import { AlertCircle, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState, useLayoutEffect } from "react";
 import type { DictionaryCandidate } from "../../lib/api";
 
 import { duration, ease, FadeIn, usePrefersReducedMotion } from "../../lib/motion";
@@ -20,11 +22,61 @@ export function DictionaryPage({ blurCovers }: { blurCovers: boolean }) {
   const modalRef = useRef<HTMLElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
-  function selectCandidate(candidate: DictionaryCandidate) {
-    dictionary.selectCandidate(candidate);
-    if (window.matchMedia("(max-width: 860px)").matches) {
-      window.requestAnimationFrame(() => document.querySelector(".folio-dictionary-editor")?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" }));
+  const compact = useCompactWorkspace();
+  const [phoneEditor, setEditing] = useState(true);
+  const editing = !compact || phoneEditor;
+  const creating = useRef(false);
+  useEffect(() => {
+    if (creating.current || dictionary.dirty || dictionary.loading || dictionary.selectedIndex >= 0) return;
+    if (dictionary.candidates.length) dictionary.selectCandidate(dictionary.candidates[0]);
+    else if (dictionary.selected) dictionary.newLocalTerm();
+  }, [dictionary]);
+  const section = useRef<HTMLElement>(null);
+  const listScroll = useRef(0);
+  const lastCandidate = useRef<HTMLElement | null>(null);
+  const switched = useRef(false);
+
+  function switchPanel(next: boolean) {
+    if (!compact || next === editing) return;
+    if (next) {
+      listScroll.current = section.current?.closest(".folio-scroll")?.scrollTop ?? 0;
+      lastCandidate.current = document.activeElement as HTMLElement;
     }
+    switched.current = true;
+    setEditing(next);
+  }
+
+  useLayoutEffect(() => {
+    if (!switched.current) return;
+    switched.current = false;
+    const scroll = section.current?.closest(".folio-scroll");
+    if (scroll) scroll.scrollTop = editing ? 0 : listScroll.current;
+    const target = editing ? section.current?.querySelector<HTMLElement>(".dictionary-switch button")
+      : section.current?.querySelector<HTMLElement>(".folio-dictionary-row.is-active") ?? lastCandidate.current;
+    if (!editing && target && target !== lastCandidate.current) target.scrollIntoView({ block: "nearest" });
+    target?.focus({ preventScroll: true });
+  }, [editing]);
+
+  useEffect(() => {
+    if (dictionary.preview && editing) {
+      section.current?.querySelector(".folio-dictionary-evidence")?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    }
+  }, [dictionary.preview, editing, reduceMotion]);
+
+  async function newTerm() {
+    if (dictionary.loading) return;
+    if (dictionary.dirty && !await confirmAction("新建词条将放弃当前编辑，继续吗？", "放弃修改")) return;
+    creating.current = true;
+    dictionary.newLocalTerm();
+    switchPanel(true);
+  }
+
+  async function selectCandidate(candidate: DictionaryCandidate) {
+    if (dictionary.loading) return;
+    if (dictionary.dirty && !await confirmAction("切换词条将放弃当前编辑，继续吗？", "放弃修改")) return;
+    creating.current = false;
+    dictionary.selectCandidate(candidate);
+    switchPanel(true);
   }
 
   function openBulk() {
@@ -49,8 +101,22 @@ export function DictionaryPage({ blurCovers }: { blurCovers: boolean }) {
   }, [dictionary.bulkOpen]);
 
   return (
-    <section className="folio-page-body folio-dictionary-page">
-      <DictionarySummaryStrip summary={dictionary.summary} />
+    <section ref={section} className="folio-page-body folio-dictionary-page" data-editing={editing}>
+      <div className="dictionary-nav">
+        {compact ? <div className="dictionary-switch" role="group" aria-label="词典工作区">
+          <button type="button" aria-pressed={!editing} onClick={() => switchPanel(false)}>候选列表</button>
+          <button type="button" aria-pressed={editing} onClick={() => switchPanel(true)}>词条编辑</button>
+        </div> : <DictionarySummaryStrip summary={dictionary.summary} status={dictionary.status} onStatus={dictionary.updateStatus} />}
+        {editing && dictionary.selectedIndex >= 0 && <div className="term-walk" role="group" aria-label="连续编辑">
+          <button type="button" disabled={!dictionary.selectedIndex || dictionary.loading} onClick={() => selectCandidate(dictionary.candidates[dictionary.selectedIndex - 1])}>
+            <ChevronLeft size={15}/>上一条
+          </button>
+          <span>{dictionary.selectedIndex + 1} / {dictionary.candidates.length}</span>
+          <button type="button" disabled={dictionary.selectedIndex >= dictionary.candidates.length - 1 || dictionary.loading} onClick={() => selectCandidate(dictionary.candidates[dictionary.selectedIndex + 1])}>
+            下一条<ChevronRight size={15}/>
+          </button>
+        </div>}
+      </div>
 
       {dictionary.message ? (
         <FadeIn key={dictionary.message} className="folio-dictionary-message" role="status" y={6}>
@@ -60,6 +126,7 @@ export function DictionaryPage({ blurCovers }: { blurCovers: boolean }) {
       ) : null}
 
       <div className="folio-dictionary-layout">
+        {!editing && <DictionarySummaryStrip summary={dictionary.summary} status={dictionary.status} onStatus={dictionary.updateStatus} />}
         <DictionaryCandidatePool
           query={dictionary.query}
           typeFilter={dictionary.typeFilter}
@@ -77,29 +144,35 @@ export function DictionaryPage({ blurCovers }: { blurCovers: boolean }) {
           onRefresh={() => void dictionary.refreshList()}
           onSuggest={() => void dictionary.suggestBatch()}
           onBulkImport={openBulk}
+          onNew={newTerm}
           onSelect={selectCandidate}
           onPage={dictionary.setOffset}
           onLimit={dictionary.updateLimit}
         />
-        <DictionaryEditor
-          value={dictionary.form}
-          dictionaryId={dictionary.dictionaryId}
-          loading={dictionary.loading}
-          translating={dictionary.translating}
-          mtError={dictionary.mtError}
-          onChange={dictionary.updateForm}
-          onNew={dictionary.newLocalTerm}
-          onTranslate={() => void dictionary.machineTranslate()}
-        />
-      </div>
+        <div className="dictionary-entry">
+          <fieldset disabled={dictionary.evidenceLoading || dictionary.loading} style={{ display: "contents" }}>
+            <DictionaryEditor
+              value={dictionary.form}
+              dictionaryId={dictionary.dictionaryId}
+              loading={dictionary.loading}
+              translating={dictionary.translating}
+              mtError={dictionary.mtError}
+              onChange={dictionary.updateForm}
+              onNew={newTerm}
+              onTranslate={() => void dictionary.machineTranslate()}
+            />
+          </fieldset>
 
-      <DictionaryEvidencePanel
-        blurCovers={blurCovers}
-        evidence={dictionary.evidence}
-        loading={dictionary.evidenceLoading}
-        preview={dictionary.preview}
-        form={dictionary.form}
-      />
+          <DictionaryEvidencePanel
+            blurCovers={blurCovers}
+            evidence={dictionary.evidence}
+            loading={dictionary.evidenceLoading}
+            preview={dictionary.preview}
+            form={dictionary.form}
+          />
+
+        </div>
+      </div>
 
       <DictionaryActionBar
         hasOriginal={Boolean(dictionary.form.original_text.trim())}
@@ -107,7 +180,7 @@ export function DictionaryPage({ blurCovers }: { blurCovers: boolean }) {
         hasDictionaryId={Boolean(dictionary.dictionaryId)}
         ignored={Boolean(dictionary.form.ignored)}
         previewReady={Boolean(dictionary.preview)}
-        loading={dictionary.loading}
+        loading={dictionary.loading || dictionary.evidenceLoading}
         onPreview={() => void dictionary.previewApply()}
         onApply={() => void dictionary.apply()}
         onIgnore={() => void dictionary.ignore()}

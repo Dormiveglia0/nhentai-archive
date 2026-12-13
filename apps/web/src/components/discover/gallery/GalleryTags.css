@@ -36,7 +36,8 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--folio-line);
-  background: rgba(250, 247, 239, 0.4);
+  background: var(--atelier-surface);
+  border-radius: var(--atelier-radius-md);
   color: var(--folio-ink);
   font-size: 12px;
   text-align: center;

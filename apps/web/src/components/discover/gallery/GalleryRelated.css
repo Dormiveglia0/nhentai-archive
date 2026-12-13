@@ -13,15 +13,11 @@
   width: 100%;
   height: 100%;
   display: grid;
-  border: 1px solid var(--folio-line);
-  background: rgba(250, 247, 239, 0.4);
   color: var(--folio-ink);
   transition: border-color 180ms ease, background-color 180ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .folio-gallery-related-card:hover {
-  border-color: var(--folio-line-strong);
-  background: rgba(255,255,255,.3);
   transform: translateY(-4px);
 }
 
@@ -31,12 +27,12 @@
   padding: 0;
   display: block;
   border: 0;
-  border-bottom: 1px solid var(--folio-line);
   overflow: hidden;
   background: var(--folio-paper-deep);
   color: var(--folio-ink);
   position: relative;
   text-decoration: none;
+  border-radius:var(--atelier-radius-sm);
 }
 
 .folio-gallery-related-media img,
@@ -56,7 +52,8 @@
 
 .folio-gallery-related-media > small {
   padding: 3px 5px;
-  background: rgba(250,247,239,.88);
+  background: var(--atelier-glass-strong);
+  backdrop-filter: blur(10px);
   color: var(--folio-ink);
   font: 12px Georgia, "Times New Roman", serif;
   position: absolute;

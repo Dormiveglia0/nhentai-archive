@@ -1,6 +1,7 @@
 import { Search, Shuffle, SlidersHorizontal, X } from "lucide-react";
 import type { FormEvent } from "react";
 
+import { FilterDisclosure } from "../folio/ui/FilterDisclosure";
 import { FolioSelect } from "../folio/ui/FolioPrimitives";
 import type { TagFilter } from "./discoverTypes";
 import { TagFilterSelector } from "./TagFilterSelector";
@@ -77,6 +78,7 @@ export function DiscoverToolbar(props: Props) {
           </button>
         </div>
 
+        <FilterDisclosure active={props.language !== "all" || props.kind !== "all" || props.sort !== "date" || props.unimportedOnly}>
         <div className="folio-discover-filter-row">
           <FolioSelect label="语言" value={props.language} options={LANGUAGE_OPTIONS} onChange={props.onLanguage} />
           <FolioSelect label="类型" value={props.kind} options={KIND_OPTIONS} onChange={props.onKind} />
@@ -90,6 +92,7 @@ export function DiscoverToolbar(props: Props) {
             <SlidersHorizontal size={16} />仅未入库
           </button>
         </div>
+        </FilterDisclosure>
       </form>
     </section>
   );

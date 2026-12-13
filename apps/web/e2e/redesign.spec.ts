@@ -93,15 +93,15 @@ for (const width of [1440, 390, 320]) {
     expect(await query.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     if (width <= 390) {
       expect((await input.boundingBox())!.width).toBe(before.width);
-      expect((await page.locator(".folio-library-filters").boundingBox())!.width).toBe(before.width);
-      await expect(page.locator(".folio-library-filters")).not.toHaveAttribute("open", "");
-      await page.locator(".folio-library-filters > summary").click();
+      expect((await page.locator(".folio-library-toolbar .folio-filter-disclosure").boundingBox())!.width).toBe(before.width);
+      await expect(page.locator(".folio-library-toolbar .folio-filter-disclosure")).not.toHaveAttribute("open", "");
+      await page.locator(".folio-library-toolbar .folio-filter-disclosure > summary").click();
       await expect(page.locator(".folio-library-filter-row")).toBeVisible();
     }
   });
 }
 
-test("顶部、设置和队列只更新目标状态，队列保持直角线条", async ({ page }) => {
+test("侧栏、设置和队列只更新目标状态，筛选按钮保持统一圆角", async ({ page }) => {
   await page.addInitScript(() => {
     const updates: Array<{ scope?: string; page?: string; settings?: string; tasks?: string }> = [];
     Object.assign(window, { slideUpdates: updates });
@@ -117,7 +117,7 @@ test("顶部、设置和队列只更新目标状态，队列保持直角线条",
     });
   });
   await page.goto("/#workbench");
-  await page.locator(".folio-topnav a[href='#discover']").click();
+  await page.locator(".atelier-rail-nav a[href='#discover']").click();
   await expect(page.locator(".folio-app")).toHaveClass(/folio-page-discover/);
   let updates = await page.evaluate(() => (window as unknown as { slideUpdates: Array<{ scope: string; page: string; settings: string; tasks: string }> }).slideUpdates);
   expect(updates.filter(item => item.scope === "page").map(item => item.page.match(/folio-page-(\w+)/)?.[1])).toEqual(["discover"]);
@@ -135,12 +135,12 @@ test("顶部、设置和队列只更新目标状态，队列保持直角线条",
   updates = await page.evaluate(() => (window as unknown as { slideUpdates: typeof updates }).slideUpdates);
   expect(updates.filter(item => item.scope === "tasks").map(item => item.tasks)).toEqual(["已暂停"]);
   await expect(tabs).toHaveCSS("border-radius", "0px");
-  await expect(tabs.locator("button").first()).toHaveCSS("border-radius", "0px");
+  await expect(tabs.locator("button").first()).toHaveCSS("border-radius", "8px");
 
   await page.goto("/demo");
-  await page.locator(".folio-topnav a[href='#tasks']").click();
+  await page.locator(".atelier-rail-nav a[href='#tasks']").click();
   await expect(page.locator(".folio-app")).toHaveClass(/folio-page-tasks/);
-  await page.locator(".folio-topnav a[href='#dictionary']").evaluate((link: HTMLAnchorElement) => link.click());
+  await page.locator(".atelier-rail-nav a[href='#dictionary']").evaluate((link: HTMLAnchorElement) => link.click());
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.folioSlide)).toBeUndefined();
   await expect(page.locator(".folio-app")).toHaveClass(/folio-page-dictionary/);
 });
@@ -186,15 +186,15 @@ test("切页有完整进出动画，快速切换与减少动态效果均到达�
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/demo");
-  await page.locator(".folio-topnav a[href='#library']").click();
+  await page.locator(".atelier-rail-nav a[href='#library']").click();
   await expect.poll(() => page.evaluate(() => document.getAnimations().some(animation => "animationName" in animation && animation.animationName === "folio-page-arrive"))).toBe(true);
   await page.evaluate(() => {
-    for (const name of ["tasks", "discover", "settings"]) document.querySelector<HTMLAnchorElement>(`.folio-topnav a[href='#${name}']`)?.click();
+    for (const name of ["tasks", "discover", "settings"]) document.querySelector<HTMLAnchorElement>(`.atelier-rail-nav a[href='#${name}']`)?.click();
   });
   await expect(page.locator(".folio-page-settings")).toBeVisible();
   await expect(page.locator(".folio-panel-heading p")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.locator(".folio-topnav a[href='#dictionary']").click();
+  await page.locator(".atelier-rail-nav a[href='#dictionary']").click();
   await expect(page.locator(".folio-page-dictionary")).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -234,7 +234,7 @@ test("切页动画尚未完成时打开阅读器，旧页面回调不会覆盖�
       Object.assign(window, { pageTransitionApplied: true });
     });
   });
-  await page.locator(".folio-topnav a[href='#tasks']").click();
+  await page.locator(".atelier-rail-nav a[href='#tasks']").click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { pageTransitionStarted: boolean }).pageTransitionStarted)).toBe(true);
   await page.evaluate(id => { window.location.hash = `reader/${id}`; }, payload.result[0].id);
   await expect(page.locator(".reader-shell")).toBeVisible();

@@ -1,34 +1,32 @@
-import { BookOpen, CheckCheck, Circle, Database, HardDrive, Heart } from "lucide-react";
-
+import { Heart } from "lucide-react";
 import type { LibrarySummary } from "../../lib/api";
 import { NumberTicker } from "../effects/NumberTicker";
-import { FolioMetricGrid, type FolioMetricTone } from "../folio/ui/FolioMetricGrid";
-import { formatBytes } from "./libraryHelpers";
+import { formatBytes, READ_STATUS_OPTIONS } from "./libraryHelpers";
 
-export function LibrarySummaryStrip({ summary }: { summary: LibrarySummary | null }) {
-  if (!summary) {
-    return <div className="folio-library-summary-loading" role="status">正在读取作品统计…</div>;
-  }
+interface Props {
+  summary: LibrarySummary | null;
+  status: string;
+  favorite: boolean;
+  onStatus: (value: string) => void;
+  onFavorite: (value: boolean) => void;
+}
 
-  const metrics = [
-    { label: "作品总数", value: summary.total, icon: Database, tone: "active" },
-    { label: "已收藏", value: summary.favorites, icon: Heart, tone: summary.favorites ? "warning" : "neutral" },
-    { label: "已读", value: summary.completed, icon: CheckCheck, tone: "good" },
-    { label: "阅读中", value: summary.reading, icon: BookOpen, tone: "active" },
-    { label: "未读", value: summary.unread, icon: Circle, tone: "neutral" },
-    { label: "占用容量", value: summary.total_size_bytes, icon: HardDrive, format: formatBytes, tone: "muted" },
-  ];
-
+export function LibrarySummaryStrip({ summary, status, favorite, onStatus, onFavorite }: Props) {
+  if (!summary) return <div className="folio-library-summary-loading" role="status">正在读取作品统计…</div>;
+  const counts: Record<string, number> = {
+    all: summary.total, reading: summary.reading, unread: summary.unread, completed: summary.completed,
+  };
   return (
-    <FolioMetricGrid
-      ariaLabel="作品统计"
-      className="folio-library-summary"
-      items={metrics.map((metric) => ({
-        label: metric.label,
-        icon: metric.icon,
-        tone: metric.tone as FolioMetricTone,
-        value: <NumberTicker value={metric.value} format={metric.format} />,
-      }))}
-    />
+    <div className="folio-library-summary" role="group" aria-label="按阅读状态和收藏筛选">
+      {READ_STATUS_OPTIONS.map(({ value, label }) => (
+        <button type="button" key={value} aria-pressed={status === value} onClick={() => onStatus(value)}>
+          {value === "all" ? "全部" : label} <NumberTicker value={counts[value]} />
+        </button>
+      ))}
+      <button type="button" aria-pressed={favorite} onClick={() => onFavorite(!favorite)}>
+        <Heart size={15} fill={favorite ? "currentColor" : "none"}/>收藏 <NumberTicker value={summary.favorites}/>
+      </button>
+      <small>占用 {formatBytes(summary.total_size_bytes)}</small>
+    </div>
   );
 }

@@ -1,46 +1,126 @@
+/* Root color-scheme, adaptive tokens, scrollbars, and theme-wave View Transition. */
 :root {
-  color-scheme: light;
-  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
-  background: #f7f1e7;
-  color: #181411;
-  --paper: #f7f1e7;
-  --surface: rgba(255, 252, 246, 0.82);
-  --surface-solid: #fffaf2;
-  --ink: #181411;
-  --muted: #746b60;
-  --line: #ded2c2;
-  --line-strong: #cbbdac;
-  --accent: #b92d1e;
-  --accent-dark: #8f2118;
-  --green: #496c52;
-  --warn: #b98128;
-  --shadow: 0 18px 45px rgba(66, 49, 31, 0.11);
+  color-scheme: light dark;
+  font-family: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  background: var(--atelier-canvas);
+  color: var(--atelier-ink);
+
+  --print-serif: "Noto Serif CJK SC", "Songti SC", "SimSun", Georgia, serif;
+  --number-face: "Inter", system-ui, sans-serif;
+  --print-caption: Georgia, "Times New Roman", serif;
+  --print-red: #bd3017;
+  --atelier-canvas: light-dark(#f1eee3, #1b1c1a);
+  --atelier-canvas-subtle: light-dark(#e7e3d6, #262724);
+  --atelier-surface: light-dark(#f8f6ee, #242522);
+  --atelier-surface-solid: light-dark(#fbfaf4, #282926);
+  --atelier-surface-elevated: light-dark(#fffdf6, #30312e);
+  --atelier-surface-hover: light-dark(rgba(35, 30, 21, 0.045), rgba(255, 255, 255, 0.055));
+  --atelier-surface-input: light-dark(#fffdf6, #30312e);
+  --atelier-glass: light-dark(#f1eee3eb, #1b1c1aeb);
+  --atelier-glass-strong: light-dark(#f8f6eef5, #242522f5);
+
+  --atelier-ink: light-dark(#1c1914, #f3f0e8);
+  --atelier-ink-soft: light-dark(#3b3a36, #d0ccc3);
+  --atelier-muted: light-dark(#615d55, #9a968e);
+  --atelier-faint: light-dark(#726959, #a89e8f);
+
+  --atelier-border: light-dark(rgba(35, 30, 21, 0.11), rgba(243, 240, 232, 0.1));
+  --atelier-border-strong: light-dark(#26261f2b, #f3f0e82e);
+  --atelier-specular: light-dark(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.09));
+
+  --atelier-accent: light-dark(#ba3019, #ff795e);
+  --atelier-accent-strong: light-dark(#992410, #ff645b);
+  --atelier-accent-soft: light-dark(#e5e0cf, #363630);
+  --atelier-accent-glow: light-dark(rgba(186, 48, 25, 0.26), rgba(240, 78, 69, 0.38));
+  --atelier-green: light-dark(#455c55, #a5beb5);
+  --atelier-green-soft: light-dark(rgba(69, 92, 85, 0.09), rgba(165, 190, 181, 0.12));
+  --atelier-amber: light-dark(#b97c1e, #f0b44c);
+  --atelier-amber-soft: light-dark(rgba(185, 124, 30, 0.12), rgba(240, 180, 76, 0.16));
+
+  --atelier-shadow-sm: light-dark(0 2px 3px rgba(46, 31, 12, 0.035), 0 6px 20px rgba(0, 0, 0, 0.32));
+  --atelier-shadow-md: light-dark(0 6px 18px rgba(46, 31, 12, 0.08), 0 18px 46px rgba(0, 0, 0, 0.46));
+  --atelier-shadow-lg: light-dark(0 28px 72px rgba(16, 17, 22, 0.16), 0 32px 84px rgba(0, 0, 0, 0.65));
+
+  --atelier-radius-xs: 6px;
+  --atelier-radius-sm: 8px;
+  --atelier-radius-md: 10px;
+  --atelier-radius-lg: 12px;
+  --atelier-radius-xl: 12px;
+
+  --atelier-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --atelier-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* Legacy root aliases mapped onto Atelier tokens */
+  --paper: var(--atelier-canvas);
+  --surface: var(--atelier-surface);
+  --surface-solid: var(--atelier-surface-solid);
+  --ink: var(--atelier-ink);
+  --muted: var(--atelier-muted);
+  --line: var(--atelier-border);
+  --line-strong: var(--atelier-border-strong);
+  --accent: var(--atelier-accent);
+  --accent-dark: var(--atelier-accent-strong);
+  --green: var(--atelier-green);
+  --warn: var(--atelier-amber);
+  --shadow: var(--atelier-shadow-md);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(173, 56, 46, .6) rgba(23, 24, 21, .035);
 }
 
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-track { background: rgba(23, 24, 21, .035); }
-*::-webkit-scrollbar-thumb { background: rgba(173, 56, 46, .6); border: 2px solid transparent; background-clip: padding-box; }
-*::-webkit-scrollbar-thumb:hover { background-color: #ad382e; }
-*::-webkit-scrollbar-corner { background: transparent; }
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--atelier-muted) 34%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--atelier-muted) 36%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--atelier-accent);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
 
 html,
 body {
   min-width: 0;
   overflow-x: hidden;
+  background: var(--atelier-canvas);
+  color: var(--atelier-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   margin: 0;
-  background:
-    linear-gradient(rgba(120, 96, 66, 0.035) 1px, transparent 1px),
-    #f7f1e7;
-  background-size: 28px 28px;
 }
 
 button,
@@ -58,24 +138,36 @@ button:disabled,
 select:disabled,
 input:disabled {
   cursor: not-allowed;
-  opacity: 0.52;
+  opacity: 0.48;
 }
 
 .spin {
-  animation: app-control-spin .82s linear infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: app-control-spin 0.82s linear infinite;
+  }
 }
 
 @keyframes app-control-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+/* Circular wave View Transition when toggling Dark / Light theme */
+:root[data-theme-wave] {
+  view-transition-name: root;
+}
+
+:root[data-theme-wave]::view-transition-old(root),
+:root[data-theme-wave]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-wave]::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root[data-theme-wave]::view-transition-new(root) {
+  z-index: 9999;
 }

@@ -11,8 +11,14 @@ export function useHistoryState() {
   const requestId = useRef(0);
 
   useEffect(() => {
+    const refresh = () => setRevision(value => value + 1);
+    window.addEventListener("nh-reader-state-changed", refresh);
+    return () => window.removeEventListener("nh-reader-state-changed", refresh);
+  }, []);
+
+  useEffect(() => {
     const currentRequest = ++requestId.current;
-    setLoading(true);
+    setLoading(page !== data?.page);
     setError(null);
     api
       .libraryReadingHistory(page)

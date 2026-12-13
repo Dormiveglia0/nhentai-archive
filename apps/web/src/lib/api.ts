@@ -200,6 +200,9 @@ export type LibrarySummary = {
 };
 
 export type ReadingHistoryEntry = {
+  reader_kind: "local" | "remote";
+  thumbnail_url?: string | null;
+  last_page_index?: number | null;
   id: number;
   title: string;
   title_japanese?: string | null;
@@ -1676,6 +1679,8 @@ export const api = {
       body: JSON.stringify({ duration_seconds: durationSeconds, page_index: pageIndex, finished, cache_lease: cacheLease }),
       keepalive,
     }),
+  remoteReaderState: (galleryId: number) =>
+    request<{ page_index: number; page_count: number }>(`/api/discover/galleries/${galleryId}/reader-state`),
   startRemoteReadingSession: (galleryId: number, sessionKey: string, pageIndex: number) =>
     request<ReadingSession>(`/api/discover/galleries/${galleryId}/reading-sessions`, {
       method: "POST",

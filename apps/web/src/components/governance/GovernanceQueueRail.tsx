@@ -8,6 +8,9 @@ import { workTitle } from "../../lib/format";
 import { IconPager } from "../folio/ui/IconPager";
 
 type Props = {
+  overview: boolean;
+  blurCovers: boolean;
+  onBulk: () => void;
   queue: GovernanceQueue;
   selectedId: number | null;
   onSelect: (id: number) => void;
@@ -19,7 +22,7 @@ type Props = {
   loading: boolean;
 };
 
-export function GovernanceQueueRail({ queue, selectedId, onSelect, bulkMode, selectedIds, onToggleSelected, filters, onChange, loading }: Props) {
+export function GovernanceQueueRail({ overview, blurCovers, onBulk, queue, selectedId, onSelect, bulkMode, selectedIds, onToggleSelected, filters, onChange, loading }: Props) {
   const [draft, setDraft] = useState(filters.q);
   useEffect(() => setDraft(filters.q), [filters.q]);
   const options: Array<{ id: GovernanceQueueFilter; label: string }> = [
@@ -35,11 +38,12 @@ export function GovernanceQueueRail({ queue, selectedId, onSelect, bulkMode, sel
     <aside className="folio-governance-queue" aria-busy={loading}>
       <div className="folio-governance-queue-head">
         <div>
-          <h2>待处理作品</h2>
+          <h2>{overview ? "整理清单" : "待处理作品"}</h2>
         </div>
         <strong className="folio-governance-queue-count">
-          <NumberTicker value={queue.summary.total} />
+          <NumberTicker value={overview ? queue.total : queue.summary.total} />
         </strong>
+        {overview && <button type="button" className="folio-line-button" onClick={onBulk}>批量编辑</button>}
       </div>
       <form className="folio-governance-search" role="search" onSubmit={event => { event.preventDefault(); onChange({ q: draft.trim() }); }}>
         <input type="search" aria-label="搜索整理作品" placeholder="作品、作者或文件名" value={draft} onChange={event => setDraft(event.target.value)} maxLength={240} />
@@ -66,6 +70,8 @@ export function GovernanceQueueRail({ queue, selectedId, onSelect, bulkMode, sel
           {queue.result.map((item) => (
             <StaggerItem key={item.work.id}>
               <QueueCard
+                showCover={overview}
+                blurCovers={blurCovers}
                 item={item}
                 selected={selectedId === item.work.id}
                 onSelect={onSelect}
@@ -89,13 +95,15 @@ export function GovernanceQueueRail({ queue, selectedId, onSelect, bulkMode, sel
 }
 
 function QueueCard({
-  item,
+  showCover, blurCovers, item,
   selected,
   onSelect,
   bulkMode,
   checked,
   onToggleSelected,
 }: {
+  showCover: boolean;
+  blurCovers: boolean;
   item: GovernanceQueueItem;
   selected: boolean;
   onSelect: (id: number) => void;
@@ -114,6 +122,9 @@ function QueueCard({
         </label>
       ) : null}
       <button className="folio-governance-queue-card-body" type="button" onClick={() => onSelect(item.work.id)}>
+        {showCover && <span className="review-thumbnail">
+          {item.work.cover_path ? <img alt="" loading="lazy" className={blurCovers ? "folio-media-blurred" : ""} src={`/api/works/${item.work.id}/cover?w=160`} /> : "—"}
+        </span>}
         <div className="folio-governance-queue-card-top">
           <strong>{workTitle(item.work)}</strong>
           <span

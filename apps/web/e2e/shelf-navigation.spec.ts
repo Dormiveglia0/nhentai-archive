@@ -57,7 +57,7 @@ test("数字逐渐递增到实际值，动效切换与离屏暂停正常", async
   await expect(page.locator(".folio-scroll")).toHaveCSS("transform", "none");
   await page.locator(".folio-scroll").evaluate((node) => { node.scrollTop = node.scrollHeight; });
   await expect(page.locator(".folio-page-head, .folio-scene")).toHaveCount(0);
-  await expect(page.locator(".folio-brand-mark .folio-monogram")).toHaveText("NH");
+  await expect(page.locator(".folio-brand .archive-signature b")).toHaveText("NH");
 });
 
 for (const [route, titles] of [
@@ -70,6 +70,7 @@ for (const [route, titles] of [
     await page.setViewportSize({ width: 980, height: 1000 });
     for (const title of titles) {
       await page.goto(`/#${route}`);
+      await page.getByRole("group", { name: "快捷书架" }).getByText(title).click();
       const shelf = page.locator(".folio-shelf").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
       const track = shelf.locator(".folio-shelf-track");
       const link = track.locator("a").first();

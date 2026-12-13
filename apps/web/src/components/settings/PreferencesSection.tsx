@@ -1,10 +1,18 @@
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
 
 import { SlidingIndicator } from "../../lib/motion";
+import { useColorScheme, type ColorSchemePreference } from "../../lib/theme";
 import { FolioToggleRow } from "../folio/ui/FolioPrimitives";
 import type { SettingsVM } from "./useSettingsState";
 
 export function PreferencesSection({ vm }: { vm: SettingsVM }) {
+  const { preference, systemScheme, setScheme } = useColorScheme();
+  const schemeOptions: { value: ColorSchemePreference; label: string; icon: typeof Sun }[] = [
+    { value: "system", label: `跟随系统（当前${systemScheme === "dark" ? "暗夜" : "浅色"}）`, icon: Monitor },
+    { value: "dark", label: "暗夜画廊", icon: Moon },
+    { value: "light", label: "素宣画廊", icon: Sun },
+  ];
+
   return (
     <section className="folio-settings-section" aria-label="访问与阅读配置">
       <div className="folio-settings-subhead">
@@ -74,6 +82,31 @@ export function PreferencesSection({ vm }: { vm: SettingsVM }) {
           checked={vm.blurDefault}
           onChange={vm.setBlurDefault}
         />
+      </div>
+
+      <div className="folio-segment-field">
+        <span>界面色彩方案</span>
+        <div>
+          {schemeOptions.map((option) => {
+            const Icon = option.icon;
+            const active = preference === option.value;
+            return (
+              <button
+                key={option.value}
+                aria-pressed={active}
+                className={active ? "is-active" : ""}
+                type="button"
+                onClick={() => setScheme(option.value)}
+              >
+                {active ? <SlidingIndicator className="folio-control-active" layoutId="formal-color-scheme" /> : null}
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <Icon size={14} aria-hidden="true" />
+                  {option.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="folio-segment-field">

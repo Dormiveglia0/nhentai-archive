@@ -109,3 +109,79 @@ def test_reading_history_groups_and_paginates_by_local_day(tmp_path):
     assert (out["result"][0]["date"], out["result"][0]["read_events"]) == ("2026-06-21", 2)
     previous = library.reading_history(page=2, per_page=1, timezone_offset_minutes=480)
     assert (previous["result"][0]["date"], previous["result"][0]["read_events"]) == ("2026-06-20", 1)
+
+
+def test_history_keeps_remote_and_imported_work_ids_separate(tmp_path):
+    _, db, archive = _setup(tmp_path)
+    work_id = _import(archive, tmp_path, "history", pages=10)
+    reader = ReaderService(db)
+    library = LibraryService(db)
+    reader.start_session(work_id, "local-history-session", 3)
+    db.execute(
+        "INSERT INTO remote_galleries (gallery_id, payload_json) VALUES (?, ?)",
+        (work_id, '{"num_pages":10,"thumbnail":{"path":"thumb.jpg"}}'),
+    )
+    assert reader.get_remote_state(work_id)["page_index"] == 1
+    for index, page in enumerate([9, 4]):
+        session = reader.start_remote_session(work_id, f"remote-history-{index}", 1)
+        reader.update_remote_session(work_id, session["id"], 10, page, True)
+
+    out = library.reading_history()
+    assert out["total"] == 2
+    entries = {entry["reader_kind"]: entry for entry in out["result"]}
+    assert entries["local"]["id"] == entries["remote"]["id"] == work_id
+    assert entries["local"]["source"] == "remote"
+    assert entries["remote"]["thumbnail_url"].startswith("/api/discover/media?")
+    assert entries["remote"]["read_events"] == 2
+    assert entries["remote"]["progress_percent"] == 40
+    assert entries["remote"]["completed"] is False
+    assert reader.get_remote_state(work_id) == {"page_index": 4, "page_count": 10}
+    assert len(db.fetchall("SELECT * FROM works")) == 1
+
+
+def test_remote_history_survives_cache_clear_and_paginates_by_local_day(tmp_path):
+    _, db, _ = _setup(tmp_path)
+    reader = ReaderService(db)
+    library = LibraryService(db)
+    db.execute("INSERT INTO remote_galleries (gallery_id, payload_json) VALUES (73, ?)", ('{"num_pages":8}',))
+    for index, hour in enumerate([15, 16, 17]):
+        session = reader.start_remote_session(73, f"remote-day-{index}", 8)
+        db.execute("UPDATE remote_reading_sessions SET started_at = ? WHERE id = ?",
+                   (f"2026-06-20 {hour}:00:00", session["id"]))
+    db.execute("DELETE FROM remote_galleries")
+    out = library.reading_history(per_page=1, timezone_offset_minutes=480)
+    assert out["num_pages"] == out["total"] == 2
+    entry = out["result"][0]
+    assert entry["date"] == "2026-06-21" and entry["read_events"] == 2
+    assert entry["completed"] is True and entry["thumbnail_url"] is None
+    assert library.reading_history(page=2, per_page=1, timezone_offset_minutes=480)["result"][0]["date"] == "2026-06-20"
+    assert library.reading_history()["total"] == 1
+    assert not db.fetchall("SELECT * FROM works")
+
+
+def test_history_uses_latest_start_even_when_sessions_arrive_out_of_order(tmp_path):
+    _, db, _ = _setup(tmp_path)
+    library = LibraryService(db)
+    reader = ReaderService(db)
+    db.execute("INSERT INTO remote_galleries (gallery_id, payload_json) VALUES (41, ?)", ('{"num_pages":10}',))
+    for hour, page in [(15, 4), (13, 8)]:
+        session = reader.start_remote_session(41, f"remote-start-{hour}", page)
+        db.execute("UPDATE remote_reading_sessions SET started_at = ? WHERE id = ?",
+                   (f"2026-06-20 {hour}:00:00", session["id"]))
+    entry = library.reading_history()["result"][0]
+    assert entry["last_page_index"] == reader.get_remote_state(41)["page_index"] == 4
+    assert entry["furthest_page"] == 8
+    empty = library.reading_history(page=2, per_page=1)
+    assert empty["total"] == 1 and empty["result"] == []
+
+
+def test_remote_late_heartbeat_does_not_overwrite_exit_page(tmp_path):
+    _, db, _ = _setup(tmp_path)
+    reader = ReaderService(db)
+    db.execute("INSERT INTO remote_galleries (gallery_id, payload_json) VALUES (42, ?)", ('{"num_pages":10}',))
+    session_id = reader.start_remote_session(42, "remote-late-heartbeat", 1)["id"]
+    reader.update_remote_session(42, session_id, 30, 7)
+    reader.update_remote_session(42, session_id, 31, 3, True)
+    for seconds in [30, 31]:
+        reader.update_remote_session(42, session_id, seconds, 7)
+    assert reader.get_remote_state(42)["page_index"] == 3

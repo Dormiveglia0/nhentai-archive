@@ -6,11 +6,12 @@ import { SourceRenameControl } from "./SourceRenameControl";
 import { formatBytes } from "../../lib/format";
 
 export function GovernanceSourceRail({
-  aggregate, onReload, disabled,
+  aggregate, onReload, disabled, onNavigate,
 }: {
   aggregate: GovernanceAggregate;
   onReload: () => void;
   disabled: boolean;
+  onNavigate: (section: "fields" | "tags") => void;
 }) {
   const sourceFile = aggregate.files.find((file) => file.kind === "source_cbz");
 
@@ -30,7 +31,7 @@ export function GovernanceSourceRail({
                     {actionHref(action.code) ? (
                       <a href={actionHref(action.code)}><span>{action.label}</span><ArrowRight size={14} /></a>
                     ) : (
-                      <button type="button" onClick={() => runAction(action.code)}><span>{action.label}</span><ArrowRight size={14} /></button>
+                      <button type="button" onClick={() => runAction(action.code, onNavigate)}><span>{action.label}</span><ArrowRight size={14} /></button>
                     )}
                   </li>
                 ))}
@@ -67,13 +68,13 @@ export function GovernanceSourceRail({
   );
 }
 
-function runAction(code: string) {
+function runAction(code: string, onNavigate: (section: "fields" | "tags") => void) {
   if (code === "missing_metadata") {
-    scrollToSection("governance-metadata");
+    onNavigate("fields");
     return;
   }
   if (code === "dictionary_unmapped" || code === "dictionary_review") {
-    scrollToSection("governance-tags");
+    onNavigate("tags");
     return;
   }
   if (code === "dictionary_conflict") {
@@ -93,11 +94,4 @@ function actionHref(code: string) {
   if (code === "dictionary_conflict") return pageHref({ name: "dictionary" });
   if (code === "untagged" || code === "missing_source" || code === "missing_cover") return pageHref({ name: "files" });
   return undefined;
-}
-
-function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({
-    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    block: "start",
-  });
 }

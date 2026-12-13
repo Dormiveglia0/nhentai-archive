@@ -1,6 +1,7 @@
 import { BookOpen, Check, Heart } from "lucide-react";
 
 import type { LibraryTag, LibraryWork } from "../../lib/api";
+import { usePointerKinetic } from "../../lib/motion";
 import { libraryTagHref, navigate, pageHref } from "../../lib/navigation";
 import { TagScroller } from "../folio/ui/TagScroller";
 import { AmbientCover } from "../folio/ui/AmbientCover";
@@ -43,6 +44,7 @@ export function WorkCard({
     event.preventDefault();
     select();
   };
+  const kinetic = usePointerKinetic<HTMLAnchorElement>({ maxTilt: 4.5, spotlightOnly: view === "list" });
   const className = [
     "folio-library-card",
     view === "list" ? "is-list" : "",
@@ -53,8 +55,11 @@ export function WorkCard({
   return (
     <article className={className}>
       <a
+        ref={kinetic.ref}
+        onPointerMove={kinetic.onPointerMove}
+        onPointerLeave={kinetic.onPointerLeave}
         href={readerHref}
-        className="folio-library-cover"
+        className={`folio-library-cover atelier-kinetic atelier-spotlight${view === "list" ? "" : " atelier-kinetic-tilt"}`}
         onClick={selectCurrent}
         onDoubleClick={() => {
           if (!multiSelect) navigate({ name: "reader", workId: work.id });

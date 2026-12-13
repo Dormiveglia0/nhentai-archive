@@ -33,16 +33,15 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
   const sourceKey = source ? `${source.kind}:${source.id}:${cacheLease ?? sourceRevision ?? ""}` : "";
   const sourceKind = source?.kind ?? null;
   const sourceId = source?.id ?? null;
-  const pageRef = useRef(pageIndex);
-  const leaseRef = useRef(currentLease);
-  leaseRef.current = currentLease;
-  const keyRef = useRef<{ sourceKey: string; key: string }>({ sourceKey: "", key: "" });
-  pageRef.current = pageIndex;
-
-  if (keyRef.current.sourceKey !== sourceKey) {
-    keyRef.current = { sourceKey, key: sourceKey ? createSessionKey() : "" };
+  // Each effect retains its own page and lease while a delayed start resolves.
+  // Switching sources must not write the next book's page to the previous one.
+  const sessionRef = useRef({ sourceKey: "", key: "", pageIndex, lease: currentLease });
+  if (sessionRef.current.sourceKey !== sourceKey) {
+    sessionRef.current = { sourceKey, key: sourceKey ? createSessionKey() : "", pageIndex, lease: currentLease };
   }
-  const sessionKey = keyRef.current.key;
+  const current = sessionRef.current;
+  current.pageIndex = pageIndex;
+  current.lease = currentLease;
 
   useEffect(() => {
     if (sourceKind === null || sourceId === null) return;
@@ -60,9 +59,11 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
     const flush = (finished = false, keepalive = false) => {
       if (sessionId === null) return;
       const update = sourceKind === "local"
-        ? api.updateReadingSession(sourceId, sessionId, seconds(), pageRef.current, finished, keepalive, leaseRef.current)
-        : api.updateRemoteReadingSession(sourceId, sessionId, seconds(), pageRef.current, finished, keepalive);
-      void update.catch(() => undefined);
+        ? api.updateReadingSession(sourceId, sessionId, seconds(), current.pageIndex, finished, keepalive, current.lease)
+        : api.updateRemoteReadingSession(sourceId, sessionId, seconds(), current.pageIndex, finished, keepalive);
+      void update.then(() => {
+        if (finished && sourceKind === "remote") window.dispatchEvent(new Event("nh-reader-state-changed"));
+      }).catch(() => undefined);
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
@@ -84,8 +85,8 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", onPageShow);
-    const started = sourceKind === "local" ? api.startReadingSession(sourceId, sessionKey, pageRef.current, cacheLease, sourceRevision)
-      : api.startRemoteReadingSession(sourceId, sessionKey, pageRef.current);
+    const started = sourceKind === "local" ? api.startReadingSession(sourceId, current.key, current.pageIndex, cacheLease, sourceRevision)
+      : api.startRemoteReadingSession(sourceId, current.key, current.pageIndex);
     void started
       .then((session) => {
         sessionId = session.id;
@@ -102,5 +103,5 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
       stopClock();
       flush(true, true);
     };
-  }, [cacheLease, sessionKey, sourceId, sourceKind, sourceRevision]);
+  }, [cacheLease, current, sourceId, sourceKind, sourceRevision]);
 }

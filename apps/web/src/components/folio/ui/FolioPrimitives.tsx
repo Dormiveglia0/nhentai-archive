@@ -139,17 +139,7 @@ export function FolioSelect<T extends string>({
           }
         }}
       >
-        <AnimatePresence mode="wait" initial={false}>
-          <m.strong
-            key={selected.value}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            transition={{ duration: duration.fast, ease: ease.standard }}
-          >
-            {selected.label}
-          </m.strong>
-        </AnimatePresence>
+        <strong>{selected.label}</strong>
         <ChevronDown size={15} />
       </button>
       <AnimatePresence>

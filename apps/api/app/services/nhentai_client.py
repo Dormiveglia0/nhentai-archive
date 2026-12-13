@@ -188,7 +188,8 @@ class NhentaiClient:
             return None
         return f"{str(servers[0]).rstrip('/')}/{path.lstrip('/')}"
 
-    def media_proxy_url(self, path: str | None, thumbnail: bool = False) -> str | None:
+    @staticmethod
+    def media_proxy_url(path: str | None, thumbnail: bool = False) -> str | None:
         if not path:
             return None
         parsed = urllib.parse.urlsplit(_normalize_media_path(path))

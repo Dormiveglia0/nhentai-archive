@@ -17,8 +17,13 @@ export function useNativeDialog(ref: RefObject<HTMLDialogElement>, onClose: () =
       closing.current = false;
     };
     if (reduced) finish();
-    else void dialog.animate([{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(12px)" }],
-      { duration: 160, easing: "ease-in", fill: "forwards" }).finished.then(finish, () => undefined);
+    else void dialog.animate(
+      [
+        { opacity: 1, transform: "translateY(0) scale(1)" },
+        { opacity: 0, transform: "translateY(14px) scale(0.97)" },
+      ],
+      { duration: 170, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+    ).finished.then(finish, () => undefined);
   }, [ref]);
 
   useEffect(() => {
@@ -29,8 +34,13 @@ export function useNativeDialog(ref: RefObject<HTMLDialogElement>, onClose: () =
     dialog.showModal();
     dialog.querySelector<HTMLElement>("[data-dialog-focus]")?.focus({ preventScroll: true });
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      dialog.animate([{ opacity: 0, transform: "translateY(20px)" }, { opacity: 1, transform: "translateY(0)" }],
-        { duration: 240, easing: "cubic-bezier(.22,1,.36,1)" });
+      dialog.animate(
+        [
+          { opacity: 0, transform: "translateY(22px) scale(0.965)" },
+          { opacity: 1, transform: "translateY(0) scale(1)" },
+        ],
+        { duration: 290, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
     }
     let outsideDown = false;
     const outside = (event: MouseEvent) => {

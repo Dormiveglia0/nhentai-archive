@@ -1,10 +1,14 @@
 import { AlertTriangle, CheckCircle2, Clock3, Download, Loader2, Pause, Play, RotateCcw, Trash2, Workflow, X } from "lucide-react";
+import { parseUtcTimestamp } from "../../lib/format";
 import { api, type Job } from "../../lib/api";
 import { Stagger, StaggerItem } from "../../lib/motion";
 import { FolioEmptyState } from "../folio/ui/FolioPrimitives";
 import { canCancel, canDelete, canDownloadBulkExport, canPause, canResume, canRetry, formatDurationHint, formatTime, jobTypeLabel, stageLabel, statusLabel, statusTone, targetLabel } from "../../lib/jobs";
 
+export type TaskGrouping = "date" | "type" | "progress";
+
 type Props = {
+  grouping: TaskGrouping;
   jobs: Job[]; focusId: number | null; loading: boolean; emptyLabel: string; blurCovers: boolean;
   retryingId: number | null; actingId: number | null;
   onFocus: (id: number) => void; onRetry: (id: number) => void;
@@ -16,15 +20,21 @@ const ACTIVE = new Set<Job["status"]>(["running", "queued", "paused", "cancellin
 export function TaskList(props: Props) {
   if (props.loading) return <div className="folio-tasks-loading" role="status">正在读取任务…</div>;
   if (props.jobs.length === 0) return <FolioEmptyState icon={Workflow} title="暂无任务" copy={props.emptyLabel} />;
-  const groups = [
-    { title: "进行中", jobs: props.jobs.filter(job => ACTIVE.has(job.status)) },
-    { title: "已结束", jobs: props.jobs.filter(job => !ACTIVE.has(job.status)) },
-  ];
+  const groups = new Map<string, Job[]>();
+  const ordered = [...props.jobs].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  if (props.grouping === "progress") ordered.sort((a, b) => Number(ACTIVE.has(b.status)) - Number(ACTIVE.has(a.status)));
+  for (const job of ordered) {
+    const date = parseUtcTimestamp(job.updated_at);
+    const title = props.grouping === "date" ? date?.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" }) ?? "未知日期"
+      : props.grouping === "type" ? jobTypeLabel(job.type) : ACTIVE.has(job.status) ? "进行中" : "已结束";
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title)!.push(job);
+  }
   return <div className="folio-tasks-table">
-    {groups.filter(group => group.jobs.length).map(group => <section className="folio-tasks-group" key={group.title}>
-      <h2>{group.title}<span>{group.jobs.length}</span></h2>
+    {Array.from(groups, ([title, jobs]) => <details open className="folio-tasks-group" key={props.grouping + title}>
+      <summary>{title}<span>{jobs.length}</span></summary>
       <Stagger className="folio-tasks-row-list">
-        {group.jobs.map(job => <StaggerItem key={job.id} className="folio-tasks-row-motion">
+        {jobs.map(job => <StaggerItem key={job.id} className="folio-tasks-row-motion">
           <article data-status={job.status} className={`folio-tasks-row is-${statusTone(job.status)}${props.focusId === job.id ? " is-focused" : ""}`}>
             <button className="folio-tasks-row-main" type="button" onClick={() => props.onFocus(job.id)} aria-label={`查看任务 ${job.id}：${jobTypeLabel(job.type)}`} aria-pressed={props.focusId === job.id}>
               <span className="folio-tasks-kind-icon"><StatusIcon status={job.status} /></span>
@@ -35,7 +45,8 @@ export function TaskList(props: Props) {
                   <strong title={job.meta?.title || targetLabel(job)}>{job.meta?.title || targetLabel(job)}</strong>
                 </span>
                 <span className="folio-tasks-stage">{stageLabel(job.stage) !== statusLabel(job.status) ? <span>{stageLabel(job.stage)}</span> : null}<small>{formatTime(job.updated_at)}</small></span>
-                <span className="folio-tasks-progress"><span role="progressbar" aria-label="任务进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={job.progress.percent}><i style={{ transform: `scaleX(${job.progress.percent / 100})` }} /></span><em>{job.progress.percent}%</em></span>
+                {ACTIVE.has(job.status) && <span className="folio-tasks-progress"><span role="progressbar" aria-label="任务进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={job.progress.percent}><i style={{ transform: `scaleX(${job.progress.percent / 100})` }} /></span><em>{job.progress.percent}%</em></span>}
+                {job.status === "failed" && job.error && <small className="task-failure" title={job.error}>{job.error}</small>}
                 {ACTIVE.has(job.status) ? <small className="folio-tasks-transfer">{formatDurationHint(job)}</small> : null}
               </span>
             </button>
@@ -50,7 +61,7 @@ export function TaskList(props: Props) {
           </article>
         </StaggerItem>)}
       </Stagger>
-    </section>)}
+    </details>)}
   </div>;
 }
 

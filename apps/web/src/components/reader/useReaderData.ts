@@ -144,9 +144,18 @@ export function useReaderData(source: ReaderSource) {
             }
           }
         } else {
-          const detail = await api.gallery(stableSource.galleryId);
+          const [detail, saved] = await Promise.all([
+            api.gallery(stableSource.galleryId),
+            api.remoteReaderState(stableSource.galleryId).catch(() => null),
+          ]);
           if (request !== loadRequest.current) return;
+          const count = detail.pages?.filter(page => page.url).length ?? 0;
+          if (count && saved?.page_count === count) {
+            setPageIndex(clamp(saved.page_index, 1, count));
+            setCompleted(saved.page_index >= count);
+          }
           setGallery(detail);
+          if (count) setSessionSource({ kind: "remote", id: stableSource.galleryId });
         }
       } catch (reason) {
         if (request === loadRequest.current) setError(reason instanceof Error ? reason.message : String(reason));

@@ -1,3 +1,4 @@
+import { confirmAction } from "../folio/ui/confirmAction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -32,9 +33,12 @@ export function useDictionaryState() {
   const [selected, setSelected] = useState<DictionaryCandidate | null>(null);
   const [dictionaryId, setDictionaryId] = useState<number | null>(null);
   const [evidence, setEvidence] = useState<DictionaryEvidence | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [form, setForm] = useState<DictionaryApplyPayload>(EMPTY_DICTIONARY_FORM);
   const [preview, setPreview] = useState<DictionaryPreview | null>(null);
   const [loading, setLoading] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -55,29 +59,37 @@ export function useDictionaryState() {
 
   const selectedKey = useMemo(() => candidateKey(selected), [selected]);
 
-  const refreshList = useCallback(async () => {
+  const summaryLoaded = useRef(false);
+  const refreshList = useCallback(async (refreshSummary = true) => {
     const requestId = ++listRequestRef.current;
-    setLoading(true);
-    setMessage(null);
+    setListLoading(true);
+    setListError(null);
     try {
       const [summaryPayload, candidatePayload] = await Promise.all([
-        api.dictionarySummary(),
+        refreshSummary || !summaryLoaded.current ? api.dictionarySummary() : null,
         api.dictionaryCandidates({ q: query, type: typeFilter, status, limit, offset }),
       ]);
       if (requestId !== listRequestRef.current) return;
-      setSummary(summaryPayload);
+      if (summaryPayload) {
+        summaryLoaded.current = true;
+        setSummary(summaryPayload);
+      }
       setCandidates(candidatePayload.result);
     } catch (exc) {
-      if (requestId === listRequestRef.current) setMessage(errorMessage(exc));
+      if (requestId === listRequestRef.current) setListError(errorMessage(exc));
     } finally {
-      if (requestId === listRequestRef.current) setLoading(false);
+      if (requestId === listRequestRef.current) setListLoading(false);
     }
   }, [limit, offset, query, status, typeFilter]);
 
   useEffect(() => {
-    const handle = window.setTimeout(() => void refreshList(), 180);
-    return () => window.clearTimeout(handle);
-  }, [refreshList]);
+    setMessage(null);
+    const handle = window.setTimeout(() => void refreshList(false), query.trim() ? 180 : 0);
+    return () => {
+      window.clearTimeout(handle);
+      listRequestRef.current += 1;
+    };
+  }, [query, refreshList]);
 
   const loadEvidence = useCallback(async (candidate: DictionaryCandidate, nextDictionaryId = candidate.dictionary_id ?? null) => {
     const requestId = ++evidenceRequestRef.current;
@@ -110,6 +122,7 @@ export function useDictionaryState() {
   }, []);
 
   function selectCandidate(candidate: DictionaryCandidate) {
+    setDirty(false);
     previewRequestRef.current += 1;
     setSelected(candidate);
     setDictionaryId(candidate.dictionary_id ?? null);
@@ -127,6 +140,7 @@ export function useDictionaryState() {
   }
 
   function newLocalTerm() {
+    setDirty(false);
     evidenceRequestRef.current += 1;
     previewRequestRef.current += 1;
     setSelected(null);
@@ -139,6 +153,7 @@ export function useDictionaryState() {
   }
 
   function updateForm(value: DictionaryApplyPayload) {
+    setDirty(true);
     previewRequestRef.current += 1;
     setForm(value);
     setPreview(null);
@@ -198,18 +213,21 @@ export function useDictionaryState() {
   async function machineTranslate() {
     const text = form.original_text.trim();
     if (!text) return;
+    const revision = previewRequestRef.current;
     setTranslating(true);
     setMtError(null);
     try {
       const result = await api.dictionaryTranslate(text);
+      if (revision !== previewRequestRef.current) return;
       if (result.translation) {
+        setDirty(true);
         previewRequestRef.current += 1;
         setForm((current) => ({ ...current, zh_name: result.translation }));
         setPreview(null);
       }
       else setMtError("机翻返回为空。");
     } catch (exc) {
-      setMtError(errorMessage(exc));
+      if (revision === previewRequestRef.current) setMtError(errorMessage(exc));
     } finally {
       setTranslating(false);
     }
@@ -238,6 +256,7 @@ export function useDictionaryState() {
     setMessage(null);
     try {
       const result = await api.dictionaryApply({ ...form, status: "configured", ignored: false });
+      setDirty(false);
       setDictionaryId(result.dictionary.id);
       previewRequestRef.current += 1;
       setPreview(null);
@@ -285,7 +304,7 @@ export function useDictionaryState() {
   }
 
   async function deleteTerm() {
-    if (!dictionaryId || !window.confirm("删除后会解除相关作品的词典映射，是否继续？")) return;
+    if (!dictionaryId || !await confirmAction("删除后会解除相关作品的词典映射，是否继续？", "删除词条")) return;
     setLoading(true);
     setMessage(null);
     try {
@@ -308,14 +327,17 @@ export function useDictionaryState() {
     limit,
     summary,
     candidates,
+    selected,
     selectedKey,
+    dirty,
+    selectedIndex: candidates.findIndex(candidate => candidateKey(candidate) === selectedKey),
     dictionaryId,
     evidence,
     form,
     preview,
-    loading,
+    loading: loading || listLoading,
     evidenceLoading,
-    message,
+    message: listError ?? message,
     bulkOpen,
     suggesting,
     translating,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefCallback } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type RefCallback } from "react";
 
 export function useGridColumns(): [RefCallback<HTMLDivElement>, number] {
   const observer = useRef<ResizeObserver | null>(null);
@@ -28,7 +28,6 @@ export function useGridColumns(): [RefCallback<HTMLDivElement>, number] {
     observer.current.observe(node);
   }, []);
 
-  useEffect(() => () => observer.current?.disconnect(), []);
   return [ref, columns];
 }
 

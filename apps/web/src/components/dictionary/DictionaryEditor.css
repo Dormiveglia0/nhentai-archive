@@ -35,7 +35,7 @@
   padding: 0 10px;
   border: 1px solid var(--folio-line);
   outline: 0;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--atelier-surface-input);
   color: var(--folio-ink);
   font-family: inherit;
   font-size: 12px;
@@ -66,9 +66,9 @@
 .folio-dictionary-field:focus-within > input,
 .folio-dictionary-field:focus-within > textarea,
 .folio-dictionary-chip-field:focus-within > div {
-  border-color: rgba(173, 56, 46, 0.58);
-  background: rgba(255, 255, 255, 0.34);
-  box-shadow: 5px 5px 0 var(--folio-red-soft);
+  border-color: var(--atelier-border-strong);
+  background: var(--atelier-surface-elevated);
+  box-shadow: var(--atelier-shadow-md);
 }
 
 .folio-dictionary-field:focus-within > i {
@@ -93,18 +93,19 @@
 .folio-dictionary-field > .folio-select > button {
   min-height: 46px;
   border: 1px solid var(--folio-line);
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--atelier-surface-input);
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .folio-dictionary-field > .folio-select.is-open > button,
 .folio-dictionary-field > .folio-select > button:focus-visible {
-  border-color: rgba(173, 56, 46, 0.58);
-  background: rgba(255, 255, 255, 0.34);
-  box-shadow: 5px 5px 0 var(--folio-red-soft);
+  border-color: var(--atelier-border-strong);
+  background: var(--atelier-surface-elevated);
+  box-shadow: var(--atelier-shadow-md);
 }
 
 .folio-dictionary-chip-field > div {
+  border-radius: var(--atelier-radius-sm);
   min-height: 48px;
   padding: 6px 7px;
   display: flex;
@@ -113,7 +114,7 @@
   flex-wrap: wrap;
   gap: 5px;
   border: 1px solid var(--folio-line);
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--atelier-surface-input);
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
@@ -123,7 +124,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid rgba(173, 56, 46, 0.25);
+  border: 1px solid var(--atelier-border-strong);
   background: var(--folio-red-soft);
   color: var(--folio-ink);
   font-size: 12px;

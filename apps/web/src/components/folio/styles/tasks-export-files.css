@@ -1,6 +1,6 @@
-/* Queue, export recipe and file-management surfaces. */
+/* Queue, export recipe, toggle switches, and file-management surfaces. */
 .folio-task-summary {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 
 .folio-task-summary article {
@@ -8,42 +8,43 @@
 }
 
 .folio-tabs {
-  height: 48px;
-  display: flex;
+  height: 44px;
+  padding: 3px;
+  display: inline-flex;
   align-items: stretch;
+  gap: 3px;
+  border: 1px solid var(--atelier-border);
+  border-radius: 12px;
+  background: var(--atelier-surface-input);
 }
 
 .folio-tabs button {
   min-width: 72px;
-  padding: 0 12px;
-  border: 1px solid var(--folio-line);
-  border-right: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
   color: var(--folio-muted);
   font-size: 13px;
+  font-weight: 500;
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  transition: color 220ms ease, transform 220ms ease;
-}
-
-.folio-tabs button:last-child {
-  border-right: 1px solid var(--folio-line);
+  transition: color 200ms ease;
 }
 
 .folio-tabs button:hover {
-  transform: translateY(-2px);
+  color: var(--folio-ink);
 }
 
 .folio-table-head {
-  min-height: 44px;
+  min-height: 42px;
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(100px, 0.7fr) 90px 90px;
   align-items: center;
   gap: 14px;
-  border-bottom: 1px solid var(--folio-line);
+  border-bottom: 1px solid var(--atelier-border);
   color: var(--folio-muted);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .folio-files-head {
@@ -53,60 +54,73 @@
 .folio-export-layout {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(320px, 0.7fr) minmax(440px, 1fr);
-  gap: clamp(30px, 5vw, 76px);
+  grid-template-columns: minmax(320px, 0.72fr) minmax(440px, 1fr);
+  gap: clamp(22px, 3vw, 44px);
 }
 
 .folio-export-source > .folio-search-field {
-  margin: 18px 0;
+  margin: 16px 0;
 }
 
 .folio-export-recipe {
   min-width: 0;
-  padding: 22px 0;
-  border-top: 1px solid var(--folio-line-strong);
-  border-bottom: 1px solid var(--folio-line-strong);
+  padding: 20px 22px 24px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--atelier-radius-lg);
+  background: var(--atelier-surface);
+  box-shadow: inset 0 1px 0 var(--atelier-specular), var(--atelier-shadow-sm);
 }
 
 .folio-recipe-head {
-  margin-bottom: 24px;
-  padding-bottom: 18px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  border-bottom: 1px solid var(--folio-line);
+  border-bottom: 1px solid var(--atelier-border);
 }
 
 .folio-recipe-head h2 {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   font-family: "Noto Serif SC", "Songti SC", serif;
-  font-size: 24px;
+  font-size: 22px;
 }
 
 .folio-recipe-head > svg {
-  color: var(--folio-red);
+  color: var(--atelier-accent);
 }
 
 .folio-toggle-list {
-  margin-top: 22px;
-  border-top: 1px solid var(--folio-line);
+  margin-top: 18px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--atelier-radius-md);
+  overflow: hidden;
+  background: var(--atelier-surface-input);
 }
 
 .folio-toggle-row {
-  min-height: 68px;
-  padding: 13px clamp(12px, 1.5vw, 20px);
+  min-height: 66px;
+  padding: 13px clamp(14px, 1.6vw, 20px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 20px;
-  border-bottom: 1px solid var(--folio-line);
+  gap: 18px;
+  border-bottom: 1px solid var(--atelier-border);
   cursor: pointer;
-  transition: background-color 260ms ease;
+  transition: background-color 220ms ease;
+}
+
+.folio-toggle-row:last-child {
+  border-bottom: 0;
+}
+
+.folio-toggle-row:hover {
+  background: var(--atelier-surface-hover);
 }
 
 .folio-toggle-row.is-active {
-  background: rgba(173, 56, 46, 0.045);
+  background: color-mix(in oklab, var(--atelier-accent-soft) 52%, transparent);
 }
 
 .folio-toggle-row > span > strong,
@@ -115,14 +129,14 @@
 }
 
 .folio-toggle-row > span > strong {
-  font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 14px;
+  font-weight: 500;
 }
 
 .folio-toggle-row > span > small {
-  margin-top: 5px;
+  margin-top: 4px;
   color: var(--folio-muted);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .folio-toggle-row input {
@@ -132,60 +146,64 @@
   opacity: 0;
 }
 
+/* Tactile pill switch */
 .folio-toggle-row > i {
-  width: 43px;
-  height: 22px;
+  width: 46px;
+  height: 26px;
   padding: 3px;
-  border: 1px solid var(--folio-line-strong);
-  background: transparent;
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  border-radius: 999px;
+  border: 1px solid var(--atelier-border-strong);
+  background: var(--atelier-surface-hover);
+  transition: border-color 180ms ease, background-color 220ms ease, box-shadow 200ms ease;
 }
 
 .folio-toggle-row > i span {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
   display: block;
-  background: var(--folio-ink);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  background: var(--folio-muted);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 240ms var(--atelier-ease-spring), background-color 180ms ease;
 }
 
 .folio-toggle-row input:focus-visible + i {
-  border-color: var(--folio-red);
-  box-shadow:
-    0 0 0 1px var(--folio-paper-bright),
-    0 0 0 3px var(--folio-red);
+  border-color: var(--atelier-accent);
+  box-shadow: 0 0 0 3px var(--atelier-accent-soft);
 }
 
 .folio-toggle-row input:checked + i {
-  border-color: var(--folio-red);
-  background: var(--folio-red);
+  border-color: var(--atelier-accent);
+  background: var(--atelier-accent);
+  box-shadow: 0 0 14px var(--atelier-accent-soft);
 }
 
 .folio-toggle-row input:checked + i span {
-  background: var(--folio-paper-bright);
-  transform: translateX(21px);
+  background: #fff;
+  transform: translateX(20px);
 }
 
 .folio-manifest {
-  margin-top: 24px;
+  margin-top: 22px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  border-top: 1px solid var(--folio-line);
+  border-top: 1px solid var(--atelier-border);
 }
 
 .folio-manifest > span {
   grid-column: 1 / -1;
   padding: 10px 0;
-  color: var(--folio-red);
-  font-size: 13px;
-  border-bottom: 1px solid var(--folio-line);
+  color: var(--atelier-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--atelier-border);
 }
 
 .folio-manifest p,
 .folio-manifest strong {
   margin: 0;
   padding: 9px 0;
-  border-bottom: 1px solid var(--folio-line);
+  border-bottom: 1px solid var(--atelier-border);
   font-size: 13px;
 }
 

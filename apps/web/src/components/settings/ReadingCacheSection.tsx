@@ -1,3 +1,4 @@
+import { confirmAction } from "../folio/ui/confirmAction";
 import { ArrowUpRight, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -57,7 +58,7 @@ export function ReadingCacheSection() {
   }
 
   async function clear() {
-    if (!window.confirm("清理未在用的阅读缓存？下次阅读时会重新下载。源文件、封面和元数据都会保留。")) return;
+    if (!await confirmAction("清理未在用的阅读缓存？下次阅读时会重新下载。源文件、封面和元数据都会保留。", "清理缓存")) return;
     setBusy(true);
     setError("");
     setMessage("");

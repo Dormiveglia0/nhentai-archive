@@ -20,7 +20,7 @@ export function SlidingIndicator({ layoutId, className = "" }: { layoutId: strin
       ? node.animate([
         { transform: `translate(${previous.x - target.x}px, ${previous.y - target.y}px) scale(${previous.width / target.width}, ${previous.height / target.height})` },
         { transform: "none" },
-      ], { duration: 380, easing: "cubic-bezier(.22, .8, .25, 1)" }) : undefined;
+      ], { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }) : undefined;
     positions.set(group, target);
     return () => {
       // React can detach the old span before cleanup; its zero rect is not a control position.

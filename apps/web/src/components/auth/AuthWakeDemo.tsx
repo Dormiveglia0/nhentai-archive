@@ -1,3 +1,4 @@
+import { BookCat } from "../folio/ui/BookCat";
 import {
   ArrowRight,
   Eye,
@@ -26,7 +27,6 @@ const PREVIEW_PASSWORD = "archive";
 
 export function AuthWakeDemo({ children, preview = false }: Props) {
   const reduceMotion = usePrefersReducedMotion();
-  const gateRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const appRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<AuthStatus | null>(preview ? { configured: true, authenticated: false, session_days: 90 } : null);
@@ -38,7 +38,6 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
   const [showPassword, setShowPassword] = useState(false);
   const [phase, setPhase] = useState<AuthPhase>(preview ? "ready" : "loading");
   const [capsLock, setCapsLock] = useState(false);
-  const [focused, setFocused] = useState(false);
 
   const loadStatus = useCallback(async () => {
     if (preview) return;
@@ -174,11 +173,6 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
       setFormError(null);
       inputRef.current?.blur();
       setShowPassword(false);
-      const field = gateRef.current?.querySelector(".auth-wake-field")?.getBoundingClientRect();
-      if (field && gateRef.current) {
-        gateRef.current.style.setProperty("--wake-start-y", `${field.bottom - 1}px`);
-        gateRef.current.style.setProperty("--wake-start-scale", String(field.width / gateRef.current.clientWidth));
-      }
       setPhase("success");
       setPassword("");
       setConfirmation("");
@@ -210,11 +204,9 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
 
   return (
     <div
-      ref={gateRef}
-      className={`folio folio-no-command auth-wake-demo auth-wake-${phase}${focused ? " is-focused" : ""}${revealApp ? " has-real-app" : ""}`}
+      className={`folio folio-no-command auth-wake-demo auth-wake-${phase}`}
       aria-busy={phase === "loading" || locked}
     >
-      <div className="folio-binding auth-wake-binding" aria-hidden="true"><span className="folio-binding-progress" /></div>
       {revealApp ? (
         <div className="auth-wake-real-app" aria-hidden={!awake} ref={(node) => { appRef.current = node; if (node) node.inert = !awake; }}>
           {realApp ? children?.(logout) : (
@@ -227,18 +219,23 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
           )}
         </div>
       ) : null}
-      <div className="auth-wake-registration" aria-hidden="true"><span /><span /><span /><span /></div>
+      {!awake && <BookCat />}
       {!awake ? (
         phase === "loading" ? (
           <div className="auth-wake-connecting" role="status"><LoaderCircle size={22} className="spin" /><span>正在连接…</span></div>
         ) : (
           <section className="auth-wake-access" aria-label="访问控制">
-            <div className="auth-wake-identity" aria-label="NH Archive"><span>NH</span><strong>Archive</strong></div>
-            <header><h1>登录</h1><strong role="status">{stateLabel}</strong></header>
-            {phase === "offline" ? (
-              <div className="auth-wake-status" role="alert"><span>{statusError}</span><button type="button" onClick={() => void loadStatus()}>重新连接</button></div>
-            ) : (
-                  <form onSubmit={submit} aria-busy={locked}>
+            <div className="archive-signature" aria-label="NH Archive"><b>NH</b>Archive</div>
+            <div className="auth-wake-form">
+              <div className="archive-caption">Archive Access</div>
+              <header>
+                <h1>{setup ? confirming ? "确认密码" : "设置密码" : "登录"}</h1>
+                <strong role="status">{stateLabel}</strong>
+              </header>
+              {phase === "offline" ? (
+                <div className="auth-wake-status" role="alert"><span>{statusError}</span><button type="button" onClick={() => void loadStatus()}>重新连接</button></div>
+              ) : (
+                <form onSubmit={submit} aria-busy={locked}>
                     <div className="auth-wake-field">
                       <label className="auth-wake-field-label" htmlFor="auth-wake-password">{fieldLabel}</label>
                       <span className="auth-wake-input-wrap">
@@ -259,8 +256,7 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
                         aria-invalid={phase === "error"}
                         onKeyDown={(event) => setCapsLock(event.getModifierState("CapsLock"))}
                         onKeyUp={(event) => setCapsLock(event.getModifierState("CapsLock"))}
-                        onFocus={() => setFocused(true)}
-                        onBlur={() => { setCapsLock(false); setFocused(false); }}
+                        onBlur={() => setCapsLock(false)}
                         onChange={(event) => {
                           if (confirming) setConfirmation(event.target.value);
                           else setPassword(event.target.value);
@@ -284,7 +280,7 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
                         {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                       </button>
                     <button className="auth-wake-submit" type="submit" disabled={locked} aria-label={actionLabel}>
-                      <span>{phase === "submitting" ? "正在验证" : phase === "success" ? "已验证" : confirming ? "确认" : actionLabel}</span>
+                      <span>{phase === "submitting" ? "正在验证" : phase === "success" ? "已验证" : setup ? actionLabel : "进入档案馆"}</span>
                       {phase === "submitting" ? <LoaderCircle size={19} className="spin" /> : phase === "success" ? <Check size={19} /> : <ArrowRight size={19} />}
                     </button>
                     </div>
@@ -307,12 +303,14 @@ export function AuthWakeDemo({ children, preview = false }: Props) {
                         window.requestAnimationFrame(() => inputRef.current?.focus());
                       }}>返回修改</button> : null}
                     </div>
-                  </form>
-            )}
+                </form>
+              )}
+            </div>
+            <footer><BookOpen size={21} />Local Archive</footer>
           </section>
         )
       ) : null}
-      <div className="auth-wake-scan" aria-hidden="true"><i /></div>
+
     </div>
   );
 }

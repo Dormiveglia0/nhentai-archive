@@ -67,7 +67,7 @@ export function DictionaryEditor({ value, dictionaryId, loading, translating, mt
 
       <FadeIn key={editorKey} className="folio-dictionary-editor-motion" y={8}>
         <div className="folio-dictionary-form">
-          <DictionaryField label="原文 *" wide>
+          <DictionaryField label="原文 *">
             <input value={value.original_text} onChange={(event) => update({ original_text: event.target.value })} />
           </DictionaryField>
 
@@ -79,6 +79,17 @@ export function DictionaryEditor({ value, dictionaryId, loading, translating, mt
             <FolioSelect label="类型 *" value={value.tag_type} options={TYPE_OPTIONS} onChange={(tagType) => update({ tag_type: tagType })} />
           </div>
 
+        </div>
+
+        <div className="folio-dictionary-translate-row">
+          <button type="button" onClick={onTranslate} disabled={loading || translating || !value.original_text.trim()}>
+            <Languages size={15} />
+            {translating ? "翻译中…" : "机翻填入中文名"}
+          </button>
+          <p>机器结果只填入编辑器，仍需预览并人工确认后保存。</p>
+        </div>
+        <details key={editorKey} className="term-more" open={Boolean(value.aliases?.length || value.scope?.length || value.note)}>
+          <summary>别名、适用范围与备注</summary>
           <ChipEditor
             label="别名"
             placeholder="输入别名后回车"
@@ -101,15 +112,7 @@ export function DictionaryEditor({ value, dictionaryId, loading, translating, mt
           <DictionaryField label="备注" wide>
             <textarea value={value.note ?? ""} onChange={(event) => update({ note: event.target.value })} rows={5} />
           </DictionaryField>
-        </div>
-
-        <div className="folio-dictionary-translate-row">
-          <button type="button" onClick={onTranslate} disabled={loading || translating || !value.original_text.trim()}>
-            <Languages size={15} />
-            {translating ? "翻译中…" : "机翻填入中文名"}
-          </button>
-          <p>机器结果只填入编辑器，仍需预览并人工确认后保存。</p>
-        </div>
+        </details>
         {mtError ? <p className="folio-dictionary-mt-error" role="alert">{mtError}</p> : null}
       </FadeIn>
     </section>

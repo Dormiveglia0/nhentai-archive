@@ -6,10 +6,12 @@
 
 ## 当前约定
 
+- 管理界面用 `folio/useCompactWorkspace.ts` 判断单栏模式，整理与词典直接进入首条编辑。操作确认使用 `folio/ui/confirmAction.ts`，共用提示和禁用态见 `folio/styles/feedback-motion.css`。
+
 - 正式应用是 React + FastAPI + SQLite，先经 `auth/AuthGate.tsx` 再挂载路由。真实 API 统一在 `src/lib/api.ts`。
 - 视觉基线为 `components/folio/` 与正式组件；`/demo` 只演示控件和排版。依赖方向为 `demo -> folio`、`formal -> folio`，正式应用不得导入 demo。
-- 保留 NH 原标志、独立黑红 favicon、纸墨朱红与直角线条。度量卡可保留小圆角。语言标签省略显示，完整内容放在 title。
-- 页头不重复顶部导航。搜索、操作、紧凑摘要与工作区组成首屏；不要删除页头后机械上移旧内容。额外的边角 SVG 已删除，保留原标志和控件线稿。
+- 保留 NH 原标志、独立黑红 favicon、暖灰纸色与朱红强调色，统一 IconPager 数字字体。封面与列表不套外框，控件和弹窗分别使用 8px 与 12px 圆角变量。语言标签省略显示，完整内容放在 title。
+- 页头显示当前页面与全局操作。搜索、操作、紧凑摘要与工作区组成首屏；不要删除页头后机械上移旧内容。额外的边角 SVG 已删除，保留原标志和控件线稿。
 - 跨项跳转只移动指示条并挂载目标页，不能加载途经页面。减少动态效果立即提交；后台、离屏、阅读器打开时暂停轮播和无用轮询。
 - 有悬停或选中背景的内容行须自带左右内边距；常规列表与开关行至少12px，手机端不能清零，也不要通过改变内边距推动内容。
 - 不添加假作品、任务、统计、标签候选或成人示例素材。页面文字只解释用户需要的动作和结果。
@@ -20,8 +22,8 @@
 
 | 页面 | 正式组件与状态 | 样式与实际数据 |
 | --- | --- | --- |
-| 首页 `#workbench` | `workbench/WorkbenchPage.tsx`、`HomeActivity.tsx`、`folio/ui/HomeHero.tsx` | 对应 CSS；最多6部真实本地作品，4秒单步轮播；右下方4部实际最新作品。封面直接阅读，返回刷新进度并保持作品ID |
-| 我的库 | `library/LibraryPage.tsx`、`useLibraryState.ts`、`libraryLocation.ts`、`WorkGroupCard.tsx`、`WorkGroupDialog.tsx` | `LibraryPage.css`、`WorkGroupDialog.css`；分页历史、真实筛选、手动分组与作者合并；首次随机选择固定封面，不轮播或预载；共享普通卡片按钮和单行标签，显示作品总数及清晰的标签数量 |
+| 首页 `#workbench` | `workbench/WorkbenchPage.tsx`、`HomeActivity.tsx`、`folio/ui/HomeHero.tsx` | 对应 CSS；最多6部真实本地作品，4秒单步轮播；下方4部实际最新作品，远端失败可回退到最近收录。登录与空书架共用 `folio/ui/BookCat.tsx`。有作品时用两侧封面、方向键或滑动选书。封面直接阅读，返回刷新进度并保持作品ID |
+| 我的库 | `library/LibraryPage.tsx`、`useLibraryState.ts`、`libraryLocation.ts`、`WorkGroupCard.tsx`、`WorkGroupDialog.tsx` | `LibraryPage.css`、`WorkGroupDialog.css`；分页历史、阅读状态与收藏由 `LibrarySummaryStrip` 筛选，快捷书架支持收起和切换、手动分组与作者合并；首次随机选择固定封面，不轮播或预载；共享普通卡片按钮和单行标签，显示作品总数及清晰的标签数量 |
 | 本地详情 | `library/WorkInspector.tsx` | `folio/ui/WorkDetail.css`；原生悬浮弹窗、自然封面、阅读/编辑/导出/删除；标识使用本地作品/远端绑定 |
 | 刮削审批 `#governance?view=scrape` | `governance/ScrapeReviewQueue.tsx`、`governance/MetadataEditor.tsx`、`library/MetadataScrapePanel.tsx` | `ScrapeReviewQueue.css`、`GovernanceEditor.css`；整理页子视图，封面、已绑定的缓存远端信息、保存候选、筛选及来源版本校验；手动编辑复用整理字段卡片，保存保留当前作品；旧 `#scrape` 链接兼容 |
 | 发现 | `discover/DiscoverPage.tsx`、`useDiscoverState.ts`、`discoverState.ts`、`DiscoverToolbar.tsx`、`DiscoverFeed.tsx`、`PopularFan.tsx` | `DiscoverPage.css` 与共享发现规则；作品/更新/订阅三项常驻；作品全宽展示，无更新侧栏。筛选保存不能覆盖更新或订阅链接 |
@@ -31,10 +33,10 @@
 | 词典 | `dictionary/DictionaryPage.tsx`、`useDictionaryState.ts`、其子组件 | `DictionaryPage.css`、`DictionaryEditor.css` 与共享规则；搜索、候选、影响预览、应用、批量处理 |
 | 队列 | `tasks/TasksPage.tsx`、`useTasksState.ts`、其子组件 | `TasksPage.css`、共享任务规则；状态筛选、日志、暂停/恢复/取消/重试/删除 |
 | 文件 | `files/FilesPage.tsx`、`useFilesState.ts`、`FileList.tsx`、`FileDetailPanel.tsx`、`FileDeleteDialog.tsx`、`MetadataPanel.tsx`、`DerivedFilesPanel.tsx`、`MigrationPanel.tsx` | `FilesPage.css`、`MetadataPanel.css`；媒体库/文件/元数据/派生文件/迁移五个视图；本地资料查看与导出、恢复/清理预览、实际派生文件查看/下载、本页全选与批量清理，以及复制/移动迁移 |
-| 设置 | `settings/SettingsPage.tsx`、`useSettingsState.ts`、对应 `*Section.tsx` | `SettingsPage.css`、`folio/styles/settings.css`；连接、翻译、访问/阅读、导出默认、统计、存储、邮件 |
+| 设置 | `settings/SettingsPage.tsx`、`useSettingsState.ts`、对应 `*Section.tsx`、`ReadingStatisticsReport.tsx` | `SettingsPage.css`、`Statistics.css`、`folio/styles/settings.css`；连接、翻译、访问/阅读、导出默认、统计、存储、邮件 |
 | 目录与缓存 | `settings/MediaLibrariesSection.tsx`、`MediaLibraryActivity.tsx`、`MediaLibraryEditor.tsx`、`ReadingCacheSection.tsx` | `StorageSection.css`；目录选择、扫描阶段/当前文件/计数、暂停继续取消、操作记录与刮削队列；目录配置在文件页 |
 | 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderPopup.tsx`、`ReaderInfoPanel.tsx`、`ReaderSettingsPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、同页数双来源竞速；向下阅读立即隐藏底部控件；信息/设置共用居中互斥面板，支持宽度、间距与桌面双页 |
-| 阅读历史 | `history/HistoryPage.tsx`、`useHistoryState.ts`、`historyHelpers.ts` | `HistoryPage.css`；阅读记录、日期与真实会话 |
+| 阅读历史 | `history/HistoryPage.tsx`、`useHistoryState.ts`、`historyHelpers.ts` | `HistoryPage.css`；按日期合并本地和远端会话，按 reader_kind 分流续读 |
 | 导出 | `export/ExportAction.tsx`、`ExportDialog.tsx`、`useExportState.ts`、`LegacyExportEntry.tsx` | `ExportDialog.css`；预览后下载，保留旧 `#export` 链接兼容 |
 
 ## 共用实现
@@ -43,15 +45,15 @@
 - `library_index_service.LibraryIndexService.changes` / `library_monitor_service`：自动检查先比较文件清单、大小、mtime/ctime和身份；本地缓存未变目录的条目，挂载目录仍通过限时子进程列举元信息，避免远端目录时间不可靠导致漏检。无变化跳过索引扫描；现有文件修改增量处理，新增/删除完整核对；访问时间不触发扫描。
 - `apps/api/app/services/work_tag_display.py`：作品标签按作品、类别和归一后的显示名去重，优先保留远端链接及需处理的词典状态。作品列表/详情/阅读、整理字段与分组共享；词典审批按独立词条计数，来源记录和核对指纹保留完整数据。
 - `folio/config.ts`：8个主导航、设置章节与图标。
-- `folio/shell/FolioChrome.tsx`：8项顶部导航、手机菜单、滚动恢复、进度；`ArchiveShell.tsx` 接入正式页面，阅读器绕过 chrome。
+- `folio/shell/FolioChrome.tsx`：桌面分组侧栏、手机菜单与底部导航、主题、快捷指令、滚动恢复、进度；`ArchiveShell.tsx` 接入正式页面，阅读器绕过 chrome。
 - `layout/TaskDock.tsx`：任务浮窗按任务身份和失败版本记住关闭状态，localStorage持久化、内存回退；路由重挂载及进度变化不重新提示，任务中心仍显示完整记录。
-- `folio/shell/PageNavigation.tsx`：NH 原标志与导航线稿图标。`public/icon.svg` 只负责网页 favicon。
+- `folio/shell/PageNavigation.tsx`：导航分组与线稿图标，NH 字标由 FolioChrome 和登录页共用 archive-signature 样式。`public/icon.svg` 只负责网页 favicon。
 - `lib/motion/SlidingIndicator.tsx`：实际容器坐标内380ms连续移动，支持滚动、打断与减少动态效果；文字样式不能匹配指示条。
 - `lib/motion/pageTransition.ts`：只提交目标页。普通内容220ms轻淡入及12px位移，详情整幅画面先淡出80ms再淡入160ms；禁止分开捕获旧弹窗或让浏览器缩放页面截图。快速导航取消过期回调。
 - `App.tsx`：详情入口先准备真实数据与懒加载模块，再在过渡截图后卸载旧弹窗；阅读器同步提交，保留前一页面和焦点。
 - `layout/RouteFallback.*`：整页占位只用 `folio-route-loading`；详情等待条只用 `folio-detail-pending`，两者不能共用样式类。组件入场与数字动画在页面过渡截图时直接显示目标状态。
 - `lib/useNativeDialog.ts`：原生 dialog 焦点、Escape/背景关闭与短时进出动画。`WorkInspector` 仅在进入阅读器时即时关闭，普通详情跳转等待页面卸载。
-- `folio/ui/`：控件、度量卡、封面、分页、标签滚动、继续阅读行与删除动作；优先复用。
+- `folio/ui/`：空库引导 StartCollection、筛选折叠 FilterDisclosure、控件、度量卡、封面、分页、标签滚动、继续阅读行与删除动作；优先复用。
 - `governance/DictionaryFieldInput.tsx`：多值输入和候选分别滚动；上下键只改变候选列表的scrollTop，保持表单位置。提示按实际可用区域定高并在必要时向上展开，鼠标移动选择不能覆盖键盘滚动后的选中项。输入框滚动样式只限定 `.folio-governance-suggest`，不影响普通自动增高字段。
 - `lib/navigation.ts`：原生 href 与 tag/本地标签范围；保留键盘、修饰键和新窗口行为。
 - `lib/format.ts` / `lib/jobs.ts`：格式化与任务规则，不把通用函数放到 feature 文件夹。`api.updateReaderState` 保存成功发出 `nh-reader-state-changed`，首页可见时更新真实进度。

@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock3, Grid2X2, Info, Library, List } from "lucide-react";
+import { AlertTriangle, Clock3, Grid2X2, Info, List } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useCallback, useState } from "react";
 import type { LibraryWorkGroup } from "../../lib/api";
@@ -13,6 +13,7 @@ import { ContinueReadingRow } from "../folio/ui/ContinueReadingRow";
 import { LibraryBatchTray } from "./LibraryBatchTray";
 import { LibrarySummaryStrip } from "./LibrarySummaryStrip";
 import { UploadDialog } from "./UploadDialog";
+import { StartCollection } from "../folio/ui/StartCollection";
 import { LibraryToolbar } from "./LibraryToolbar";
 import { WorkCard } from "./WorkCard";
 import { WorkInspector } from "./WorkInspector";
@@ -22,6 +23,7 @@ import { useLibraryState } from "./useLibraryState";
 import "./LibraryPage.css";
 
 export function LibraryPage({ blurCovers }: { blurCovers: boolean }) {
+  const [shelf, setShelf] = useState<"continue" | "recent" | "hidden">("continue");
   const [uploading, setUploading] = useState(false);
   const [openGroup, setOpenGroup] = useState<LibraryWorkGroup | null>(null);
   const [createGroupIds, setCreateGroupIds] = useState<number[] | null>(null);
@@ -30,20 +32,21 @@ export function LibraryPage({ blurCovers }: { blurCovers: boolean }) {
   const closeInspector = useCallback(() => library.setSelected(null), [library.setSelected]);
   const gridRows = balanceGridRows(library.works.length, gridColumns);
 
+  const showRecent = shelf === "recent" || !library.continueReading.length;
+  const row = showRecent ? library.recentAdded : library.continueReading;
+
   if (!library.summary && !library.error) return <section className="folio-page-body folio-library-page" aria-busy="true">
     <div className="folio-library-summary-loading" role="status">正在读取我的库…</div>
   </section>;
 
   return (
     <section className="folio-page-body folio-library-page">
-      <LibraryToolbar
+      {!library.emptyLibrary && <LibraryToolbar
         onUpload={() => setUploading(true)}
         q={library.q}
         onQ={library.setQ}
         language={library.language}
         onLanguage={library.setLanguage}
-        readStatus={library.readStatus}
-        onReadStatus={library.setReadStatus}
         libraryId={library.libraryId}
         onLibraryId={library.setLibraryId}
         mediaLibraries={library.mediaLibraries}
@@ -53,13 +56,13 @@ export function LibraryPage({ blurCovers }: { blurCovers: boolean }) {
         onGroupBy={library.setGroupBy}
         tags={library.tags}
         onTags={library.setTags}
-        favoriteOnly={library.favoriteOnly}
-        onFavoriteOnly={library.setFavoriteOnly}
         summary={library.summary}
         canReset={library.filtersActive}
         onReset={library.resetFilters}
-      />
-      <LibrarySummaryStrip summary={library.summary} />
+      />}
+      {!library.emptyLibrary && <LibrarySummaryStrip summary={library.summary}
+        status={library.readStatus} onStatus={library.setReadStatus}
+        favorite={library.favoriteOnly} onFavorite={library.setFavoriteOnly} />}
 
       {library.error ? (
         <div className="folio-library-error" role="alert">
@@ -69,21 +72,17 @@ export function LibraryPage({ blurCovers }: { blurCovers: boolean }) {
       ) : null}
 
       {library.emptyLibrary && !library.error ? (
-        <section className="folio-ruled-panel folio-library-empty-library">
-          <FolioEmptyState
-            icon={Library}
-            title="库里还没有作品"
-            copy="上传 ZIP / CBZ、添加媒体库，或从发现页导入漫画。"
-            action="添加媒体库"
-            actionHref="#files"
-          />
-        </section>
+        <StartCollection onUpload={() => setUploading(true)} />
       ) : null}
 
-      {!library.emptyLibrary && !library.filtersActive ? (
+      {!library.emptyLibrary && !library.filtersActive && (library.continueReading.length || library.recentAdded.length) ? (
         <div className="folio-library-shelves">
-          <ContinueReadingRow title="继续阅读" works={library.continueReading} blurCovers={blurCovers} />
-          <ContinueReadingRow title="最近添加" works={library.recentAdded} blurCovers={blurCovers} />
+          <div className="shelf-picker" role="group" aria-label="快捷书架">
+            {!!library.continueReading.length && <button type="button" aria-pressed={shelf === "continue"} onClick={() => setShelf("continue")}>继续阅读</button>}
+            {!!library.recentAdded.length && <button type="button" aria-pressed={shelf !== "hidden" && showRecent} onClick={() => setShelf("recent")}>最近添加</button>}
+            <button type="button" aria-pressed={shelf === "hidden"} onClick={() => setShelf("hidden")}>仅看列表</button>
+          </div>
+          {shelf !== "hidden" && <ContinueReadingRow key={String(showRecent)} title={showRecent ? "最近添加" : "继续阅读"} works={row} blurCovers={blurCovers} />}
         </div>
       ) : null}
 

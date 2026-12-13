@@ -171,6 +171,16 @@ class ReaderService:
             result = dict(row)
         return result
 
+    def get_remote_state(self, gallery_id: int) -> dict[str, int]:
+        row = self.db.fetchone(
+            "SELECT last_page_index, page_count FROM remote_reading_sessions "
+            "WHERE gallery_id = ? ORDER BY started_at DESC, id DESC LIMIT 1",
+            (gallery_id,),
+        )
+        return {"page_index": row["last_page_index"], "page_count": row["page_count"]} if row else {
+            "page_index": 1, "page_count": 0,
+        }
+
     def start_remote_session(self, gallery_id: int, client_key: str, page_index: int) -> dict[str, Any]:
         cached = self.db.fetchone("SELECT payload_json FROM remote_galleries WHERE gallery_id = ?", (gallery_id,))
         if not cached:
@@ -211,26 +221,26 @@ class ReaderService:
         page_index: int,
         finished: bool = False,
     ) -> dict[str, Any]:
-        session = self.db.fetchone(
-            "SELECT page_count FROM remote_reading_sessions WHERE id = ? AND gallery_id = ?",
-            (session_id, gallery_id),
-        )
-        if not session:
-            raise ValueError(f"Remote reading session {session_id} does not exist")
-        page_count = int(session["page_count"])
-        bounded_page = max(1, min(page_index, page_count)) if page_count else 0
-
+        # A delayed heartbeat must not replace a more recent page on exit.
+        # Elapsed time is monotonic even when the reader turns backwards.
         with self.db.connect() as conn:
             conn.execute(
                 """
                 UPDATE remote_reading_sessions
-                SET duration_seconds = MAX(duration_seconds, ?),
-                    last_page_index = ?,
+                SET duration_seconds = ?,
+                    last_page_index = MIN(page_count, MAX(1, ?)),
                     ended_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE ended_at END,
                     updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND gallery_id = ?
+                WHERE id = ? AND gallery_id = ? AND duration_seconds <= ?
+                  AND (ended_at IS NULL OR ? OR duration_seconds < ?)
                 """,
-                (duration_seconds, bounded_page, int(finished), session_id, gallery_id),
+                (duration_seconds, page_index, int(finished), session_id, gallery_id,
+                 duration_seconds, int(finished), duration_seconds),
             )
-            row = conn.execute("SELECT * FROM remote_reading_sessions WHERE id = ?", (session_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM remote_reading_sessions WHERE id = ? AND gallery_id = ?",
+                (session_id, gallery_id),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"Remote reading session {session_id} does not exist")
             return dict(row)

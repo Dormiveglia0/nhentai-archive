@@ -1,4 +1,4 @@
-import { ChevronDown, Languages, RefreshCw, SlidersHorizontal, Upload } from "lucide-react";
+import { ChevronDown, Languages, Plus, RefreshCw, SlidersHorizontal, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { DictionaryCandidate } from "../../lib/api";
@@ -21,6 +21,7 @@ type Props = {
   onStatus: (value: string) => void;
   onRefresh: () => void;
   onSuggest: () => void;
+  onNew: () => void;
   onBulkImport: () => void;
   onSelect: (candidate: DictionaryCandidate) => void;
   onPage: (offset: number) => void;
@@ -80,6 +81,7 @@ export function DictionaryCandidatePool(props: Props) {
           <p>{props.loading ? "正在读取缓存…" : `当前页 ${props.candidates.length} 项`}</p>
         </div>
         <div className="folio-dictionary-head-actions">
+          <button className="folio-line-button dictionary-add" type="button" onClick={props.onNew}><Plus size={15} />新建词条</button>
           <button className="folio-line-button" type="button" onClick={props.onBulkImport}>
             <Upload size={14} />
             批量导入
@@ -94,19 +96,21 @@ export function DictionaryCandidatePool(props: Props) {
         <FolioSearchField value={props.query} onChange={props.onQuery} placeholder="搜索原文或中文词条" />
         <details className="folio-dictionary-filter-details" open={filtersOpen} onToggle={event => setFiltersOpen(event.currentTarget.open)}>
           <summary><SlidersHorizontal size={16} />筛选与翻译<ChevronDown size={16} /></summary>
-          <div className="folio-dictionary-filter-row">
-            <FolioSelect label="类型" value={props.typeFilter} options={TYPE_OPTIONS} onChange={props.onTypeFilter} />
-            <FolioSelect label="状态" value={props.status} options={STATUS_OPTIONS} onChange={props.onStatus} />
+          <div className="dictionary-filter-content">
+            <div className="folio-dictionary-filter-row">
+              <FolioSelect label="类型" value={props.typeFilter} options={TYPE_OPTIONS} onChange={props.onTypeFilter} />
+              <FolioSelect label="状态" value={props.status} options={STATUS_OPTIONS} onChange={props.onStatus} />
+            </div>
+            <button
+              className="folio-dictionary-suggest"
+              type="button"
+              onClick={props.onSuggest}
+              disabled={props.loading || props.suggesting || props.batchCount === 0}
+            >
+              <Languages size={15} />
+              <span>{props.suggesting ? "生成建议中…" : `生成翻译建议${props.batchCount ? ` (${props.batchCount})` : ""}`}</span>
+            </button>
           </div>
-          <button
-            className="folio-dictionary-suggest"
-            type="button"
-            onClick={props.onSuggest}
-            disabled={props.loading || props.suggesting || props.batchCount === 0}
-          >
-            <Languages size={15} />
-            <span>{props.suggesting ? "生成建议中…" : `生成翻译建议${props.batchCount ? ` (${props.batchCount})` : ""}`}</span>
-          </button>
         </details>
       </div>
 

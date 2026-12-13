@@ -26,7 +26,7 @@ export function IconPager({ className, page, totalPages, loading, onPage }: Prop
   if (totalPages <= 1) return null;
 
   return (
-    <form className={className} onSubmit={submit}>
+    <form className={`folio-icon-pager ${className}`} onSubmit={submit}>
       <button type="button" onClick={() => onPage(1)} disabled={loading || page <= 1} aria-label="第一页">
         <ChevronsLeft size={17} />
       </button>
