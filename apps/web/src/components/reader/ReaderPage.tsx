@@ -88,9 +88,9 @@ export function ReaderPage({ source }: Props) {
     setZoom((value) => clamp(Number((value + steps * ZOOM_STEP).toFixed(2)), ZOOM_MIN, ZOOM_MAX));
   }, []);
   const changePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
-    if (patch.mode === "webtoon") setZoom(1);
+    if (patch.mode && patch.mode !== prefs.mode) setZoom(1);
     updatePrefs(patch);
-  }, [updatePrefs]);
+  }, [prefs.mode, updatePrefs]);
   const toggleFullscreen = useCallback(async () => {
     setUiError(null);
     try {
@@ -125,11 +125,11 @@ export function ReaderPage({ source }: Props) {
         else if (document.fullscreenElement) void document.exitFullscreen();
         return;
       }
-      if (isInteractiveTarget(event.target)) return;
-
-      if (activePanel !== "none") return;
-
+      if (activePanel !== "none" || event.ctrlKey || event.metaKey || event.altKey) return;
       const key = event.key;
+      const zoomShortcut = ["+", "=", "-", "0"].includes(key);
+      if (isInteractiveTarget(event.target) && !(zoomShortcut && event.target instanceof HTMLButtonElement)) return;
+
       if (["ArrowDown", "PageDown", " "].includes(key)) hideForScroll();
       const delta = arrowDelta(key, prefs.direction);
       if (prefs.mode === "single" && delta !== 0) {

@@ -37,7 +37,7 @@
 | 文件 | `files/FilesPage.tsx`、`useFilesState.ts`、`FileList.tsx`、`FileDetailPanel.tsx`、`FileDeleteDialog.tsx`、`MetadataPanel.tsx`、`DerivedFilesPanel.tsx`、`MigrationPanel.tsx` | `FilesPage.css`、`MetadataPanel.css`；媒体库/文件/元数据/派生文件/迁移五个视图；本地资料查看与导出、恢复/清理预览、实际派生文件查看/下载、本页全选与批量清理，以及复制/移动迁移 |
 | 设置 | `settings/SettingsPage.tsx`、`useSettingsState.ts`、对应 `*Section.tsx`、`ReadingStatisticsReport.tsx` | `SettingsPage.css`、`Statistics.css`、`folio/styles/settings.css`；连接、翻译、访问/阅读、导出默认、统计、存储、邮件 |
 | 目录与缓存 | `settings/MediaLibrariesSection.tsx`、`MediaLibraryActivity.tsx`、`MediaLibraryEditor.tsx`、`ReadingCacheSection.tsx` | `StorageSection.css`；目录选择、扫描阶段/当前文件/计数、暂停继续取消、操作记录与刮削队列；目录配置在文件页 |
-| 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderPopup.tsx`、`ReaderInfoPanel.tsx`、`ReaderSettingsPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、同页数双来源竞速；向下阅读立即隐藏底部控件；信息/设置共用居中互斥面板，支持宽度、间距与桌面双页 |
+| 阅读器 | `reader/ReaderPage.tsx`、`ReaderViewport.tsx`、`WebtoonView.tsx`、`ReaderToolbar.tsx`、`ReaderScrubber.tsx`、`ReaderPopup.tsx`、`ReaderInfoPanel.tsx`、`ReaderSettingsPanel.tsx`、其状态 hooks | `ReaderPage.css`、`ReaderToolbar.css`、`ReaderPanels.css`；本地/远端阅读、进度与会话、同页数双来源竞速；向下阅读立即隐藏底部控件；信息/设置共用居中互斥面板，支持宽度、间距、单页与连续缩放、桌面双页 |
 | 阅读历史 | `history/HistoryPage.tsx`、`useHistoryState.ts`、`historyHelpers.ts` | `HistoryPage.css`；按日期合并本地和远端会话，按 reader_kind 分流续读 |
 | 导出 | `export/ExportAction.tsx`、`ExportDialog.tsx`、`useExportState.ts`、`LegacyExportEntry.tsx` | `ExportDialog.css`；预览后下载，保留旧 `#export` 链接兼容 |
 
@@ -59,7 +59,7 @@
 - `governance/DictionaryFieldInput.tsx`：多值输入和候选分别滚动；上下键只改变候选列表的scrollTop，保持表单位置。提示按实际可用区域定高并在必要时向上展开，鼠标移动选择不能覆盖键盘滚动后的选中项。输入框滚动样式只限定 `.folio-governance-suggest`，不影响普通自动增高字段。
 - `lib/navigation.ts`：原生 href 与 tag/本地标签范围；保留键盘、修饰键和新窗口行为。
 - `lib/format.ts` / `lib/jobs.ts`：格式化与任务规则，不把通用函数放到 feature 文件夹。`api.updateReaderState` 保存成功发出 `nh-reader-state-changed`，首页可见时更新真实进度。
-- `reader/WebtoonView.tsx`：连续阅读在布局阶段恢复保存页，原图的未加载/等待/失败页预留尺寸，避免页面高度为零导致全书请求及错误进度。优先用每页真实尺寸，缺失时暂用首个已知尺寸；解码后仍使用自然大小；恢复/跳页期间占位几何不回写进度，目标解码后再次校准位置以应对列表底部滚动限制；用户滚动、触摸、滚动条或键盘操作后解除固定，正常回写。`useReaderData.ts` 必须保留远端返回的页面尺寸。
+- `reader/WebtoonView.tsx`：连续模式在布局阶段围绕视口中心缩放图片，保持页间距和阅读位置，缩放不写入阅读进度。连续阅读在布局阶段恢复保存页，原图的未加载/等待/失败页预留尺寸，避免页面高度为零导致全书请求及错误进度。优先用每页真实尺寸，缺失时暂用首个已知尺寸；解码后仍使用自然大小；恢复/跳页期间占位几何不回写进度，目标解码后再次校准位置以应对列表底部滚动限制；用户滚动、触摸、滚动条或键盘操作后解除固定，正常回写。`useReaderData.ts` 必须保留远端返回的页面尺寸。
 - `reader/ReaderPopup.tsx`：信息和设置共用非模态中央面板及先出后入动画，统一由 `ReaderPage.activePanel` 控制；不恢复独立popover。桌面信息为封面/标题进度/标签三列，封面使用自然比例图片，无氛围背景。设置在 `readerHelpers` / `useReaderPrefs` 校验和保存在当前浏览器；原图保留实际尺寸，双页仅桌面单页模式生效。`ReaderViewport` 对下滚意图立即隐藏控件，弹窗滚动和程序恢复位置不触发隐藏，退场焦点恢复不得重新唤出已隐藏控件。
 
 - 库/发现卡片名称：`library/WorkCard.tsx`、`WorkGroupCard.tsx`、`discover/DiscoverCard.tsx` 对截断标题设置原生 `title`；`ContinueReadingRow` 已有完整名称提示。

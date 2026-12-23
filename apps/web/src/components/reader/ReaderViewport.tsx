@@ -73,6 +73,7 @@ export function ReaderViewport({
           pages={pages}
           pageIndex={pageIndex}
           fit={fit}
+          zoom={zoom}
           layoutKey={layoutKey}
           onReachPage={onReachPage}
           onToggleChrome={onToggleChrome}

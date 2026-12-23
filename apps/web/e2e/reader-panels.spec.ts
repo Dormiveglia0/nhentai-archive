@@ -159,3 +159,64 @@ async function choose(page: Page, group: string, label: string) {
   await choice.click();
   await expect(choice).toHaveAttribute("aria-pressed", "true");
 }
+
+for (const width of [1365, 390]) test(`${width}px 连续缩放保持阅读位置并支持横向滚动`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+  await openSettings(page);
+  await choose(page, "阅读模式", "连续");
+  const image = page.locator('.reader-webtoon img[data-page-index="40"]');
+  await image.evaluate((node: HTMLImageElement) => node.decode());
+  const reset = page.getByRole("button", { name: "重置缩放" });
+  const increase = page.getByRole("button", { name: "放大", exact: true });
+  const decrease = page.getByRole("button", { name: "缩小", exact: true });
+  const measure = () => image.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    const view = node.closest(".reader-viewport")!;
+    return { width: rect.width, height: rect.height, x: (view.clientWidth / 2 - rect.x) / rect.width,
+      y: (view.clientHeight / 2 - rect.y) / rect.height, left: view.scrollLeft };
+  });
+  for (const fit of ["适高", "原图", "适宽"]) {
+    await choose(page, "页面适配", fit);
+    const initial = await measure();
+    await increase.click();
+    await expect(reset).toHaveText("125%");
+    const larger = await measure();
+    expect(larger.width / initial.width).toBeCloseTo(1.25, 2);
+    expect(larger.height / initial.height).toBeCloseTo(1.25, 2);
+    expect(larger.y).toBeCloseTo(initial.y, 2);
+    expect(larger.x).toBeCloseTo(initial.x, 2);
+    if (fit === "适宽") expect(larger.left).toBeGreaterThan(0);
+    await increase.click();
+    await reset.click();
+    expect((await measure()).y).toBeCloseTo(initial.y, 2);
+    await decrease.click();
+    await decrease.click();
+    await expect(decrease).toBeDisabled();
+    await expect(reset).toHaveText("50%");
+    expect((await measure()).width / initial.width).toBeCloseTo(.5, 2);
+    await reset.click();
+    await expect(page.locator(".reader-counter")).toHaveText(/^40\s*\//);
+  }
+});
+
+test("连续阅读快捷键限制缩放上限，重置后滚动可更新页码", async ({ page, request }) => {
+  await openSettings(page);
+  await choose(page, "阅读模式", "连续");
+  await choose(page, "页面适配", "适宽");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".reader-panel")).toHaveCount(0);
+  const target = page.locator('.reader-webtoon img[data-page-index="40"]');
+  await target.evaluate((node: HTMLImageElement) => node.decode());
+  const base = (await target.boundingBox())!.width;
+  for (let i = 0; i < 13; i++) await page.keyboard.press("=");
+  await expect.poll(async () => (await target.boundingBox())!.width / base).toBeCloseTo(4);
+  await page.keyboard.press("-");
+  await expect.poll(async () => (await target.boundingBox())!.width / base).toBeCloseTo(3.75);
+  await page.keyboard.press("0");
+  await expect.poll(async () => (await target.boundingBox())!.width).toBeCloseTo(base);
+  await expect(page.locator(".reader-counter")).toHaveText(/^40\s*\//);
+  const next = page.locator('.reader-webtoon img[data-page-index="41"]');
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, (await next.boundingBox())!.y);
+  await expect.poll(async () => (await (await request.get(`/api/works/${workId}/reader-state`)).json()).page_index).toBe(41);
+});

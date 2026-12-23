@@ -57,9 +57,9 @@ export function ReaderSettingsPanel({ prefs, zoom, canSpread, onChange, onZoom, 
       <section className="reader-option-row">
         <span>缩放</span>
         <div className="reader-zoom-group" role="group" aria-label="缩放">
-          <button type="button" disabled={prefs.mode !== "single" || zoom <= ZOOM_MIN} onClick={() => onZoom(-1)} aria-label="缩小"><Minus size={16} /></button>
-          <button type="button" disabled={prefs.mode !== "single"} onClick={onResetZoom} aria-label="重置缩放">{Math.round(zoom * 100)}%</button>
-          <button type="button" disabled={prefs.mode !== "single" || zoom >= ZOOM_MAX} onClick={() => onZoom(1)} aria-label="放大"><Plus size={16} /></button>
+          <button type="button" disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(-1)} aria-label="缩小"><Minus size={16} /></button>
+          <button type="button" onClick={onResetZoom} aria-label="重置缩放">{Math.round(zoom * 100)}%</button>
+          <button type="button" disabled={zoom >= ZOOM_MAX} onClick={() => onZoom(1)} aria-label="放大"><Plus size={16} /></button>
         </div>
       </section>
     </div>
