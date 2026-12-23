@@ -4,15 +4,19 @@
 
 自托管的漫画收藏与阅读应用。把本地归档和挂载网盘整理成自己的媒体库，在浏览器中搜索、阅读和管理。
 
-- **我的库**：网页上传 ZIP / CBZ，目录扫描、作品分组、按作者合并展示与批量管理。
-- **元数据**：在整理页审批刮削结果、搜索匹配、编辑词条、多选语言和重命名源文件。
-- **阅读**：单页与连续阅读、进度与历史记录，本地／远端来源切换。
-- **发现与下载**：远端搜索、详情预览、下载队列和创作者订阅。
-- **文件管理**：源文件、封面、缩略图与阅读缓存的查看和清理。
+[查看 v0.4.0 发布说明](https://github.com/Dormiveglia0/nhentai-archive/releases/tag/v0.4.0) · [安装](#安装) · [添加作品](#添加作品) · [更新与备份](#更新与备份)
+
+## 从收藏到阅读
+
+- **我的库** 支持文字与标签组合搜索。添加或移除标签时保留关键词，也可以按作者合并、手动分组，或使用随机排序浏览收藏。
+- **发现** 支持按标签包含或排除作品，可直接阅读、加入下载队列或订阅创作者。
+- **阅读历史** 汇集本地与远端阅读记录。打开历史条目可从上次页码继续，阅读器支持单页与连续阅读。
+- **整理与词典** 可以对照封面审批刮削结果、编辑元数据、管理译名和别名。
+- **文件与统计** 可查看媒体库扫描进度、清理缓存，并按周期查看阅读时长和馆藏分布。
 
 ## 安装
 
-需要 Docker 和 Docker Compose v2。
+需要 Docker 和 Docker Compose v2。以下命令使用随主分支更新的 `latest` 镜像。
 
 ```bash
 mkdir nh-archive && cd nh-archive
@@ -25,11 +29,32 @@ docker compose up -d --wait
 
 如果拉取镜像提示需要授权，先运行 `docker login ghcr.io`，使用具有包读取权限的 GitHub 账号和 token 登录。
 
-端口和数据目录可在 `compose.yaml` 的 `ports`、`volumes` 中修改。公网访问请通过反向代理提供 HTTPS。
+要固定使用本次发布的版本，将 `compose.yaml` 中的 `image` 改为 `ghcr.io/dormiveglia0/nhentai-archive:0.4.0`，再执行拉取和启动命令。
+
+### 用 Nginx 提供 HTTPS
+
+如果 Nginx 与 Docker 在同一台主机，且只需要通过域名访问，将 Compose 端口映射改为 `127.0.0.1:4349:8000`。先在本机完成密码设置，再把以下内容放入已配置域名和证书的 HTTPS `server` 块。
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:4349;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 2050m;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+}
+```
+
+应用限制单个文件为 2 GiB，示例给代理预留了 2 MiB 余量。执行 `nginx -t` 检查配置，重载后通过域名访问 `/api/health`，应返回 `{"status":"ok"}`。
 
 ## 添加作品
 
-**网页上传**：在“我的库”点击“上传”，选择 ZIP 或 CBZ 和目标媒体库。ZIP 自动保存为 CBZ。开启自动刮削后会展示匹配候选，由你确认；也可自行搜索作品名、ID，或手动填写元数据。单个文件最大 2 GB。
+**网页上传**：在“我的库”点击“上传”，选择 ZIP 或 CBZ 和目标媒体库。ZIP 自动保存为 CBZ。开启自动刮削后会展示匹配候选，由你确认；也可自行搜索作品名、ID，或手动填写元数据。单个文件最大 2 GiB。
 
 **已有目录**：将目录挂载到容器，再在“文件 → 媒体库”中添加容器内路径。例如在 Compose 的 `volumes` 中增加：
 
@@ -51,7 +76,7 @@ docker compose up -d --wait
 
 ## 更新与备份
 
-Compose 使用 `latest`，后续更新不需要修改镜像行：
+在现有 Compose 目录执行以下命令。使用 `latest` 会跟随主分支更新，固定版本时请先把镜像标签改为目标版本。
 
 ```bash
 docker compose pull
