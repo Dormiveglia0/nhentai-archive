@@ -476,3 +476,37 @@ def test_scan_activity_is_persisted_before_archive_read_and_after_completion(tmp
     row = libraries.runs(library['id'])['result'][0]
     assert row['counts'] == result['counts']
     assert row['progress']['events'][0]['path'] == 'book.cbz'
+
+
+@pytest.mark.parametrize("change", ["device", "root", "file", "size", "mtime", "direct", "refresh"])
+def test_mounted_device_change_preserves_only_unchanged_cached_sources(tmp_path, change):
+    from test_archive_cache import wait_for_cache
+
+    settings, db, libraries, index, root, library = setup_index(tmp_path)
+    library_id = library["id"]
+    libraries.update(library_id, {"kind": "mounted"})
+    path = root / "one.cbz"
+    create_archive(path)
+    index.scan(library_id)
+    libraries.update(library_id, {"config": {"stable_seconds": 60, "cache_mode": "off" if change == "direct" else "auto"}})
+    db.execute("UPDATE media_libraries SET root_device = root_device + 1 WHERE id = ?", (library_id,))
+    db.execute("UPDATE library_items SET device = device + 1 WHERE library_id = ?", (library_id,))
+    if change == "root":
+        db.execute("UPDATE media_libraries SET root_inode = root_inode + 1 WHERE id = ?", (library_id,))
+    elif change in ("file", "size", "mtime"):
+        field = {"file": "inode", "size": "size_bytes", "mtime": "mtime_ns"}[change]
+        db.execute(f"UPDATE library_items SET {field} = {field} + 1 WHERE library_id = ?", (library_id,))
+    result = index.scan(library_id, refresh_paths=[path.name] if change == "refresh" else [])
+    item = db.fetchone("SELECT * FROM library_items WHERE library_id = ?", (library_id,))
+    if change != "device":
+        assert result["counts"]["pending"] == 1 and item["status"] == "pending"
+        return
+    assert result["counts"]["unchanged"] == 1 and item["status"] == "ready"
+    assert item["device"] == path.stat().st_dev
+    archive = ArchiveService(db, settings)
+    archive.cache.configure({"min_free_bytes": 0})
+    work_id = item["work_id"]
+    assert wait_for_cache(archive.cache, archive.cache.prepare(work_id))["status"] == "completed"
+    ready = archive.cache.prepare(work_id)
+    assert archive.read_page(work_id, 1, ready["lease"])[1] == "image/jpeg"
+    archive.cache.release(work_id, ready["lease"])

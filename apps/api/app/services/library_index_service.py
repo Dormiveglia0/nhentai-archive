@@ -122,6 +122,14 @@ class LibraryIndexService:
             root_changed = library["root_device"] is not None and (
                 library["root_device"] != sqlite_file_id(root_stat.st_dev) or library["root_inode"] != sqlite_file_id(root_stat.st_ino)
             )
+            # FUSE can assign a new device number on remount. Only cached reads
+            # verify the archive fingerprint before serving pages.
+            remounted_device = None
+            if (library["kind"] == "mounted" and config["cache_mode"] != "off"
+                    and library["resolved_root_path"] == canonical_root
+                    and library["root_inode"] and library["root_inode"] == sqlite_file_id(root_stat.st_ino)
+                    and library["root_device"] is not None and root_changed):
+                remounted_device = sqlite_file_id(root_stat.st_dev)
             selected = set(paths) if paths is not None else None
             checked_at = 0.0
             for path, info, error in entries:
@@ -144,7 +152,8 @@ class LibraryIndexService:
                 relative = path.relative_to(root).as_posix()
                 report("reading", relative, force=not events)
                 try:
-                    status = self._index_file(library, path, info, int(run_id), checkpoint, lookup, seen, probe, relative in refresh_paths)
+                    status = self._index_file(library, path, info, int(run_id), checkpoint, lookup, seen, probe,
+                                              relative in refresh_paths, remounted_device)
                     counts[status] += 1
                     events.append({"path": relative, "status": status, "at": time.time()})
                     consecutive_timeouts = 0
@@ -380,7 +389,8 @@ class LibraryIndexService:
                 del directory_cache[key]
 
     def _index_file(self, library: dict[str, Any], path: Path, info: os.stat_result, run_id: int,
-                    checkpoint: Callable[[], None], lookup: sqlite3.Connection, seen: list[int], probe: MountedArchiveProbe | None, refresh: bool = False) -> str:
+                    checkpoint: Callable[[], None], lookup: sqlite3.Connection, seen: list[int], probe: MountedArchiveProbe | None,
+                    refresh: bool = False, remounted_device: int | None = None) -> str:
         relative = path.relative_to(library["root_path"]).as_posix()
         row = lookup.execute("""SELECT id, work_id, size_bytes, mtime_ns, device, inode, stable_since, status, retry_at
                               FROM library_items WHERE library_id = ? AND relative_path = ?""", (library["id"], relative)).fetchone()
@@ -402,7 +412,19 @@ class LibraryIndexService:
                         conn.execute("UPDATE work_files SET path = ? WHERE library_item_id = ?", (location, previous["id"]))
                     existing = previous
         now = time.time()
-        same = not refresh and existing and (existing["size_bytes"], existing["mtime_ns"], existing["device"], existing["inode"]) == (info.st_size, info.st_mtime_ns, sqlite_file_id(info.st_dev), sqlite_file_id(info.st_ino))
+        device, inode = sqlite_file_id(info.st_dev), sqlite_file_id(info.st_ino)
+        same_file = not refresh and existing and (
+            existing["size_bytes"], existing["mtime_ns"], existing["inode"]
+        ) == (info.st_size, info.st_mtime_ns, inode)
+        same = same_file and existing["device"] == device
+        if (same_file and remounted_device == device and inode and existing["device"] == library["root_device"]
+                and existing["status"] == "ready" and existing["work_id"] is not None):
+            same = self.db.execute(
+                """UPDATE library_items SET device = ? WHERE id = ? AND status = 'ready'
+                AND device = ? AND inode = ? AND size_bytes = ? AND mtime_ns = ?
+                AND manifest IS NOT NULL AND fingerprint IS NOT NULL""",
+                (device, existing["id"], existing["device"], inode, info.st_size, info.st_mtime_ns),
+            ).rowcount == 1
         if same and (existing["status"] == "ready" and existing["work_id"] is not None or existing["status"] == "unsupported" or
                      existing["status"] == "error" and (existing["retry_at"] or 0) > now):
             seen.append(existing["id"])
