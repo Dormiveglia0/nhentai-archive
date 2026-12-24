@@ -408,7 +408,7 @@ for (const width of [1365, 1024, 390, 320]) {
   });
 }
 
-test("作品整理清单翻页始终位于操作栏上方", async ({ page }) => {
+test("作品整理随右栏等高，左右底部操作互不遮挡", async ({ page }) => {
   await page.setViewportSize({ width: 1365, height: 768 });
   await page.goto("/#governance?status=all");
   const list = page.locator(".folio-governance-queue-list");
@@ -420,7 +420,12 @@ test("作品整理清单翻页始终位于操作栏上方", async ({ page }) => 
     await page.setViewportSize({ width, height: width === 900 ? 650 : 768 });
     await expect(pager).toBeInViewport({ ratio: 1 });
     const rect = (await pager.boundingBox())!;
-    expect(rect.y + rect.height).toBeLessThanOrEqual((await actions.boundingBox())!.y);
+    const editor = page.locator(".folio-governance-editor");
+    const rail = page.locator(".folio-governance-queue");
+    expect(rect.x + rect.width).toBeLessThanOrEqual((await actions.boundingBox())!.x);
+    expect((await rail.boundingBox())!.height).toBeCloseTo((await editor.boundingBox())!.height, 0);
+    expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(actions).toBeInViewport({ ratio: 1 });
     expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     expect(await actions.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
@@ -444,3 +449,19 @@ test("刮削审批越界页码退回末页，空结果不留旧详情", async ({
   await expect(page.locator(".folio-scrape-review-detail .folio-governance-work")).toHaveCount(0);
   await expect(page.locator(".folio-scrape-review-list .folio-icon-pager")).toHaveCount(0);
 });
+
+for (const width of [320, 390]) {
+  test(`${width}px 作品整理清单独立滚动，搜索和翻页不随作品移动`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#governance?status=all");
+    await page.getByRole("button", { name: "作品列表", exact: true }).click();
+    const list = page.locator(".folio-governance-queue-list");
+    await expect(list).toBeVisible();
+    test.skip(!await page.locator(".folio-governance-pager").count(), "需要多页整理记录");
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await expect(page.getByLabel("搜索整理作品")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".folio-governance-pager")).toBeInViewport({ ratio: 1 });
+    expect(await page.locator(".folio-scroll").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  });
+}

@@ -121,7 +121,7 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
   const offset = (filters.page - 1) * pageSize;
   const showDetail = compact && detailOpen && selected !== null;
   return <section className="folio-scrape-review-page" aria-label="刮削审批" data-detail={showDetail}>
-    <div className="folio-scrape-review-filters">
+    <div className="folio-review-filters folio-scrape-review-filters">
       <form onSubmit={event => { event.preventDefault(); change({ q: draft.trim() }); }}>
         <input type="search" aria-label="搜索待刮削作品" placeholder={compact ? "搜索作品" : "搜索作品或文件名"} value={draft} onChange={event => setDraft(event.target.value)} maxLength={240} />
         <button className="folio-line-button" type="submit" aria-label="搜索" disabled={busy}><Search size={16} />{!compact && "搜索"}</button>
@@ -135,7 +135,7 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
       <a className="folio-line-button" href="#files?view=libraries" aria-label="管理媒体库" title="管理媒体库">{compact ? <FolderOpen size={17} /> : <>管理媒体库<ArrowUpRight size={16} /></>}</a>
       <button type="button" className="folio-line-button" aria-label="刷新刮削列表" disabled={busy || loading} onClick={reload}><RefreshCw size={15} /></button>
     </div>
-    {!compact && <div className="folio-scrape-review-counts" role="group" aria-label="刮削统计">
+    {!compact && <div className="folio-review-counts folio-scrape-review-counts" role="group" aria-label="刮削统计">
       {states.map(({ value, label, count }) => <button key={value} type="button" aria-pressed={filters.status === value}
         disabled={busy} onClick={() => change({ status: value })}>
         <span>{label}</span><strong>{count}</strong>
@@ -143,12 +143,12 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
     </div>}
     {data?.remote.cooldown_active ? <p className="folio-media-hint" role="status">远端请求冷却中，约 {data.remote.cooldown_remaining_seconds} 秒后继续。等待中的自动刮削会让出请求额度。</p> : null}
     {error ? <p className="folio-media-error" role="alert">{error}</p> : null}
-    <div className="folio-scrape-review-layout">
-      <section className="folio-scrape-review-list" aria-label="刮削作品清单" aria-busy={loading}>
+    <div className="folio-review-layout folio-scrape-review-layout">
+      <section className="folio-review-list folio-scrape-review-list" aria-label="刮削作品清单" aria-busy={loading}>
         <header><h2>{STATES[filters.status as keyof typeof STATES]}</h2>
           <span>{loading ? "读取中…" : total ? `${offset + 1}–${offset + (data?.result.length ?? 0)} / ${total} 部` : "0 部"}</span>
         </header>
-        <div className="folio-scrape-review-rows" ref={rows}>
+        <div className="folio-review-rows folio-scrape-review-rows" ref={rows}>
           {data?.result.map((row, index) => <button key={row.id} type="button" aria-pressed={selected?.id === row.id}
             disabled={busy || loading} onClick={() => { setSelected(row); setDetailOpen(true); }}>
             <span className="review-index">{offset + index + 1}</span>

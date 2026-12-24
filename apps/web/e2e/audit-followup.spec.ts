@@ -186,18 +186,19 @@ test("手机单部编辑选作品后直接到编辑区，批量复选保持在�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#governance");
+  await page.getByRole("button", { name: "作品列表", exact: true }).click();
   const entry = page.locator(".folio-governance-queue-card-body").nth(1);
   await expect(entry).toBeVisible();
   await entry.click();
   await expect(page.locator(".folio-governance-work-copy > h2")).toBeInViewport();
-  expect(await page.locator(".folio-scroll").evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator(".folio-governance-queue")).toBeHidden();
   await page.getByRole("button", { name: "进入批量", exact: true }).click();
-  const selection = page.locator(".folio-governance-queue-check input");
+  const selection = page.locator(".is-bulk .folio-governance-queue-card-body");
   await selection.nth(0).scrollIntoViewIfNeeded();
   const before = await page.locator(".folio-scroll").evaluate(node => node.scrollTop);
-  await selection.nth(0).check();
-  await selection.nth(1).check();
-  await expect(page.locator(".folio-governance-queue-check input:checked")).toHaveCount(2);
+  await selection.nth(0).click();
+  await selection.nth(1).click();
+  await expect(page.locator(".is-bulk .folio-governance-queue-card-body[aria-pressed=true]")).toHaveCount(2);
   expect(await page.locator(".folio-scroll").evaluate(node => node.scrollTop)).toBe(before);
 });
 

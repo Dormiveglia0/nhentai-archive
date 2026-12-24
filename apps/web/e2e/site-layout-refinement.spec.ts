@@ -93,7 +93,7 @@ for (const width of [1440, 390]) test.describe(width + ' 页面完善', () => {
     await page.route('**/api/works/*/governance', async route => { await held; await route.continue(); });
     try {
       await page.goto('/#governance');
-      await expect(page.locator('.folio-governance-queue-list')).toBeVisible();
+      if (width > 860) await expect(page.locator('.folio-governance-queue-list')).toBeVisible();
       await expect(page.getByText('正在读取作品元数据…', {exact:true})).toBeVisible();
       await expect(page.locator('.folio-governance-source')).toHaveCount(0);
       await expect(page.getByText('选择一部作品', {exact:true})).toHaveCount(0);
@@ -102,7 +102,8 @@ for (const width of [1440, 390]) test.describe(width + ' 页面完善', () => {
       await expect(page.locator('.folio-governance-source')).toHaveCount(1);
       await page.getByRole('button', {name:'进入批量',exact:true}).click();
       await expect(page.locator('.folio-governance-source')).toHaveCount(0);
-      if(width===1440) expect((await page.locator('.folio-governance-editor').boundingBox())!.width).toBeGreaterThan(800);
+      await expect(page.locator('.folio-governance-queue-list')).toBeVisible();
+      expect(await page.locator('.folio-governance-editor').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     } finally { release(); }
   });
   test('弹窗保持到远端详情开始过渡，进入与返回不横甩页面', async ({page,request}) => {

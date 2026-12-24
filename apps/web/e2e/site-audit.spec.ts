@@ -82,7 +82,9 @@ test("全站同类控件的指示条连续滑动，跨项不加载中间页面",
   await slide(page, '.reader-mode-choice', 1);
   await page.goto('/#governance');
   await expect(page.locator('.folio-governance-queue-filters')).toBeVisible();
-  await slide(page, '.folio-governance-queue-filters', 4);
+  const approved = page.locator('.folio-governance-queue-filters button').nth(4);
+  await approved.click();
+  await expect(approved).toHaveAttribute("aria-pressed", "true");
 });
 
 for (const width of [1440, 390]) test(`${width}px 库详情完整显示真实横向封面，读取失败可重新加载`, async ({ page, request }) => {

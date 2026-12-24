@@ -31,7 +31,7 @@
 | 发现 | `discover/DiscoverPage.tsx`、`useDiscoverState.ts`、`discoverState.ts`、`DiscoverToolbar.tsx`、`DiscoverFeed.tsx`、`PopularFan.tsx` | `DiscoverPage.css` 与共享发现规则；作品/更新/订阅三项常驻；作品全宽展示，无更新侧栏。筛选保存不能覆盖更新或订阅链接 |
 | 远端详情 `#gallery/{id}` | `discover/GalleryDetailPage.tsx`、`gallery/useGalleryDetail.ts`、`gallery/*` | `gallery/*.css`；作品信息、标签、预览和相关推荐；保留独立详情构图 |
 | 订阅与更新 | `subscriptions/CreatorSubscribeButton.tsx`、`SubscriptionsPanel.tsx`、`SubscriptionUpdates.tsx`、`useSubscriptionUpdates.ts` | `settings/NotificationSection.css`；作者/社团订阅、4部近期作品、未读、已读；发现页更新标签附未读数量，顶部无额外入口。保留原始日文标题精确匹配的语言预览折叠 |
-| 整理 | `governance/GovernancePage.tsx`、`MetadataEditor.tsx`、`useGovernanceState.ts`、`DictionaryFieldInput.tsx`、`SourceRenameControl.tsx` | `GovernancePage.css`、`GovernanceEditor.css`；作品整理/刮削审批子视图；服务端搜索、分类与每页30部，查询和页码保存在链接中；统一重命名入口、多源选择与固定扩展名；字段/远端刮削、作者/社团/原作/角色/内容标签词典补全、多语言、核对及回写 |
+| 整理 | `governance/GovernancePage.tsx`、`MetadataEditor.tsx`、`useGovernanceState.ts`、`DictionaryFieldInput.tsx`、`SourceRenameControl.tsx` | `GovernancePage.css`、`GovernanceEditor.css`；作品整理与刮削审批共用 `ReviewWorkspace.css` 的搜索栏、分类统计、等高双栏与清单，保存栏吸附在右栏底部；服务端搜索、分类与每页30部，查询和页码保存在链接中；统一重命名入口、多源选择与固定扩展名；字段/远端刮削、作者/社团/原作/角色/内容标签词典补全、多语言、核对及回写 |
 | 词典 | `dictionary/DictionaryPage.tsx`、`useDictionaryState.ts`、其子组件 | `DictionaryPage.css`、`DictionaryEditor.css` 与共享规则；搜索、候选、影响预览、应用、批量处理 |
 | 队列 | `tasks/TasksPage.tsx`、`useTasksState.ts`、其子组件 | `TasksPage.css`、共享任务规则；状态筛选、日志、暂停/恢复/取消/重试/删除 |
 | 文件 | `files/FilesPage.tsx`、`useFilesState.ts`、`FileList.tsx`、`FileDetailPanel.tsx`、`FileDeleteDialog.tsx`、`MetadataPanel.tsx`、`DerivedFilesPanel.tsx`、`MigrationPanel.tsx` | `FilesPage.css`、`MetadataPanel.css`；媒体库/文件/元数据/派生文件/迁移五个视图；本地资料查看与导出、恢复/清理预览、实际派生文件查看/下载、本页全选与批量清理，以及复制/移动迁移 |

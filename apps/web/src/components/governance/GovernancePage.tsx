@@ -1,6 +1,6 @@
 import { confirmAction } from "../folio/ui/confirmAction";
 import { useCompactWorkspace } from "../folio/useCompactWorkspace";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { MetadataScrapePanel } from "../library/MetadataScrapePanel";
 import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, ListChecks, PenLine } from "lucide-react";
 
@@ -8,13 +8,14 @@ import { FadeIn, SlidingIndicator, usePrefersReducedMotion } from "../../lib/mot
 import { FolioEmptyState } from "../folio/ui/FolioPrimitives";
 import { GovernanceActionBar } from "./GovernanceActionBar";
 import { GovernanceBulkBar } from "./GovernanceBulkBar";
-import { GovernanceQueueRail } from "./GovernanceQueueRail";
+import { GovernanceFilters, GovernanceQueueRail } from "./GovernanceQueueRail";
 import { GovernanceReviewPanel } from "./GovernanceReviewPanel";
 import { GovernanceSourceRail } from "./GovernanceSourceRail";
 import { GovernanceTagBoard } from "./GovernanceTagBoard";
 import { GovernanceWorkHeader } from "./GovernanceWorkHeader";
 import { MetadataEditor } from "./MetadataEditor";
 import { useGovernanceState } from "./useGovernanceState";
+import "./ReviewWorkspace.css";
 import "./GovernancePage.css";
 import "./GovernanceEditor.css";
 
@@ -44,19 +45,27 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
   const gov = useGovernanceState(initialWorkId);
   const [panel, setPanel] = useState("fields");
   const [focused, setFocused] = useState(false);
-  const listPosition = useRef(0);
   const compact = useCompactWorkspace();
   const [showList, setShowList] = useState(false);
   const overview = compact && (showList || !gov.selectedId) && !gov.bulkMode;
   const results = gov.queue?.result ?? [];
   const position = results.findIndex(item => item.work.id === gov.selectedId);
 
+  const [scrapeBusy, setScrapeBusy] = useState(false);
+  const queueProps = {
+    bulkMode: gov.bulkMode,
+    filters: gov.filters,
+    loading: gov.loading || scrapeBusy || gov.bulkBusy || gov.saving,
+    onChange: async (next: Partial<typeof gov.filters>) => {
+      if (gov.changedFields.length && !await confirmAction("更换筛选会放弃未保存的修改，继续吗？", "放弃修改")) return;
+      gov.changeQueue(next);
+    },
+  };
   function returnToQueue() {
     setShowList(true);
     setFocused(false);
-    requestAnimationFrame(() => document.querySelector(".folio-scroll")?.scrollTo({ top: listPosition.current }));
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.folio-governance-queue [aria-pressed=true]')?.focus({ preventScroll: true }));
   }
-  const [scrapeBusy, setScrapeBusy] = useState(false);
   const reduced = usePrefersReducedMotion();
   function navigateToPanel(section: "fields" | "tags") {
     setPanel(section);
@@ -68,10 +77,13 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
   async function selectWork(id: number) {
     if (gov.bulkMode) { gov.toggleSelected(id); return; }
     if (id !== gov.selectedId && gov.changedFields.length && !await confirmAction("切换作品将放弃未保存的字段修改，继续吗？", "放弃修改")) return;
-    if (overview) listPosition.current = document.querySelector(".folio-scroll")?.scrollTop ?? 0;
     setShowList(false);
     gov.selectWork(id);
-    if (overview || focused) document.querySelector(".folio-scroll")?.scrollTo({ top: 0 });
+    const editor = document.querySelector(".folio-governance-editor");
+    const scroll = editor?.closest(".folio-scroll");
+    if (!compact && editor && scroll && editor.getBoundingClientRect().top < scroll.getBoundingClientRect().top) {
+      editor.scrollIntoView({ block: "start" });
+    }
     if (compact) {
       window.requestAnimationFrame(() => document.querySelector(".folio-governance-editor")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" }));
     }
@@ -95,33 +107,22 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
       {gov.loading && !gov.queue ? <div className="folio-governance-loading" role="status">正在读取整理队列…</div> : null}
 
       {gov.queue ? (
-        <div className={gov.bulkMode ? "folio-governance-workspace is-bulk" : "folio-governance-workspace"} data-overview={overview} data-focused={!overview && focused && !gov.bulkMode && Boolean(gov.selectedId)}>
-          <GovernanceQueueRail
-            overview={overview}
-            blurCovers={blurCovers}
-            onBulk={gov.toggleBulkMode}
-            queue={gov.queue}
-            selectedId={gov.selectedId}
-            onSelect={selectWork}
-            bulkMode={gov.bulkMode}
-            selectedIds={gov.selectedIds}
-            onToggleSelected={gov.toggleSelected}
-            filters={gov.filters}
-            onChange={async next => {
-              if (gov.changedFields.length && !await confirmAction("更换筛选会放弃未保存的修改，继续吗？", "放弃修改")) return;
-              gov.changeQueue(next);
-            }}
-            loading={gov.loading}
-          />
+        <>
+          {(!compact || overview || gov.bulkMode) && <GovernanceFilters {...queueProps} compact={compact}
+            queue={gov.queue} onBulk={gov.toggleBulkMode} />}
+          <div className={`folio-review-layout folio-governance-workspace${gov.bulkMode ? " is-bulk" : ""}`}
+            data-overview={overview} data-focused={!compact && focused && !gov.bulkMode && Boolean(gov.selectedId)}>
+          <GovernanceQueueRail {...queueProps} overview={overview} blurCovers={blurCovers}
+            queue={gov.queue} selectedId={gov.selectedId} onSelect={selectWork} selectedIds={gov.selectedIds} />
 
           {!overview && <section className="folio-governance-editor" aria-label={gov.bulkMode ? "批量编辑区" : "单部编辑区"}>
             <header className="folio-governance-modebar">
             {!gov.bulkMode && <div className="review-traverse">
               {compact && <button type="button" onClick={returnToQueue}><ArrowLeft size={16}/>作品列表</button>}
               {position >= 0 && <>
-                <button type="button" aria-label="上一部待核对作品" disabled={!position || scrapeBusy} onClick={() => selectWork(results[position - 1].work.id)}><ChevronLeft size={16}/></button>
+                <button type="button" aria-label="上一部待核对作品" disabled={!position || queueProps.loading} onClick={() => selectWork(results[position - 1].work.id)}><ChevronLeft size={16}/></button>
                 <span>{position + 1} / {results.length}</span>
-                <button type="button" aria-label="下一部待核对作品" disabled={position === results.length - 1 || scrapeBusy} onClick={() => selectWork(results[position + 1].work.id)}><ChevronRight size={16}/></button>
+                <button type="button" aria-label="下一部待核对作品" disabled={position === results.length - 1 || queueProps.loading} onClick={() => selectWork(results[position + 1].work.id)}><ChevronRight size={16}/></button>
               </>}
             </div>}
               <div>
@@ -131,14 +132,7 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
                   </button>
                 ) : <strong>{gov.bulkMode ? "批量编辑" : ""}</strong>}
               </div>
-              <button
-                className={gov.bulkMode ? "folio-filter-toggle is-active" : "folio-filter-toggle"}
-                type="button"
-                aria-pressed={gov.bulkMode}
-                onClick={gov.toggleBulkMode}
-              >
-                {gov.bulkMode ? "退出批量" : "进入批量"}
-              </button>
+              {compact && !gov.bulkMode && <button type="button" className="folio-filter-toggle" onClick={gov.toggleBulkMode}>进入批量</button>}
             </header>
 
             {gov.bulkMode ? (
@@ -235,9 +229,8 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
               </>
             )}
           </section>}
-
-
-        </div>
+          </div>
+        </>
       ) : null}
     </div>
   );
