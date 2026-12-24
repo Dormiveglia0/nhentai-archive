@@ -169,7 +169,7 @@ class QBittorrentClient:
         download_path: str | None = None,
         category: str | None = None,
         tags: str = "",
-    ) -> None:
+    ) -> str | None:
         if not torrent_bytes and not magnet_url:
             raise QBittorrentError(400, "缺少种子文件或磁力链接")
         data: dict[str, str] = {
@@ -190,8 +190,25 @@ class QBittorrentClient:
             data["urls"] = magnet_url
         response = self._request("POST", "/api/v2/torrents/add", data=data, files=files)
         text = response.text.strip()
-        if text and text.lower() != "ok.":
-            raise QBittorrentError(502, f"qBittorrent 添加种子失败：{text}")
+        if not text or text.lower() == "ok.":
+            return None
+        if text.startswith("{"):
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            if isinstance(payload, dict):
+                added_ids = payload.get("added_torrent_ids")
+                success_count = int(payload.get("success_count") or 0)
+                pending_count = int(payload.get("pending_count") or 0)
+                failure_count = int(payload.get("failure_count") or 0)
+                if success_count > 0 or pending_count > 0 or (isinstance(added_ids, list) and added_ids):
+                    if isinstance(added_ids, list) and added_ids and isinstance(added_ids[0], str):
+                        return added_ids[0].strip().lower() or None
+                    return None
+                if failure_count == 0:
+                    return None
+        raise QBittorrentError(502, f"qBittorrent 添加种子失败：{text}")
 
     def torrent_info(self, torrent_hash: str) -> dict[str, Any] | None:
         rows = self._request("GET", "/api/v2/torrents/info", params={"hashes": torrent_hash.lower()}).json()

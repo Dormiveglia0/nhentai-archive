@@ -233,10 +233,23 @@
   gap: 10px;
 }
 
-.folio-gallery-manage-actions {
+:is(.folio-gallery-read-actions, .folio-gallery-manage-actions):has(> :nth-child(3)) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.folio-gallery-manage-actions {
   padding-top: 12px;
   border-top: 1px solid var(--atelier-border);
+}
+
+@media (max-width: 520px) {
+  .folio-gallery-read-actions:has(> :nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .folio-gallery-read-actions:has(> :nth-child(3)) > .is-primary {
+    grid-column: 1 / -1;
+  }
 }
 
 .folio-gallery-actions .folio-work-delete-inline-error {

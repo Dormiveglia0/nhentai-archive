@@ -405,7 +405,7 @@ class EhentaiImportService:
                 },
             )
 
-            self.qb.add_torrent(
+            added_hash = self.qb.add_torrent(
                 torrent_bytes=torrent_bytes,
                 magnet_url=None if torrent_bytes else chosen.get("magnet_url"),
                 save_path=host_handoff_dir,
@@ -413,6 +413,9 @@ class EhentaiImportService:
                 category=self.qb.category,
                 tags=f"nh-archive,eh-{gid}",
             )
+            if added_hash and added_hash != qb_hash:
+                qb_hash = added_hash
+                self.jobs.merge_target(job_id, {"qb_hash": qb_hash})
             self.jobs.log(
                 job_id,
                 "info",

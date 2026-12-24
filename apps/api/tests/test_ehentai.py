@@ -756,6 +756,29 @@ def test_qbittorrent_settings_api_key_auth_and_verify_handoff(tmp_path: Path):
     assert exc_info.value.status_code == 401
     assert "API Key" in exc_info.value.message
 
+    # qBittorrent v5.2+ JSON response on /api/v2/torrents/add succeeds and returns added torrent hash.
+    def add_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v2/torrents/add":
+            return httpx.Response(
+                200,
+                json={
+                    "added_torrent_ids": ["d0bcba1d5164dc7309f775b8c4b5f65d63668e26"],
+                    "failure_count": 0,
+                    "pending_count": 0,
+                    "success_count": 1,
+                },
+            )
+        return httpx.Response(404)
+
+    add_http = httpx.Client(transport=httpx.MockTransport(add_handler))
+    with patch.object(qb_client, "_client", return_value=add_http):
+        added_id = qb_client.add_torrent(
+            torrent_bytes=b"d8:announce1:xe",
+            save_path="/host/rclone",
+        )
+    add_http.close()
+    assert added_id == "d0bcba1d5164dc7309f775b8c4b5f65d63668e26"
+
     # Clearing API key marks qBittorrent not configured & not ready.
     cleared = svc.patch({"qbittorrent": {"clear_api_key": True}})
     assert cleared["qbittorrent"]["api_key_configured"] is False
