@@ -7,6 +7,7 @@ import { duration, ease, usePointerKinetic, usePrefersReducedMotion } from "../.
 import { pageHref } from "../../../lib/navigation";
 import { AmbientCover } from "../../folio/ui/AmbientCover";
 import { WorkDeleteAction } from "../../folio/ui/WorkDeleteAction";
+import { EhentaiDownloadDialog } from "./EhentaiDownloadDialog";
 import { formatUploadDate } from "./galleryDetailModel";
 import "./GalleryHero.css";
 import { RemoteReplaceAction } from "../../library/RemoteReplaceAction";
@@ -35,6 +36,7 @@ export function GalleryHero({
   queued,
   readHref,
   onEnqueue,
+  onQueuedNotice,
   onDeleted,
 }: {
   detail: GalleryDetail;
@@ -44,9 +46,11 @@ export function GalleryHero({
   queued: boolean;
   readHref: string;
   onEnqueue: () => void;
+  onQueuedNotice?: (message: string) => void;
   onDeleted: () => void;
 }) {
   const isEh = detail.remote === "ehentai";
+  const [ehDownloadOpen, setEhDownloadOpen] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const coverTilt = usePointerKinetic<HTMLDivElement>({ maxTilt: 7 });
   const { src, onError } = useCoverSource(detail);
@@ -119,12 +123,23 @@ export function GalleryHero({
                 <span>{detail.imported ? "阅读本地" : "在线阅读"}</span>
               </a>
               {isEh ? (
-                detail.external_url ? (
-                  <a href={detail.external_url} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink size={16} />
-                    <span>在原站打开</span>
-                  </a>
-                ) : null
+                <>
+                  {detail.imported && detail.work_id ? (
+                    <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id, remote: "ehentai", token: detail.remote_token })}>
+                      <BookOpen size={16} />阅读远端
+                    </a>
+                  ) : (
+                    <button type="button" onClick={() => setEhDownloadOpen(true)}>
+                      <Download size={16} /><span>下载入库</span>
+                    </button>
+                  )}
+                  {detail.external_url ? (
+                    <a href={detail.external_url} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink size={16} />
+                      <span>在原站打开</span>
+                    </a>
+                  ) : null}
+                </>
               ) : detail.imported && detail.work_id ? (
                 <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id })}>
                   <BookOpen size={16} />阅读远端
@@ -136,19 +151,29 @@ export function GalleryHero({
                 </button>
               )}
             </div>
-            {!isEh && detail.imported && detail.work_id ? (
+            {detail.imported && detail.work_id ? (
               <div className="folio-gallery-manage-actions">
                 <a href={pageHref({ name: "governance", workId: detail.work_id })}>
                   <PenTool size={16} />
                   <span>编辑信息</span>
                 </a>
-                <RemoteReplaceAction workId={detail.work_id} />
+                {!isEh ? <RemoteReplaceAction workId={detail.work_id} /> : null}
                 <WorkDeleteAction workId={detail.work_id} title={title} onDeleted={onDeleted} />
               </div>
             ) : null}
           </div>
         </m.div>
       </div>
+      {isEh && ehDownloadOpen && detail.remote_token ? (
+        <EhentaiDownloadDialog
+          gid={detail.gallery_id}
+          token={detail.remote_token}
+          title={title}
+          pageCount={detail.page_count}
+          onQueued={(msg) => onQueuedNotice?.(msg)}
+          onClose={() => setEhDownloadOpen(false)}
+        />
+      ) : null}
     </section>
   );
 }

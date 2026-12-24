@@ -628,6 +628,34 @@ class DictionaryService:
             )
         return {"linked": len(remote_ids), "removed": max(0, cursor.rowcount)}
 
+    def sync_ehentai_work_tags(self, work_id: int, tags: list[dict[str, Any]], conn=None) -> dict[str, int]:
+        fetch = (lambda sql, params: conn.execute(sql, params).fetchall()) if conn is not None else self.db.fetchall
+        execute = conn.execute if conn is not None else self.db.execute
+        protected = {"tag" if row["field"] == "tags" else row["field"] for row in fetch(
+            "SELECT field FROM work_metadata WHERE work_id=? AND source IN ('manual','current') AND field IN ('artist','group','parody','character','language','tags')", (work_id,))}
+        filtered = [tag for tag in tags if tag.get("type") not in protected and (tag.get("name") or tag.get("slug"))]
+        removed = max(0, execute("DELETE FROM work_tags WHERE work_id = ? AND source = 'ehentai'", (work_id,)).rowcount)
+        linked = 0
+        seen: set[tuple[str, str]] = set()
+        for tag in filtered:
+            tag_type = str(tag.get("type") or "tag")
+            name = str(tag.get("name") or tag.get("slug") or "").strip()
+            slug = str(tag.get("slug") or name).strip()
+            key = (tag_type, name.lower())
+            if not name or key in seen:
+                continue
+            seen.add(key)
+            dictionary = self._dictionary_for_tag({"type": tag_type, "name": name, "slug": name}, conn)
+            execute(
+                """
+                INSERT INTO work_tags (work_id, remote_tag_id, dictionary_id, tag_type, remote_name, remote_slug, source)
+                VALUES (?, NULL, ?, ?, ?, ?, 'ehentai')
+                """,
+                (work_id, dictionary["id"] if dictionary else None, tag_type, name, slug),
+            )
+            linked += 1
+        return {"linked": linked, "removed": removed}
+
     def cache_remote_tag(self, payload: dict[str, Any]) -> None:
         remote_id = payload.get("id")
         if remote_id is None:

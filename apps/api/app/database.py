@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS works (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   remote TEXT,
   remote_gallery_id INTEGER UNIQUE,
+  ehentai_gid INTEGER,
+  ehentai_token TEXT,
   media_id TEXT,
   title TEXT NOT NULL,
   title_japanese TEXT,
@@ -574,6 +576,9 @@ class Database:
                 WHERE enabled = 1 AND removed_at IS NULL""")
         works_columns = _table_columns(conn, "works")
         _add_column_if_missing(conn, "works", works_columns, "favorite", "INTEGER NOT NULL DEFAULT 0")
+        _add_column_if_missing(conn, "works", works_columns, "ehentai_gid", "INTEGER")
+        _add_column_if_missing(conn, "works", works_columns, "ehentai_token", "TEXT")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_works_ehentai_gid ON works(ehentai_gid) WHERE ehentai_gid IS NOT NULL")
         if "metadata_gallery_id" not in works_columns:
             _add_column_if_missing(conn, "works", works_columns, "metadata_gallery_id", "INTEGER")
             conn.execute("UPDATE works SET metadata_gallery_id = remote_gallery_id")

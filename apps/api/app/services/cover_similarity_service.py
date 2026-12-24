@@ -88,3 +88,25 @@ class CoverSimilarityService:
             return {'status': 'unavailable', 'score': None, 'reason': '远端封面暂时无法比对'}
         except (OSError, ValueError, Image.DecompressionBombError):
             return {'status': 'unavailable', 'score': None, 'reason': '封面不可用或无法安全解码'}
+
+    def compare_url(self, cover_path, url, fetch_bytes):
+        if not url:
+            return {'status': 'unavailable', 'score': None, 'reason': '远端没有可用封面'}
+        try:
+            source = Path(cover_path or '')
+            local = source.resolve()
+            if self.covers_dir not in local.parents or source.is_symlink():
+                raise ValueError('本地封面不可用')
+            info = local.stat()
+            left = local_fingerprint(str(local), info.st_size, info.st_mtime_ns)
+            body = fetch_bytes(url)
+            if not body or len(body) > MAX_IMAGE_BYTES:
+                raise ValueError('远端封面文件过大或不可用')
+            right = fingerprint(BytesIO(body))
+            return compare_fingerprints(left, right)
+        except NhentaiApiError as exc:
+            if exc.status_code == 429:
+                raise
+            return {'status': 'unavailable', 'score': None, 'reason': '远端封面暂时无法比对'}
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return {'status': 'unavailable', 'score': None, 'reason': '封面不可用或无法安全解码'}

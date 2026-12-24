@@ -147,6 +147,7 @@ class EhentaiDiscoverService:
         except (TypeError, ValueError):
             posted = None
 
+        work = self.db.fetchone("SELECT id FROM works WHERE ehentai_gid = ?", (gid,))
         return {
             "remote": "ehentai",
             "gallery_id": gid,
@@ -169,9 +170,10 @@ class EhentaiDiscoverService:
             "page_count": page_count,
             "pages": pages,
             "favorites": int(catalog.get("favorites") or 0),
+            "torrents": meta.get("torrents") or [],
             "related": [],
-            "imported": False,
-            "work_id": None,
+            "imported": work is not None,
+            "work_id": int(work["id"]) if work else None,
         }
 
     def open_media(self, url: str):
@@ -202,6 +204,7 @@ class EhentaiDiscoverService:
         if not raw_items:
             return []
         dict_lookup = self._load_dictionary_map(raw_items)
+        imported_ids = self._imported_work_ids(raw_items)
         mapped: list[dict[str, Any]] = []
         for meta in raw_items:
             gid = int(meta["gid"])
@@ -223,6 +226,7 @@ class EhentaiDiscoverService:
             except (TypeError, ValueError):
                 posted = None
             tags = self._apply_dictionary(parse_ehentai_tags(meta.get("tags") or []), category, dict_lookup)
+            work_id = imported_ids.get(gid)
             mapped.append(
                 {
                     "remote": "ehentai",
@@ -246,11 +250,24 @@ class EhentaiDiscoverService:
                     "tag_ids": [tag["id"] for tag in tags],
                     "tags": tags,
                     "blacklisted": False,
-                    "imported": False,
-                    "work_id": None,
+                    "imported": work_id is not None,
+                    "work_id": work_id,
                 }
             )
         return mapped
+
+    def _imported_work_ids(self, raw_items: list[dict[str, Any]]) -> dict[int, int]:
+        gids = list(dict.fromkeys(int(item["gid"]) for item in raw_items if item.get("gid") is not None))
+        if not gids:
+            return {}
+        placeholders = ",".join("?" for _ in gids)
+        return {
+            int(row["ehentai_gid"]): int(row["id"])
+            for row in self.db.fetchall(
+                f"SELECT id, ehentai_gid FROM works WHERE ehentai_gid IN ({placeholders})",
+                tuple(gids),
+            )
+        }
 
     def _build_tags_with_dictionary(self, raw_tags: list[str], category: str) -> list[dict[str, Any]]:
         parsed = parse_ehentai_tags(raw_tags)

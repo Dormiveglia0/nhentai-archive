@@ -70,13 +70,14 @@ export function GalleryDetailPage({ galleryId, remote = "nhentai", token, return
             importing={gallery.importing}
             queued={gallery.queued}
             readHref={
-              gallery.detail.remote === "ehentai"
-                ? pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id, remote: "ehentai", token: gallery.detail.remote_token })
-                : gallery.detail.imported && gallery.detail.work_id
-                  ? pageHref({ name: "reader", workId: gallery.detail.work_id })
+              gallery.detail.imported && gallery.detail.work_id
+                ? pageHref({ name: "reader", workId: gallery.detail.work_id })
+                : gallery.detail.remote === "ehentai"
+                  ? pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id, remote: "ehentai", token: gallery.detail.remote_token })
                   : pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id, remote: "nhentai" })
             }
             onEnqueue={() => void gallery.enqueue()}
+            onQueuedNotice={gallery.notify}
             onDeleted={gallery.reload}
           />
           <GalleryTags detail={gallery.detail} />

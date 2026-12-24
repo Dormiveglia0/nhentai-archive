@@ -30,6 +30,7 @@ export function statusLabel(status: Job["status"]) {
 export function jobTypeLabel(type: string) {
   const labels: Record<string, string> = {
     remote_import: "远端下载",
+    ehentai_import: "E-Hentai 下载",
     bulk_export: "批量导出",
     library_scan: "扫描库",
     archive_cache: "阅读缓存",
@@ -43,6 +44,7 @@ export function jobTypeLabel(type: string) {
 export function jobTypeDescription(type: string) {
   const labels: Record<string, string> = {
     remote_import: "从远端存储下载并解析入库",
+    ehentai_import: "下载 E-Hentai 作品、打包 CBZ 并迁移至媒体库，自动清理残留",
     bulk_export: "打包多部作品为可下载合集（临时产物·下载即删）",
     library_scan: "扫描目录变化并更新作品索引",
     archive_cache: "下载作品归档以供本地阅读",
@@ -66,6 +68,13 @@ export function stageLabel(stage: string) {
     fetching_gallery: "获取作品信息",
     requesting_download_url: "请求下载地址",
     downloading_cbz: "下载 CBZ",
+    downloading_pages: "逐页下载",
+    qb_submitting: "推送至 qBittorrent",
+    qb_metadata: "等待种子元数据",
+    qb_downloading: "qBittorrent 下载中",
+    qb_moving: "等待移入交接目录",
+    packaging_cbz: "校验与打包 CBZ",
+    cleaning_up: "清理临时与残留",
     caching_archive: "缓存归档",
     verifying_archive: "校验归档",
     scanning: "扫描目录",
@@ -103,6 +112,14 @@ export function targetLabel(job: Job) {
     const ingested = numberTarget(job, "ingested") ?? 0;
     return job.status === "completed" ? `已入库 ${ingested} 个` : `${ingested}/${total} 个`;
   }
+  if (job.type === "ehentai_import") {
+    const gid = numberTarget(job, "gallery_id");
+    const workId = numberTarget(job, "work_id");
+    const mode = job.target.mode === "qbittorrent" ? "qBittorrent" : "内置直下";
+    if (gid && workId && job.target.already_imported) return `EH #${gid} · 已入库 Work ${workId}`;
+    if (gid && workId) return `EH #${gid} · ${mode} · Work ${workId}`;
+    if (gid) return `EH #${gid} · ${mode}`;
+  }
   const galleryId = numberTarget(job, "gallery_id");
   const workId = numberTarget(job, "work_id");
   const alreadyImported = Boolean(job.target.already_imported);
@@ -115,7 +132,7 @@ export function targetLabel(job: Job) {
 export function canRetry(job: Job) {
   if (job.status !== "failed") return false;
   if (job.type === "bulk_export") return true;
-  if (["library_scan", "archive_cache", "library_migration", "reader_verify", "metadata_scrape"].includes(job.type)) return true;
+  if (["library_scan", "archive_cache", "library_migration", "reader_verify", "metadata_scrape", "ehentai_import"].includes(job.type)) return true;
   return job.type === "remote_import" && Boolean(numberTarget(job, "gallery_id"));
 }
 
@@ -187,7 +204,7 @@ export function formatTime(value?: string | null) {
 
 export function formatDurationHint(job: Job) {
   if (job.retry_after && job.status === "failed") return `约 ${job.retry_after} 秒后可重试`;
-  if (job.stage === "downloading_cbz" || job.stage === "caching_archive" || job.stage === "verifying_archive") {
+  if (job.stage === "downloading_cbz" || job.stage === "qb_downloading" || job.stage === "qb_moving" || job.stage === "caching_archive" || job.stage === "verifying_archive") {
     const bytes = job.progress.total > 0
       ? `${formatBytes(job.progress.current)} / ${formatBytes(job.progress.total)}`
       : `已下载 ${formatBytes(job.progress.current)}`;

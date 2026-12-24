@@ -94,3 +94,8 @@ def clear_ehentai_cache():
 @router.get("/ehentai/runtime")
 def ehentai_runtime_stats():
     return services.ehentai_client.runtime_stats()
+
+
+@router.post("/qbittorrent/verify")
+def verify_qbittorrent():
+    return services.settings_service.verify_qbittorrent()

@@ -876,10 +876,19 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
     transition: none;
   }
 }
+.folio-discover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
 .folio-discover-tabs {
-  display:flex;
-  margin-bottom:24px;
-  gap:6px;
+  display: flex;
+  margin-bottom: 0;
+  gap: 6px;
 }
 
 .folio-discover-tabs button {
@@ -889,11 +898,11 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
-  min-width: 124px;
-  padding: 0 20px;
+  min-height: 44px;
+  min-width: 112px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--folio-radius-control, 8px);
   color: var(--folio-muted);
   background: transparent;
   overflow: visible;
@@ -918,7 +927,7 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 }
 
 .folio-discover-tabs .folio-slide-indicator {
-  border-radius:inherit;
+  border-radius: inherit;
   background: var(--folio-red-soft);
 }
 
@@ -926,21 +935,20 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 .folio-discover-tabs b { min-width: 19px; color: var(--folio-red); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .folio-discover-source-bar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .folio-discover-source-switch {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: 3px;
+  border: 1px solid var(--folio-line);
   border-radius: var(--folio-radius-control, 8px);
-  background: var(--atelier-surface-input);
+  background: var(--folio-paper);
 }
 
 .folio-discover-source-switch button {
@@ -949,7 +957,8 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 34px;
+  gap: 6px;
+  min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-radius: calc(var(--folio-radius-control, 8px) - 2px);
@@ -957,6 +966,7 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
   color: var(--folio-muted);
   font-size: 13px;
   font-weight: 500;
+  letter-spacing: 0.01em;
   transition: color 160ms ease;
 }
 
@@ -965,8 +975,22 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 }
 
 .folio-discover-source-switch button.is-active {
-  color: var(--atelier-accent);
+  color: var(--folio-ink);
   font-weight: 600;
+}
+
+.folio-discover-source-dot {
+  position: relative;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.folio-discover-source-switch button.is-active .folio-discover-source-dot {
+  background: var(--folio-red);
 }
 
 .folio-discover-source-switch button > span:not(.folio-slide-indicator) {
@@ -977,13 +1001,16 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 .folio-discover-source-switch .folio-slide-indicator {
   border-radius: inherit;
   background: var(--folio-paper-bright);
-  box-shadow: 0 1px 2px rgba(23, 24, 21, 0.08);
+  box-shadow: 0 1px 3px rgba(23, 24, 21, 0.1), inset 0 0 0 1px var(--folio-line);
 }
 
 .folio-discover-source-meta {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--atelier-surface-input);
   color: var(--folio-muted);
   font-size: 12px;
   font-family: var(--number-face);
@@ -1037,4 +1064,11 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 600px) { .folio-discover-tabs button { min-width: 0; flex: 1; padding-inline: 4px; gap: 5px; font-size: 13px; } }
+@media (max-width: 600px) {
+  .folio-discover-head { gap: 10px; margin-bottom: 14px; }
+  .folio-discover-tabs { width: 100%; }
+  .folio-discover-tabs button { min-width: 0; flex: 1; padding-inline: 4px; gap: 5px; font-size: 13px; }
+  .folio-discover-source-bar { width: 100%; margin-left: 0; justify-content: space-between; }
+  .folio-discover-source-switch { flex: 1; }
+  .folio-discover-source-switch button { flex: 1; padding: 0 10px; }
+}

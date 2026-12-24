@@ -26,6 +26,14 @@ export function useSettingsState(
   const [ehPassHash, setEhPassHash] = useState("");
   const [ehIgneous, setEhIgneous] = useState("");
   const [ehProxyUrl, setEhProxyUrl] = useState("");
+  const [qbEnabled, setQbEnabled] = useState(false);
+  const [qbUrl, setQbUrl] = useState("");
+  const [qbUsername, setQbUsername] = useState("");
+  const [qbPassword, setQbPassword] = useState("");
+  const [qbCategory, setQbCategory] = useState("nh-archive");
+  const [qbTempPath, setQbTempPath] = useState("");
+  const [qbHandoffHostPath, setQbHandoffHostPath] = useState("");
+  const [qbHandoffContainerPath, setQbHandoffContainerPath] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
@@ -50,6 +58,14 @@ export function useSettingsState(
     setSettings(payload);
     setEhUseExhentai(Boolean(payload.ehentai?.use_exhentai));
     setEhProxyUrl(payload.ehentai?.proxy_url ?? "");
+    const qb = payload.qbittorrent;
+    setQbEnabled(Boolean(qb?.enabled));
+    setQbUrl(qb?.url ?? "");
+    setQbUsername(qb?.username ?? "");
+    setQbCategory(qb?.category ?? "nh-archive");
+    setQbTempPath(qb?.temp_path ?? "");
+    setQbHandoffHostPath(qb?.handoff_host_path ?? "");
+    setQbHandoffContainerPath(qb?.handoff_container_path ?? "");
     setBlurDefault(payload.privacy.blur_covers_default);
     onBlurCoversChange(payload.privacy.blur_covers_default);
     setReaderMode(payload.reader.default_mode);
@@ -88,6 +104,7 @@ export function useSettingsState(
         setEhMemberId("");
         setEhPassHash("");
         setEhIgneous("");
+        setQbPassword("");
         setDeeplKey("");
         setCurrentPassword("");
         setNewPassword("");
@@ -118,10 +135,21 @@ export function useSettingsState(
       if (nextProxy) ehPatch.proxy_url = nextProxy;
       else ehPatch.clear_proxy = true;
     }
+    const qbPatch: Record<string, unknown> = {
+      enabled: qbEnabled,
+      url: qbUrl.trim(),
+      username: qbUsername.trim(),
+      category: qbCategory.trim() || "nh-archive",
+      temp_path: qbTempPath.trim(),
+      handoff_host_path: qbHandoffHostPath.trim(),
+      handoff_container_path: qbHandoffContainerPath.trim(),
+    };
+    if (qbPassword) qbPatch.password = qbPassword;
     await execute(
       () => api.updateSettings({
         nhentai_api_key: apiKey.trim() || undefined,
         ehentai: ehPatch,
+        qbittorrent: qbPatch,
         privacy: { blur_covers_default: blurDefault },
         reader: { default_mode: readerMode },
         machine_translation: {
@@ -139,11 +167,12 @@ export function useSettingsState(
         setEhMemberId("");
         setEhPassHash("");
         setEhIgneous("");
+        setQbPassword("");
         setDeeplKey("");
         setMessage("设置已保存，运行态配置已更新。");
       },
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings?.ehentai?.proxy_url]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, qbCategory, qbEnabled, qbHandoffContainerPath, qbHandoffHostPath, qbPassword, qbTempPath, qbUrl, qbUsername, readerMode, settings?.ehentai?.proxy_url]);
 
   const clearKey = useCallback(async () => {
     await execute(
@@ -244,6 +273,31 @@ export function useSettingsState(
     );
   }, [execute, hydrate]);
 
+  const verifyQBittorrent = useCallback(async () => {
+    await execute(
+      async () => {
+        const result = await api.verifyQBittorrentSettings();
+        const payload = await api.settings();
+        return { result, payload };
+      },
+      ({ result, payload }) => {
+        hydrate(payload);
+        setMessage(result.message);
+      },
+    );
+  }, [execute, hydrate]);
+
+  const clearQBittorrentPassword = useCallback(async () => {
+    await execute(
+      () => api.updateSettings({ qbittorrent: { clear_password: true } }),
+      (payload) => {
+        hydrate(payload);
+        setQbPassword("");
+        setMessage("qBittorrent 密码已清除。");
+      },
+    );
+  }, [execute, hydrate]);
+
   const verifyTranslation = useCallback(async () => {
     await execute(
       async () => {
@@ -259,10 +313,11 @@ export function useSettingsState(
   }, [execute, hydrate]);
 
   const dirty = useMemo(() => {
-    if (!settings) return Boolean(apiKey.trim() || deeplKey.trim() || ehMemberId.trim() || ehPassHash.trim() || ehIgneous.trim());
+    if (!settings) return Boolean(apiKey.trim() || deeplKey.trim() || ehMemberId.trim() || ehPassHash.trim() || ehIgneous.trim() || qbPassword);
     const mt = settings.machine_translation;
     const defaults = settings.export.default_options;
     const eh = settings.ehentai;
+    const qb = settings.qbittorrent;
     return Boolean(
       apiKey.trim()
       || deeplKey.trim()
@@ -271,6 +326,14 @@ export function useSettingsState(
       || ehIgneous.trim()
       || ehUseExhentai !== Boolean(eh?.use_exhentai)
       || ehProxyUrl.trim() !== (eh?.proxy_url ?? "")
+      || qbEnabled !== Boolean(qb?.enabled)
+      || qbUrl.trim() !== (qb?.url ?? "")
+      || qbUsername.trim() !== (qb?.username ?? "")
+      || Boolean(qbPassword)
+      || (qbCategory.trim() || "nh-archive") !== (qb?.category ?? "nh-archive")
+      || qbTempPath.trim() !== (qb?.temp_path ?? "")
+      || qbHandoffHostPath.trim() !== (qb?.handoff_host_path ?? "")
+      || qbHandoffContainerPath.trim() !== (qb?.handoff_container_path ?? "")
       || blurDefault !== settings.privacy.blur_covers_default
       || readerMode !== settings.reader.default_mode
       || mtProvider !== (mt?.provider ?? "google_free")
@@ -281,7 +344,7 @@ export function useSettingsState(
       || exportDefaults.keep_json !== defaults.keep_json
       || exportDefaults.compress !== defaults.compress
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, qbCategory, qbEnabled, qbHandoffContainerPath, qbHandoffHostPath, qbPassword, qbTempPath, qbUrl, qbUsername, readerMode, settings]);
 
   return {
     settings,
@@ -299,6 +362,22 @@ export function useSettingsState(
     setEhIgneous,
     ehProxyUrl,
     setEhProxyUrl,
+    qbEnabled,
+    setQbEnabled,
+    qbUrl,
+    setQbUrl,
+    qbUsername,
+    setQbUsername,
+    qbPassword,
+    setQbPassword,
+    qbCategory,
+    setQbCategory,
+    qbTempPath,
+    setQbTempPath,
+    qbHandoffHostPath,
+    setQbHandoffHostPath,
+    qbHandoffContainerPath,
+    setQbHandoffContainerPath,
     currentPassword,
     setCurrentPassword,
     newPassword,
@@ -336,6 +415,8 @@ export function useSettingsState(
     verifyEhentai,
     clearEhentaiCache,
     clearEhentaiCookies,
+    verifyQBittorrent,
+    clearQBittorrentPassword,
   };
 }
 

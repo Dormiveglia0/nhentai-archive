@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
-from app.api.schemas import ReadingSessionPatch, ReadingSessionStart
+from app.api.schemas import EhentaiImportRequest, ReadingSessionPatch, ReadingSessionStart
 from app.api.shared import remote
 from app.container import services
 
@@ -229,6 +229,32 @@ def ehentai_gallery_page(gid: int, token: str, page: int, reader_retry: int = 0)
     if content_length:
         headers["Content-Length"] = content_length
     return StreamingResponse(iterator, media_type=media_type, headers=headers)
+
+
+@router.get("/ehentai/galleries/{gid}/{token}/torrents")
+def ehentai_gallery_torrents(gid: int, token: str):
+    torrents = remote(lambda: services.ehentai_client.gallery_torrents(gid, token))
+    return {
+        "gid": gid,
+        "token": token.strip().lower(),
+        "qbittorrent_ready": services.ehentai_imports._qb_ready_for_download(),
+        "result": torrents,
+    }
+
+
+@router.post("/ehentai/galleries/{gid}/{token}/import")
+def ehentai_gallery_import(gid: int, token: str, payload: EhentaiImportRequest | None = None):
+    req = payload or EhentaiImportRequest()
+    try:
+        return services.ehentai_imports.enqueue(
+            gid,
+            token,
+            mode=req.mode,
+            torrent_hash=req.torrent_hash,
+            library_id=req.library_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/ehentai/galleries/{gid}/{token}")

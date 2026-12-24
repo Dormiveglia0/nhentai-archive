@@ -169,6 +169,8 @@ export type Work = {
   id: number;
   remote?: string;
   remote_gallery_id?: number;
+  ehentai_gid?: number | null;
+  ehentai_token?: string | null;
   title: string;
   title_japanese?: string;
   pretty_title?: string;
@@ -580,6 +582,8 @@ export type GovernanceBulkResult = {
 export type MetadataRefreshSource = "remote_id" | "web" | "manual_id" | "fuzzy" | "image";
 
 export type MetadataRefreshMatch = {
+  remote?: RemoteSource;
+  remote_token?: string | null;
   gallery_id: number;
   title: string;
   title_japanese?: string | null;
@@ -1202,6 +1206,33 @@ export type EhentaiVerifyResult = {
   message: string;
 };
 
+export type EhentaiTorrent = {
+  hash: string;
+  name: string;
+  size_text: string;
+  size_bytes: number;
+  seeds: number;
+  peers: number;
+  downloads: number;
+  posted: string;
+  uploader: string;
+  torrent_url: string;
+  magnet_url: string;
+  gid: number;
+};
+
+export type QBittorrentVerifyResult = {
+  ok: boolean;
+  configured: boolean;
+  version: string | null;
+  supports_download_path: boolean;
+  qb_temp_path_enabled: boolean;
+  qb_temp_path: string;
+  handoff_ok: boolean;
+  handoff_message: string;
+  message: string;
+};
+
 export type AuthStatus = {
   configured: boolean;
   authenticated: boolean;
@@ -1233,6 +1264,19 @@ export type SettingsSummary = {
     proxy_configured: boolean;
     proxy_url: string;
     last_verify: EhentaiVerifyResult | null;
+  };
+  qbittorrent?: {
+    enabled: boolean;
+    url: string;
+    username: string;
+    password_configured: boolean;
+    category: string;
+    temp_path: string;
+    handoff_host_path: string;
+    handoff_container_path: string;
+    default_data_handoff_path: string;
+    ready: boolean;
+    last_verify: QBittorrentVerifyResult | null;
   };
   storage: Record<string, string>;
   privacy: {
@@ -1493,6 +1537,20 @@ export const api = {
   ehentaiRandom: () => request<GalleryDetail>("/api/discover/ehentai/random"),
   ehentaiGallery: (gid: number, token: string) =>
     cachedDiscoverRequest<GalleryDetail>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}`, 10 * 60_000),
+  ehentaiGalleryTorrents: (gid: number, token: string) =>
+    request<{ gid: number; token: string; qbittorrent_ready: boolean; result: EhentaiTorrent[] }>(
+      `/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}/torrents`,
+    ),
+  importEhentaiGallery: (
+    gid: number,
+    token: string,
+    payload: { mode?: "auto" | "qbittorrent" | "direct"; torrent_hash?: string | null; library_id?: number | null } = {},
+  ) =>
+    request<Job>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}/import`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(payload),
+    }),
   tagAutocomplete: (q: string, limit = 12) =>
     cachedDiscoverRequest<{ result: RemoteTag[] }>(`/api/discover/tags/autocomplete?q=${encodeURIComponent(q)}&limit=${limit}`, 5 * 60_000),
   cachedTags: (limit = 60) => cachedDiscoverRequest<{ result: RemoteTag[] }>(`/api/discover/tags/cached?limit=${limit}`, 5 * 60_000),
@@ -1631,21 +1689,31 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify({ work_ids, actions })
     }).then(clearDiscoverCache),
-  metadataRefreshPreview: (work_ids: number[], gallery_ids: Record<number, number> = {}, queries: Record<number, string> = {}, bind?: boolean, item_ids: Record<number, number> = {}, image_search?: "cover" | "page") =>
+  metadataRefreshPreview: (
+    work_ids: number[],
+    gallery_ids: Record<number, number> = {},
+    queries: Record<number, string> = {},
+    bind?: boolean,
+    item_ids: Record<number, number> = {},
+    image_search?: "cover" | "page",
+    provider: RemoteSource = "nhentai",
+  ) =>
     request<MetadataRefreshPreview>("/api/governance/metadata-refresh/preview", {
       method: "POST",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ work_ids, gallery_ids, queries, bind, item_ids, image_search })
+      body: JSON.stringify({ work_ids, gallery_ids, queries, bind, item_ids, image_search, provider })
     }),
   metadataRefreshApply: (matches: Array<{ work_id: number; item_id?: number; version?: string; query?: string; bind?: boolean } & MetadataRefreshMatch>) =>
     request<MetadataRefreshResult>("/api/governance/metadata-refresh/apply", {
       method: "POST",
       headers: JSON_HEADERS,
       body: JSON.stringify({
-        matches: matches.map(({ work_id, item_id, gallery_id, source, version, query, bind }) => ({
+        matches: matches.map(({ work_id, item_id, gallery_id, remote, remote_token, source, version, query, bind }) => ({
           work_id,
           item_id,
           gallery_id,
+          remote: remote ?? "nhentai",
+          remote_token: remote_token ?? null,
           source, version, query, bind
         }))
       })
@@ -1867,6 +1935,8 @@ export const api = {
   clearEhentaiCache: () =>
     request<{ ok: boolean; message: string }>("/api/settings/ehentai/clear-cache", { method: "POST", headers: JSON_HEADERS }).then(clearDiscoverCache),
   ehentaiRuntime: () => request<EhentaiRuntimeStats>("/api/settings/ehentai/runtime"),
+  verifyQBittorrentSettings: () =>
+    request<QBittorrentVerifyResult>("/api/settings/qbittorrent/verify", { method: "POST", headers: JSON_HEADERS }),
   scanLibraryPreview: () =>
     request<LibraryScanPreview>("/api/library/scan/preview", { method: "POST", headers: JSON_HEADERS }),
   mediaLibraries: (includeRemoved = false) => request<{ result: MediaLibrary[]; defaults: MediaLibraryConfig; default_download_library_id: number }>("/api/library/directories" + (includeRemoved ? "?include_removed=true" : "")),

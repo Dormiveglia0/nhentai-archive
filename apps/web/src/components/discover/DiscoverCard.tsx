@@ -61,7 +61,7 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
           <span className="folio-cover-fallback">暂无封面</span>
         )}
         <span className={item.imported ? "folio-discover-status is-imported" : "folio-discover-status"}>
-          {isEh ? (item.rating ? `★ ${item.rating.toFixed(1)}` : "E-Hentai") : item.imported ? "已入库" : "未入库"}
+          {item.imported ? "已入库" : isEh ? (item.rating ? `★ ${item.rating.toFixed(1)}` : "E-Hentai") : "未入库"}
         </span>
       </a>
 
@@ -85,13 +85,13 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
           >
             <BookOpen size={15} />{item.imported ? "远端" : "阅读"}
           </a>
-          {isEh ? (
-            <a className="folio-discover-card-action" href={href} onClick={openCurrent} aria-label={`查看详情：${title}`}>
-              <ArrowUpRight size={15} />详情
-            </a>
-          ) : item.imported && item.work_id ? (
+          {item.imported && item.work_id ? (
             <a className="folio-discover-card-action" href={pageHref({ name: "reader", workId: item.work_id })} aria-label={`本地阅读：${title}`}>
               <Library size={15} />本地
+            </a>
+          ) : isEh ? (
+            <a className="folio-discover-card-action" href={href} onClick={openCurrent} aria-label={`查看详情与下载：${title}`}>
+              <ArrowUpRight size={15} />详情
             </a>
           ) : (
             <button type="button" className="folio-discover-card-action" onClick={onImport} aria-label={`加入导入队列：${title}`}>

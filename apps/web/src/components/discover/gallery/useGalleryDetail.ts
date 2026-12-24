@@ -95,6 +95,7 @@ export function useGalleryDetail(
     importing,
     queued,
     enqueue,
+    notify: setNotice,
     reload: () => setRevision((value) => value + 1),
   };
 }

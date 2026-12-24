@@ -401,3 +401,322 @@ def test_gallery_catalog_page_url_omits_nw_query_param():
         "https://e-hentai.org/g/4427756/106ea3d160/",
         "https://e-hentai.org/g/4427756/106ea3d160/?p=1",
     ]
+
+
+def _make_sample_png_bytes(color=(180, 60, 60)) -> bytes:
+    img = Image.new("RGB", (64, 96), color=color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_parse_ehentai_torrents_html():
+    from app.services.ehentai_client import parse_ehentai_torrents_html
+
+    html = """
+    <form method="post" action="">
+      <table>
+        <tr><td><span style="font-weight:bold">Posted:</span> 2026-12-01 10:00</td>
+            <td><span style="font-weight:bold">Size:</span> 42.5 MiB</td>
+            <td><span style="font-weight:bold">Seeds:</span> 2</td>
+            <td><span style="font-weight:bold">Peers:</span> 1</td>
+            <td><span style="font-weight:bold">Downloads:</span> 15</td></tr>
+        <tr><td><span style="font-weight:bold">Uploader:</span> userA</td></tr>
+        <tr><td><a href="https://ehtracker.org/get/3001234/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.torrent">LowSeed.zip</a></td></tr>
+      </table>
+    </form>
+    <form method="post" action="">
+      <table>
+        <tr><td><span style="font-weight:bold">Posted:</span> 2026-12-02 12:00</td>
+            <td><span style="font-weight:bold">Size:</span> 50.0 MiB</td>
+            <td><span style="font-weight:bold">Seeds:</span> 18</td>
+            <td><span style="font-weight:bold">Peers:</span> 3</td>
+            <td><span style="font-weight:bold">Downloads:</span> 120</td></tr>
+        <tr><td><span style="font-weight:bold">Uploader:</span> userB</td></tr>
+        <tr><td><a href="https://ehtracker.org/get/3001234/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.torrent">HighSeed.cbz</a></td></tr>
+      </table>
+    </form>
+    """
+    rows = parse_ehentai_torrents_html(html, 3001234)
+    assert len(rows) == 2
+    assert rows[0]["name"] == "HighSeed.cbz"
+    assert rows[0]["seeds"] == 18
+    assert rows[0]["hash"] == "b" * 40
+    assert rows[0]["magnet_url"].startswith("magnet:?xt=urn:btih:" + "b" * 40)
+    assert rows[1]["name"] == "LowSeed.zip"
+
+
+def test_manual_ehentai_metadata_scrape_and_bind_excludes_auto_scrape(tmp_path: Path):
+    import zipfile
+    from app.services.archive_service import ArchiveService
+    from app.services.dictionary_service import DictionaryService
+    from app.services.discover_service import DiscoverService
+    from app.services.metadata_refresh_service import MetadataRefreshService
+
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    db.execute(
+        """
+        INSERT INTO local_tag_dictionary (original_text, normalized_key, zh_name, tag_type, status)
+        VALUES ('schoolgirl uniform', 'schoolgirl uniform', '水手服', 'tag', 'configured')
+        """
+    )
+
+    sample_cbz = tmp_path / "local.cbz"
+    with zipfile.ZipFile(sample_cbz, "w") as zf:
+        zf.writestr("001.png", _make_sample_png_bytes((120, 140, 160)))
+        zf.writestr("002.png", _make_sample_png_bytes((160, 140, 120)))
+
+    nh_client = NhentaiClient("https://nhentai.net", "test-ua")
+    eh_client = EhentaiClient("test-ua")
+    archive = ArchiveService(db, settings)
+    discover = DiscoverService(db, nh_client)
+    eh_discover = EhentaiDiscoverService(db, eh_client)
+    dictionary = DictionaryService(db, nh_client)
+    refresh = MetadataRefreshService(db, nh_client, discover, dictionary, archive.libraries, archive, eh_client, eh_discover)
+
+    work_id = archive.ingest_cbz(sample_cbz, "local", "Unbound Local Work", None, {})
+    meta = _sample_gdata(gid=3001234, token="abcdef1234", filecount=2)
+
+    with patch.object(eh_client, "gallery_metadata", return_value=meta), patch.object(
+        refresh, "_ehentai_cover", return_value={"status": "unavailable", "score": None, "reason": "test"}
+    ):
+        preview = refresh.preview(
+            [work_id],
+            queries={work_id: "https://e-hentai.org/g/3001234/abcdef1234/"},
+            bind=True,
+            provider="ehentai",
+        )
+        row = preview["result"][0]
+        assert row["provider"] == "ehentai"
+        assert len(row["candidates"]) == 1
+        cand = row["candidates"][0]
+        assert cand["remote"] == "ehentai"
+        assert cand["remote_token"] == "abcdef1234"
+        assert cand["automatic_eligible"] is False
+        assert cand["eligible"] is True
+
+        # Automatic binding for E-Hentai must always be rejected.
+        with pytest.raises(ValueError):
+            refresh._apply_one({**cand, "work_id": work_id, "version": row["version"], "bind": True}, automatic=True)
+
+        applied = refresh.apply([{**cand, "work_id": work_id, "version": row["version"], "bind": True}])
+        assert applied["result"][0]["status"] == "updated"
+        assert applied["result"][0]["bound"] is True
+
+    work = db.fetchone("SELECT * FROM works WHERE id = ?", (work_id,))
+    assert work["ehentai_gid"] == 3001234
+    assert work["ehentai_token"] == "abcdef1234"
+    assert work["remote"] == "ehentai"
+    tags = db.fetchall("SELECT * FROM work_tags WHERE work_id = ? AND source = 'ehentai'", (work_id,))
+    assert any(t["remote_name"] == "schoolgirl uniform" and t["dictionary_id"] is not None for t in tags)
+
+    # E-Hentai feed now recognizes this work as imported!
+    with patch.object(
+        eh_client,
+        "list_feed",
+        return_value={"items": [meta], "next_cursor": None, "prev_cursor": None, "total": 1, "total_approx": False, "query": "", "host": "e-hentai.org"},
+    ):
+        feed = eh_discover.feed()
+        assert feed["result"][0]["imported"] is True
+        assert feed["result"][0]["work_id"] == work_id
+
+
+def test_qbittorrent_handoff_migrates_to_mounted_library_and_cleans_all_residues(tmp_path: Path):
+    import zipfile
+    from app.services.archive_service import ArchiveService
+    from app.services.dictionary_service import DictionaryService
+    from app.services.ehentai_import_service import EhentaiImportService, HANDOFF_DIR_NAME
+    from app.services.job_service import JobService
+    from app.services.qbittorrent_client import QBittorrentClient
+
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    nh_client = NhentaiClient("https://nhentai.net", "test-ua")
+    eh_client = EhentaiClient("test-ua")
+    qb_client = QBittorrentClient()
+    archive = ArchiveService(db, settings)
+    jobs = JobService(db)
+    dictionary = DictionaryService(db, nh_client)
+    eh_discover = EhentaiDiscoverService(db, eh_client)
+
+    mounted_root = tmp_path / "container-rclone-comics"
+    mounted_root.mkdir()
+    lib = archive.libraries.create(
+        {
+            "name": "Rclone Mounted",
+            "root_path": str(mounted_root),
+            "kind": "mounted",
+            "enabled": True,
+            "read_only": False,
+        }
+    )
+
+    qb_client.configure(
+        enabled=True,
+        url="http://172.17.0.1:8080",
+        username="admin",
+        password="secret",
+        category="nh-archive",
+        temp_path="/host-only-qb-temp",
+        handoff_host_path="/host/rclone/comics",
+        handoff_container_path=str(mounted_root),
+    )
+
+    importer = EhentaiImportService(settings, eh_client, eh_discover, qb_client, jobs, archive, dictionary)
+    meta = _sample_gdata(gid=3009999, token="cafe123456", filecount=2)
+    torrent_hash = "c" * 40
+    added_calls: list[dict] = []
+    deleted_calls: list[tuple[str, bool]] = []
+
+    def fake_add_torrent(**kwargs):
+        added_calls.append(kwargs)
+        # Simulate qBittorrent finishing download in host temp and moving completed folder to rclone handoff!
+        subdir = kwargs["save_path"].split("/")[-1]
+        completed_dir = mounted_root / HANDOFF_DIR_NAME / subdir / "GalleryFolder"
+        completed_dir.mkdir(parents=True, exist_ok=True)
+        (completed_dir / "01.png").write_bytes(_make_sample_png_bytes((200, 100, 50)))
+        (completed_dir / "02.png").write_bytes(_make_sample_png_bytes((50, 100, 200)))
+
+    def fake_delete(h: str, delete_files: bool = True):
+        deleted_calls.append((h, delete_files))
+
+    job = jobs.create(
+        "ehentai_import",
+        {
+            "remote": "ehentai",
+            "gallery_id": 3009999,
+            "remote_token": "cafe123456",
+            "mode": "qbittorrent",
+            "torrent_hash": torrent_hash,
+            "library_id": lib["id"],
+        },
+    )
+
+    with patch.object(eh_client, "gallery_metadata", return_value=meta), patch.object(
+        eh_client,
+        "gallery_torrents",
+        return_value=[{"hash": torrent_hash, "name": "Sample.zip", "seeds": 10, "torrent_url": "https://ehtracker.org/get/3009999/" + torrent_hash + ".torrent", "magnet_url": "magnet:?xt=urn:btih:" + torrent_hash}],
+    ), patch.object(eh_client, "download_torrent_file", return_value=b"d8:announce1:xe"), patch.object(
+        qb_client, "add_torrent", side_effect=fake_add_torrent
+    ), patch.object(
+        qb_client, "torrent_info", return_value={"state": "uploading", "progress": 1.0, "completed": 1000, "size": 1000}
+    ), patch.object(qb_client, "delete", side_effect=fake_delete), patch("app.services.ehentai_import_service.time.sleep", return_value=None):
+        importer._run_qbittorrent_import(job["id"])
+
+    finished = jobs.get(job["id"])
+    assert finished["status"] == "completed", finished["error"]
+    work_id = finished["target"]["work_id"]
+    work = db.fetchone("SELECT * FROM works WHERE id = ?", (work_id,))
+    assert work["ehentai_gid"] == 3009999
+    assert work["ehentai_token"] == "cafe123456"
+    assert work["page_count"] == 2
+
+    # Verify host path mapping (qB host temp + host rclone handoff) was passed accurately.
+    assert len(added_calls) == 1
+    assert added_calls[0]["save_path"].startswith("/host/rclone/comics/.nh-eh-handoff/job-")
+    assert added_calls[0]["download_path"].startswith("/host-only-qb-temp/nh-job-")
+
+    # Verify CBZ exists in mounted library with ComicInfo.xml pointing to E-Hentai.
+    cbz_files = [p for p in mounted_root.glob("*.cbz") if "[eh-3009999].cbz" in p.name]
+    assert len(cbz_files) == 1
+    with zipfile.ZipFile(cbz_files[0]) as zf:
+        names = zf.namelist()
+        assert "ComicInfo.xml" in names
+        assert "https://e-hentai.org/g/3009999/cafe123456/" in zf.read("ComicInfo.xml").decode("utf-8")
+
+    # Verify ZERO residues: qB delete called with delete_files=True, handoff dir removed, local tmp clean.
+    assert deleted_calls == [(torrent_hash, True)]
+    assert not (mounted_root / HANDOFF_DIR_NAME).exists()
+    assert list(settings.tmp_dir.glob("eh-qb-*")) == []
+
+
+def test_ehentai_direct_download_packs_cbz_migrates_and_cleans_tmp(tmp_path: Path):
+    import zipfile
+    from app.services.archive_service import ArchiveService
+    from app.services.dictionary_service import DictionaryService
+    from app.services.ehentai_import_service import EhentaiImportService
+    from app.services.job_service import JobService
+    from app.services.qbittorrent_client import QBittorrentClient
+
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    nh_client = NhentaiClient("https://nhentai.net", "test-ua")
+    eh_client = EhentaiClient("test-ua")
+    qb_client = QBittorrentClient()
+    archive = ArchiveService(db, settings)
+    jobs = JobService(db)
+    dictionary = DictionaryService(db, nh_client)
+    eh_discover = EhentaiDiscoverService(db, eh_client)
+    importer = EhentaiImportService(settings, eh_client, eh_discover, qb_client, jobs, archive, dictionary)
+
+    meta = _sample_gdata(gid=3008888, token="fedcba9876", filecount=2)
+    job = jobs.create(
+        "ehentai_import",
+        {"remote": "ehentai", "gallery_id": 3008888, "remote_token": "fedcba9876", "mode": "direct"},
+    )
+
+    def fake_open_page(_gid, _tok, page_idx, retry=0):
+        body = _make_sample_png_bytes((page_idx * 80, 90, 120))
+        return "image/png", str(len(body)), iter([body])
+
+    with patch.object(eh_client, "gallery_metadata", return_value=meta), patch.object(
+        eh_client, "open_page_image", side_effect=fake_open_page
+    ):
+        importer._run_direct_import(job["id"])
+
+    finished = jobs.get(job["id"])
+    assert finished["status"] == "completed", finished["error"]
+    work = db.fetchone("SELECT * FROM works WHERE ehentai_gid = 3008888")
+    assert work is not None
+    assert work["page_count"] == 2
+    cbz_files = [p for p in settings.library_dir.glob("*.cbz") if "[eh-3008888].cbz" in p.name]
+    assert len(cbz_files) == 1
+    with zipfile.ZipFile(cbz_files[0]) as zf:
+        assert "ComicInfo.xml" in zf.namelist()
+    assert list(settings.tmp_dir.glob("eh-direct-*")) == []
+
+
+def test_qbittorrent_settings_never_expose_password_and_verify_handoff(tmp_path: Path):
+    from app.services.qbittorrent_client import QBittorrentClient
+
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    nh_client = NhentaiClient("https://nhentai.net", "test-ua")
+    eh_client = EhentaiClient("test-ua")
+    qb_client = QBittorrentClient()
+    svc = SettingsService(db, settings, nh_client, ehentai_client=eh_client, qb_client=qb_client)
+
+    handoff_dir = tmp_path / "mapped-rclone"
+    handoff_dir.mkdir()
+    updated = svc.patch(
+        {
+            "qbittorrent": {
+                "enabled": True,
+                "url": "http://172.17.0.1:8080/",
+                "username": "admin",
+                "password": "qb-secret-password",
+                "temp_path": "/host/incomplete",
+                "handoff_host_path": "/host/rclone",
+                "handoff_container_path": str(handoff_dir),
+            }
+        }
+    )
+    qb_cfg = updated["qbittorrent"]
+    assert qb_cfg["enabled"] is True
+    assert qb_cfg["url"] == "http://172.17.0.1:8080"
+    assert qb_cfg["password_configured"] is True
+    assert qb_cfg["ready"] is True
+    assert "qb-secret-password" not in str(updated)
+
+    with patch.object(qb_client, "login", return_value=None), patch.object(
+        qb_client, "app_version", return_value="v5.0.3"
+    ), patch.object(qb_client, "preferences", return_value={"temp_path_enabled": True, "temp_path": "/host/incomplete"}):
+        verified = svc.verify_qbittorrent()
+    assert verified["ok"] is True
+    assert verified["version"] == "v5.0.3"
+    assert verified["handoff_ok"] is True

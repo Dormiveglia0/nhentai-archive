@@ -69,6 +69,7 @@ ALLOWED_MEDIA_HOST_SUFFIXES = (
     "e-hentai.org",
     "exhentai.org",
     "hath.network",
+    "ehtracker.org",
 )
 
 GALLERY_LINK_RE = re.compile(
@@ -101,6 +102,91 @@ LIMITS_RE = re.compile(
     r"You are currently at\s*<strong>\s*([\d,]+)\s*</strong>\s*towards a limit of\s*<strong>\s*([\d,]+)\s*</strong>",
     re.IGNORECASE,
 )
+TORRENT_TABLE_RE = re.compile(r"<form\b[^>]*>.*?</form>", re.IGNORECASE | re.DOTALL)
+TORRENT_GET_URL_RE = re.compile(
+    r'href=["\'](https?://[^"\']*?(?:/get/\d+/([0-9a-f]{40})\.torrent|/torrent/[^"\']+))["\'][^>]*>([^<]+)</a>',
+    re.IGNORECASE,
+)
+TORRENT_HASH_RE = re.compile(r"\b([0-9a-f]{40})\b", re.IGNORECASE)
+TORRENT_FIELD_RE = {
+    "posted": re.compile(r"Posted:\s*</span>\s*([^<]+)", re.IGNORECASE),
+    "size": re.compile(r"Size:\s*</span>\s*([^<]+)", re.IGNORECASE),
+    "seeds": re.compile(r"Seeds:\s*</span>\s*([\d,]+)", re.IGNORECASE),
+    "peers": re.compile(r"Peers:\s*</span>\s*([\d,]+)", re.IGNORECASE),
+    "downloads": re.compile(r"Downloads:\s*</span>\s*([\d,]+)", re.IGNORECASE),
+    "uploader": re.compile(r"Uploader:\s*</span>\s*([^<]+)", re.IGNORECASE),
+}
+
+
+def parse_ehentai_torrents_html(html: str, gid: int) -> list[dict[str, Any]]:
+    torrents: list[dict[str, Any]] = []
+    seen_hashes: set[str] = set()
+    for block in TORRENT_TABLE_RE.findall(html):
+        link_match = TORRENT_GET_URL_RE.search(block)
+        if not link_match:
+            continue
+        url = unescape(link_match.group(1).strip())
+        info_hash = (link_match.group(2) or "").lower()
+        if not info_hash:
+            hm = TORRENT_HASH_RE.search(url) or TORRENT_HASH_RE.search(block)
+            info_hash = hm.group(1).lower() if hm else ""
+        if not info_hash or info_hash in seen_hashes:
+            continue
+        seen_hashes.add(info_hash)
+        name = unescape(link_match.group(3).strip())
+        fields: dict[str, str] = {}
+        for key, pattern in TORRENT_FIELD_RE.items():
+            m = pattern.search(block)
+            if m:
+                fields[key] = unescape(m.group(1).strip())
+        seeds = _safe_int(fields.get("seeds"))
+        peers = _safe_int(fields.get("peers"))
+        downloads = _safe_int(fields.get("downloads"))
+        torrents.append(
+            {
+                "hash": info_hash,
+                "name": name,
+                "size_text": fields.get("size") or "",
+                "size_bytes": _parse_size_text(fields.get("size") or ""),
+                "seeds": seeds,
+                "peers": peers,
+                "downloads": downloads,
+                "posted": fields.get("posted") or "",
+                "uploader": fields.get("uploader") or "",
+                "torrent_url": url,
+                "magnet_url": f"magnet:?xt=urn:btih:{info_hash}&dn={urllib.parse.quote(name)}",
+                "gid": gid,
+            }
+        )
+    torrents.sort(key=lambda item: (item["seeds"], item["downloads"], item["posted"]), reverse=True)
+    return torrents
+
+
+def _safe_int(value: str | None) -> int:
+    if not value:
+        return 0
+    try:
+        return int(value.replace(",", "").strip())
+    except ValueError:
+        return 0
+
+
+def _parse_size_text(text: str) -> int:
+    match = re.search(r"([\d.]+)\s*(B|KiB|MiB|GiB|KB|MB|GB)", text, re.IGNORECASE)
+    if not match:
+        return 0
+    num = float(match.group(1))
+    unit = match.group(2).upper()
+    scale = {
+        "B": 1,
+        "KB": 1000,
+        "KIB": 1024,
+        "MB": 1000**2,
+        "MIB": 1024**2,
+        "GB": 1000**3,
+        "GIB": 1024**3,
+    }.get(unit, 1)
+    return int(num * scale)
 
 
 def parse_ehentai_url_or_id(value: str) -> tuple[int, str] | None:
@@ -843,6 +929,69 @@ class EhentaiClient:
         if not item:
             raise NhentaiApiError(404, "not_found", f"未找到 E-Hentai 作品 {gid}/{token}")
         return item
+
+    def gallery_torrents(self, gid: int, token: str) -> list[dict[str, Any]]:
+        clean_token = token.strip().lower()
+        cache_key = ("torrents", self.base_url, gid, clean_token)
+        cached = self._cache_get(cache_key)
+        if cached is not None:
+            return cached
+        torrents: list[dict[str, Any]] = []
+        try:
+            url = f"{self.base_url}/gallerytorrents.php?gid={gid}&t={clean_token}"
+            html = self._request_html(url)
+            torrents = parse_ehentai_torrents_html(html, gid)
+        except NhentaiApiError:
+            torrents = []
+        if not torrents:
+            try:
+                meta = self.gallery_metadata(gid, clean_token)
+                for row in meta.get("torrents") or []:
+                    if not isinstance(row, dict) or not row.get("hash"):
+                        continue
+                    h = str(row["hash"]).lower()
+                    name = str(row.get("name") or f"{gid}.torrent")
+                    size_bytes = _safe_int(str(row.get("fsize") or row.get("tsize") or "0"))
+                    torrents.append(
+                        {
+                            "hash": h,
+                            "name": name,
+                            "size_text": "",
+                            "size_bytes": size_bytes,
+                            "seeds": 0,
+                            "peers": 0,
+                            "downloads": 0,
+                            "posted": str(row.get("added") or ""),
+                            "uploader": "",
+                            "torrent_url": f"https://ehtracker.org/get/{gid}/{h}.torrent",
+                            "magnet_url": f"magnet:?xt=urn:btih:{h}&dn={urllib.parse.quote(name)}",
+                            "gid": gid,
+                        }
+                    )
+            except NhentaiApiError:
+                pass
+        self._cache_set(cache_key, torrents, ttl=300)
+        return torrents
+
+    def download_torrent_file(self, url: str) -> bytes:
+        if not _is_safe_media_url(url, allow_any_public_host=False):
+            raise NhentaiApiError(400, "validation_error", "不允许的种子下载地址")
+        _check_resolved_host_public(url)
+        client = self._client()
+        try:
+            response = client.get(
+                url,
+                cookies=self._cookies_for_host(url),
+                headers={"Referer": f"{self.base_url}/"},
+            )
+        except httpx.HTTPError as exc:
+            raise NhentaiApiError(502, "remote_unreachable", f"无法下载种子文件：{exc}") from exc
+        if response.status_code >= 400:
+            raise NhentaiApiError(response.status_code, "remote_error", f"下载种子失败（HTTP {response.status_code}）")
+        data = response.content
+        if not data or not data.startswith(b"d"):
+            raise NhentaiApiError(502, "remote_error", "远端返回的不是有效的 .torrent 文件")
+        return data
 
     def gallery_catalog_page(self, gid: int, token: str, catalog_page: int = 0) -> dict[str, Any]:
         catalog_page = max(0, int(catalog_page))

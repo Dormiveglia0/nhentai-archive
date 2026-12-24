@@ -1,8 +1,8 @@
 import { confirmAction } from "../folio/ui/confirmAction";
-import { Activity, BadgeCheck, Cable, Database, Eraser, Eye, EyeOff, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, ShieldCheck, TimerReset } from "lucide-react";
+import { Activity, BadgeCheck, Cable, Database, Download, Eraser, Eye, EyeOff, FolderSync, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, ShieldCheck, TimerReset } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, type EhentaiRuntimeStats, type NhentaiRuntimeStats } from "../../lib/api";
+import { api, type EhentaiRuntimeStats, type MediaLibrary, type NhentaiRuntimeStats } from "../../lib/api";
 import { FolioField, FolioToggleRow } from "../folio/ui/FolioPrimitives";
 import { FolioMetricGrid, type FolioMetricItem } from "../folio/ui/FolioMetricGrid";
 import { StatusDot } from "./settingsHelpers";
@@ -11,10 +11,14 @@ import type { SettingsVM } from "./useSettingsState";
 export function ConnectionSection({ vm }: { vm: SettingsVM }) {
   const nh = vm.settings?.nhentai;
   const eh = vm.settings?.ehentai;
+  const qb = vm.settings?.qbittorrent;
   const lastVerify = nh?.last_verify ?? null;
   const ehLastVerify = eh?.last_verify ?? null;
+  const qbLastVerify = qb?.last_verify ?? null;
   const [keyVisible, setKeyVisible] = useState(false);
   const [ehCookieVisible, setEhCookieVisible] = useState(false);
+  const [qbPassVisible, setQbPassVisible] = useState(false);
+  const [writableLibs, setWritableLibs] = useState<MediaLibrary[]>([]);
   const [runtime, setRuntime] = useState<NhentaiRuntimeStats | null>(null);
   const [ehRuntime, setEhRuntime] = useState<EhentaiRuntimeStats | null>(null);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -29,13 +33,17 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       setRuntimeError(null);
     }
     try {
-      const [payload, ehPayload] = await Promise.all([
+      const [payload, ehPayload, libsPayload] = await Promise.all([
         api.nhentaiRuntime(),
         api.ehentaiRuntime().catch(() => null),
+        api.mediaLibraries().catch(() => null),
       ]);
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setRuntime(payload);
       setEhRuntime(ehPayload);
+      if (libsPayload?.result) {
+        setWritableLibs(libsPayload.result.filter(lib => lib.enabled && !lib.read_only));
+      }
     } catch (exc) {
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setRuntime(null);
@@ -63,6 +71,30 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
     if (!await confirmAction("确定清除已保存的 E-Hentai / ExHentai Cookie 吗？清除后将回退到匿名表站模式。", "清除 Cookie")) return;
     void vm.clearEhentaiCookies();
   }
+
+  async function clearQbPass() {
+    if (!await confirmAction("确定清除已保存的 qBittorrent 登录密码吗？", "清除密码")) return;
+    void vm.clearQBittorrentPassword();
+  }
+
+  const qbMetrics: FolioMetricItem[] = [
+    {
+      label: "qBittorrent",
+      value: qb?.enabled ? (qb.ready ? "已就绪" : "待补全路径") : "未启用",
+      detail: qb?.url || "支持免挂 qB 下载目录的 Docker 交接",
+      icon: Download,
+      tone: qb?.ready ? "good" : qb?.enabled ? "warning" : "muted",
+      valueKind: "text",
+    },
+    {
+      label: "交接与验证",
+      value: qbLastVerify ? (qbLastVerify.ok ? `${qbLastVerify.version || "正常"}` : "验证未通过") : "尚未验证",
+      detail: qbLastVerify?.message ?? "保存后点击「验证 qBittorrent」探测",
+      icon: FolderSync,
+      tone: qbLastVerify ? (qbLastVerify.ok ? "good" : "warning") : "muted",
+      valueKind: "text",
+    },
+  ];
 
   const ehMetrics: FolioMetricItem[] = [
     {
@@ -289,6 +321,129 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
         </button>
       </div>
       </div>
+
+      <div className="connection-ehentai">
+        <h3>qBittorrent 种子下载（Docker / rclone 适配）</h3>
+        <div className="folio-toggle-list folio-settings-toggle-list">
+          <FolioToggleRow
+            label="启用 qBittorrent 种子下载"
+            copy="无需把宿主机 qBittorrent 下载目录挂载进本容器。下载期在宿主机本地暂存，完成后由 qB 顺序移入下方已映射的交接目录，本应用校验打包 CBZ 迁移入库并自动删除 qB 种子与全部残留。"
+            checked={vm.qbEnabled}
+            onChange={vm.setQbEnabled}
+          />
+        </div>
+        <div className="folio-field-matrix">
+          <label className="folio-field">
+            <span>WebUI 地址</span>
+            <input
+              type="text"
+              value={vm.qbUrl}
+              onChange={(event) => vm.setQbUrl(event.target.value)}
+              placeholder="例如 http://172.17.0.1:8080"
+              autoComplete="off"
+            />
+            <i />
+          </label>
+          <label className="folio-field">
+            <span>分类（Category）</span>
+            <input
+              type="text"
+              value={vm.qbCategory}
+              onChange={(event) => vm.setQbCategory(event.target.value)}
+              placeholder="默认 nh-archive"
+              autoComplete="off"
+            />
+            <i />
+          </label>
+          <label className="folio-field">
+            <span>用户名</span>
+            <input
+              type="text"
+              value={vm.qbUsername}
+              onChange={(event) => vm.setQbUsername(event.target.value)}
+              placeholder="qBittorrent WebUI 用户名"
+              autoComplete="off"
+            />
+            <i />
+          </label>
+          <label className="folio-field">
+            <span>密码</span>
+            <div className="folio-secret">
+              <input
+                type={qbPassVisible ? "text" : "password"}
+                value={vm.qbPassword}
+                onChange={(event) => vm.setQbPassword(event.target.value)}
+                placeholder={qb?.password_configured ? "已配置；输入新密码可覆盖" : "qBittorrent WebUI 密码"}
+                autoComplete="off"
+              />
+              <button type="button" aria-label={qbPassVisible ? "隐藏密码" : "显示密码"} onClick={() => setQbPassVisible((v) => !v)}>
+                {qbPassVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            <i />
+          </label>
+          <label className="folio-field folio-field-wide">
+            <span>宿主机本地暂存目录（可选，不挂载进容器）</span>
+            <input
+              type="text"
+              value={vm.qbTempPath}
+              onChange={(event) => vm.setQbTempPath(event.target.value)}
+              placeholder="如 /var/lib/qbittorrent/incomplete（留空沿用 qB 默认未完成目录，避免碎片直写 rclone）"
+              autoComplete="off"
+            />
+            <i />
+          </label>
+          <label className="folio-field folio-field-wide">
+            <span>容器内交接目录（使用已映射进容器的 rclone 媒体库或 /data 目录）</span>
+            <input
+              type="text"
+              value={vm.qbHandoffContainerPath}
+              onChange={(event) => vm.setQbHandoffContainerPath(event.target.value)}
+              placeholder={qb?.default_data_handoff_path || "/data/tmp/qb-handoff"}
+              autoComplete="off"
+            />
+            <i />
+          </label>
+        </div>
+
+        <div className="connection-qb-presets">
+          <span>快选已映射目录：</span>
+          {qb?.default_data_handoff_path ? (
+            <button type="button" onClick={() => vm.setQbHandoffContainerPath(qb.default_data_handoff_path)}>
+              本地暂存 ({qb.default_data_handoff_path})
+            </button>
+          ) : null}
+          {writableLibs.map((lib) => (
+            <button key={lib.id} type="button" onClick={() => vm.setQbHandoffContainerPath(lib.root_path)}>
+              {lib.name} ({lib.root_path})
+            </button>
+          ))}
+        </div>
+
+        <div className="folio-field-matrix">
+          <label className="folio-field folio-field-wide">
+            <span>宿主机对应交接路径（上面容器目录在宿主机上的真实路径）</span>
+            <input
+              type="text"
+              value={vm.qbHandoffHostPath}
+              onChange={(event) => vm.setQbHandoffHostPath(event.target.value)}
+              placeholder="例如宿主机 /mnt/rclone/comics 或 /opt/nhentai/data/tmp/qb-handoff"
+              autoComplete="off"
+            />
+            <i />
+          </label>
+        </div>
+
+        <div className="folio-settings-inline-actions">
+          <button className="folio-line-button" type="button" onClick={() => void vm.verifyQBittorrent()} disabled={vm.loading || vm.dirty || !qb?.url}>
+            <RefreshCw size={15} />
+            验证 qBittorrent
+          </button>
+          <button className="folio-line-button" type="button" onClick={clearQbPass} disabled={vm.loading || vm.dirty || !qb?.password_configured}>
+            清除密码
+          </button>
+        </div>
+      </div>
       </div>
       <div className="connection-health">
 
@@ -303,6 +458,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       {runtimeError ? <p className="folio-settings-inline-error" role="alert">{runtimeError}</p> : null}
       <FolioMetricGrid ariaLabel="连接状态与配额" className="folio-settings-metric-group is-runtime" items={runtimeMetrics} />
       <FolioMetricGrid ariaLabel="E-Hentai 状态与配额" className="folio-settings-metric-group is-runtime" items={ehMetrics} />
+      <FolioMetricGrid ariaLabel="qBittorrent 状态" className="folio-settings-metric-group is-runtime" items={qbMetrics} />
 
       <div className={`folio-settings-status-band${nh?.api_key_configured ? " is-ready" : " is-attention"}`}>
         <StatusDot ok={Boolean(nh?.api_key_configured)} />

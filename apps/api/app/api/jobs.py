@@ -18,6 +18,8 @@ def _dispatch(job_id: int):
         return services.archive.cache
     if job_type == "metadata_scrape":
         return services.metadata_refresh
+    if job_type == "ehentai_import":
+        return services.ehentai_imports
     return services.imports
 
 
