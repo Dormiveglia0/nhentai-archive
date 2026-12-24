@@ -1,12 +1,12 @@
-import type { RemoteTag } from "./api";
+import type { RemoteSource, RemoteTag } from "./api";
 
 export type Page =
   | { name: "workbench" }
-  | { name: "discover"; tag?: RemoteTag & { excluded?: boolean } }
+  | { name: "discover"; source?: RemoteSource; tag?: RemoteTag & { excluded?: boolean } }
   | { name: "library" }
   | { name: "reader"; workId: number }
-  | { name: "readerRemote"; galleryId: number }
-  | { name: "gallery"; galleryId: number; returnTo?: string }
+  | { name: "readerRemote"; galleryId: number; remote?: RemoteSource; token?: string }
+  | { name: "gallery"; galleryId: number; remote?: RemoteSource; token?: string; returnTo?: string }
   | { name: "governance"; workId?: number; view?: "scrape" }
   | { name: "export"; workId?: number }
   | { name: "dictionary" }
@@ -19,12 +19,16 @@ export function pageFromLocation(): Page {
   const hash = window.location.hash.replace(/^#/, "");
   const [route, rawQuery = ""] = hash.split("?");
   const query = new URLSearchParams(rawQuery);
+  const ehReaderMatch = route.match(/^reader\/ehentai\/(\d+)\/([0-9a-f]+)$/i);
+  if (ehReaderMatch) return { name: "readerRemote", galleryId: Number(ehReaderMatch[1]), remote: "ehentai", token: ehReaderMatch[2].toLowerCase() };
   const remoteReaderMatch = hash.match(/^reader\/remote\/(\d+)$/);
-  if (remoteReaderMatch) return { name: "readerRemote", galleryId: Number(remoteReaderMatch[1]) };
+  if (remoteReaderMatch) return { name: "readerRemote", galleryId: Number(remoteReaderMatch[1]), remote: "nhentai" };
   const readerMatch = hash.match(/^reader\/(\d+)$/);
   if (readerMatch) return { name: "reader", workId: Number(readerMatch[1]) };
+  const ehGalleryMatch = route.match(/^gallery\/ehentai\/(\d+)\/([0-9a-f]+)$/i);
+  if (ehGalleryMatch) return { name: "gallery", galleryId: Number(ehGalleryMatch[1]), remote: "ehentai", token: ehGalleryMatch[2].toLowerCase(), returnTo: query.get("return_to") || undefined };
   const galleryMatch = route.match(/^gallery\/(\d+)$/);
-  if (galleryMatch) return { name: "gallery", galleryId: Number(galleryMatch[1]), returnTo: query.get("return_to") || undefined };
+  if (galleryMatch) return { name: "gallery", galleryId: Number(galleryMatch[1]), remote: "nhentai", returnTo: query.get("return_to") || undefined };
   const governanceMatch = route.match(/^governance\/(\d+)$/);
   if (governanceMatch) return { name: "governance", workId: Number(governanceMatch[1]) };
   const exportMatch = hash.match(/^export\/(\d+)$/);
@@ -40,13 +44,16 @@ export function pageFromLocation(): Page {
   if (route === "history") return { name: "history" };
   if (route === "settings") return { name: "settings" };
   if (route === "discover") {
+    const source: RemoteSource | undefined = query.get("source") === "ehentai" ? "ehentai" : query.get("source") === "nhentai" ? "nhentai" : undefined;
     const tagId = Number(query.get("tag_id"));
     if (Number.isFinite(tagId) && tagId > 0) {
       return {
         name: "discover",
+        source,
         tag: {
           id: tagId,
           type: query.get("tag_type") || undefined,
+          namespace: query.get("tag_ns") || undefined,
           name: query.get("tag_name") || undefined,
           slug: query.get("tag_slug") || undefined,
           display: query.get("tag_display") || undefined,
@@ -54,7 +61,7 @@ export function pageFromLocation(): Page {
         },
       };
     }
-    return { name: "discover" };
+    return { name: "discover", source };
   }
   return { name: "discover" };
 }
@@ -72,17 +79,21 @@ export function pageHref(page: Page) {
     page.name === "reader"
       ? `reader/${page.workId}`
       : page.name === "readerRemote"
-        ? `reader/remote/${page.galleryId}`
+        ? page.remote === "ehentai" && page.token
+          ? `reader/ehentai/${page.galleryId}/${page.token}`
+          : `reader/remote/${page.galleryId}`
         : page.name === "gallery"
-          ? `gallery/${page.galleryId}${page.returnTo ? `?return_to=${encodeURIComponent(page.returnTo)}` : ""}`
+          ? page.remote === "ehentai" && page.token
+            ? `gallery/ehentai/${page.galleryId}/${page.token}${page.returnTo ? `?return_to=${encodeURIComponent(page.returnTo)}` : ""}`
+            : `gallery/${page.galleryId}${page.returnTo ? `?return_to=${encodeURIComponent(page.returnTo)}` : ""}`
           : page.name === "governance" && page.workId
             ? `governance/${page.workId}`
             : page.name === "governance" && page.view === "scrape"
               ? "governance?view=scrape"
             : page.name === "export" && page.workId
               ? `export/${page.workId}`
-            : page.name === "discover" && page.tag
-              ? `discover?${tagQuery(page.tag)}`
+            : page.name === "discover" && (page.tag || page.source === "ehentai")
+              ? `discover?${discoverPageQuery(page.source, page.tag)}`
             : page.name;
   return `#${hash}`;
 }
@@ -90,22 +101,27 @@ export function pageHref(page: Page) {
 export function tagSearchHref(tag: {
   id?: number | null;
   type?: string | null;
+  namespace?: string | null;
   name?: string | null;
   slug?: string | null;
   display?: string | null;
-}) {
+}, source: RemoteSource = "nhentai") {
   const id = Number(tag.id);
   if (Number.isFinite(id) && id > 0) {
-    return `#discover?${tagQuery({
+    return `#discover?${discoverPageQuery(source, {
       id,
       type: tag.type || undefined,
+      namespace: tag.namespace || undefined,
       name: tag.name || undefined,
       slug: tag.slug || undefined,
       display: tag.display || undefined,
     })}`;
   }
   const query = tag.name || tag.slug || tag.display;
-  return `#discover${query ? `?q=${encodeURIComponent(query)}` : ""}`;
+  const params = new URLSearchParams();
+  if (source === "ehentai") params.set("source", "ehentai");
+  if (query) params.set("q", query);
+  return `#discover${params.size ? `?${params.toString()}` : ""}`;
 }
 
 export function librarySearchHref(query: string) {
@@ -141,13 +157,17 @@ export function libraryTagKey(tag: { id?: number | null; key?: string; type?: st
   return tag.key || (tag.id ? "remote:" + tag.id : "local:" + (tag.type || "tag") + ":" + (tag.slug || tag.name?.trim().toLowerCase() || ""));
 }
 
-function tagQuery(tag: RemoteTag & { excluded?: boolean }) {
+function discoverPageQuery(source: RemoteSource | undefined, tag?: RemoteTag & { excluded?: boolean }) {
   const query = new URLSearchParams();
-  query.set("tag_id", String(tag.id));
-  if (tag.type) query.set("tag_type", tag.type);
-  if (tag.name) query.set("tag_name", tag.name);
-  if (tag.slug) query.set("tag_slug", tag.slug);
-  if (tag.display) query.set("tag_display", tag.display);
-  if (tag.excluded) query.set("tag_excluded", "true");
+  if (source === "ehentai") query.set("source", "ehentai");
+  if (tag) {
+    query.set("tag_id", String(tag.id));
+    if (tag.type) query.set("tag_type", tag.type);
+    if (tag.namespace) query.set("tag_ns", tag.namespace);
+    if (tag.name) query.set("tag_name", tag.name);
+    if (tag.slug) query.set("tag_slug", tag.slug);
+    if (tag.display) query.set("tag_display", tag.display);
+    if (tag.excluded) query.set("tag_excluded", "true");
+  }
   return query.toString();
 }

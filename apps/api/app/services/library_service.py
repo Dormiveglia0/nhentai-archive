@@ -6,6 +6,7 @@ from typing import Any
 
 from app.database import Database
 from app.services.library_group_service import LibraryGroupService
+from app.services.ehentai_client import EhentaiClient
 from app.services.nhentai_client import NhentaiClient
 from app.services.work_tag_display import visible_work_tags
 import json
@@ -375,24 +376,34 @@ class LibraryService:
                 SELECT 'remote', gallery_id, date(started_at, ?) AS day,
                        MAX(started_at), COUNT(*), MAX(last_page_index)
                 FROM remote_reading_sessions GROUP BY gallery_id, day
+                UNION ALL
+                SELECT 'ehentai', gid, date(started_at, ?) AS day,
+                       MAX(started_at), COUNT(*), MAX(last_page_index)
+                FROM ehentai_reading_sessions GROUP BY gid, day
             ), page_rows AS (
                 SELECT * FROM daily
                 ORDER BY last_opened_at DESC, id DESC, reader_kind
                 LIMIT ? OFFSET ?
             )
-            SELECT totals.total, d.*, d.day AS date, COALESCE(r.title, w.title) AS title,
-                   COALESCE(r.title_japanese, w.title_japanese) AS title_japanese,
-                   COALESCE(r.pretty_title, w.pretty_title) AS pretty_title,
-                   COALESCE(w.source, 'remote') AS source,
-                   COALESCE(r.gallery_id, w.remote_gallery_id) AS remote_gallery_id,
-                   COALESCE(r.page_count, w.page_count) AS page_count, w.cover_path,
-                   CASE WHEN r.id IS NULL THEN COALESCE(rp.progress_percent, 0)
+            SELECT totals.total, d.*, d.day AS date,
+                   COALESCE(er.title, r.title, w.title) AS title,
+                   COALESCE(er.title_japanese, r.title_japanese, w.title_japanese) AS title_japanese,
+                   COALESCE(er.pretty_title, r.pretty_title, w.pretty_title) AS pretty_title,
+                   CASE WHEN d.reader_kind = 'ehentai' THEN 'ehentai' ELSE COALESCE(w.source, 'remote') END AS source,
+                   COALESCE(er.gid, r.gallery_id, w.remote_gallery_id) AS remote_gallery_id,
+                   er.token AS remote_token,
+                   COALESCE(er.page_count, r.page_count, w.page_count) AS page_count, w.cover_path,
+                   CASE WHEN d.reader_kind = 'ehentai' THEN
+                          CASE WHEN er.page_count > 0 THEN ROUND(100.0 * er.last_page_index / er.page_count) ELSE 0 END
+                        WHEN r.id IS NULL THEN COALESCE(rp.progress_percent, 0)
                         WHEN r.page_count > 0 THEN ROUND(100.0 * r.last_page_index / r.page_count)
                         ELSE 0 END AS progress_percent,
-                   CASE WHEN r.id IS NULL THEN COALESCE(rp.completed, 0)
+                   CASE WHEN d.reader_kind = 'ehentai' THEN er.page_count > 0 AND er.last_page_index >= er.page_count
+                        WHEN r.id IS NULL THEN COALESCE(rp.completed, 0)
                         ELSE r.page_count > 0 AND r.last_page_index >= r.page_count END AS completed,
-                   r.last_page_index,
-                   CASE WHEN json_valid(g.payload_json) THEN json_extract(g.payload_json, '$.thumbnail.path') END AS thumb
+                   COALESCE(er.last_page_index, r.last_page_index) AS last_page_index,
+                   CASE WHEN json_valid(g.payload_json) THEN json_extract(g.payload_json, '$.thumbnail.path') END AS thumb,
+                   er.thumb_url AS eh_thumb
             FROM (SELECT COUNT(*) AS total FROM daily) totals
             LEFT JOIN page_rows d ON 1 = 1
             LEFT JOIN works w ON d.reader_kind = 'local' AND w.id = d.id
@@ -402,16 +413,24 @@ class LibraryService:
                 WHERE gallery_id = d.id AND started_at = d.last_opened_at
             ) END
             LEFT JOIN remote_galleries g ON g.gallery_id = r.gallery_id
+            LEFT JOIN ehentai_reading_sessions er ON er.id = CASE WHEN d.reader_kind = 'ehentai' THEN (
+                SELECT MAX(id) FROM ehentai_reading_sessions
+                WHERE gid = d.id AND started_at = d.last_opened_at
+            ) END
             ORDER BY d.last_opened_at DESC, d.id DESC, d.reader_kind
             """,
-            [timezone_modifier, timezone_modifier, per_page, (page - 1) * per_page],
+            [timezone_modifier, timezone_modifier, timezone_modifier, per_page, (page - 1) * per_page],
         )
         total = int(rows[0]["total"])
         num_pages = max(1, (total + per_page - 1) // per_page)
         result = [
             {
                 "reader_kind": row["reader_kind"],
-                "thumbnail_url": NhentaiClient.media_proxy_url(row["thumb"], thumbnail=True) if isinstance(row["thumb"], str) else None,
+                "thumbnail_url": (
+                    EhentaiClient.media_proxy_url(row["eh_thumb"])
+                    if row["reader_kind"] == "ehentai" and isinstance(row["eh_thumb"], str)
+                    else NhentaiClient.media_proxy_url(row["thumb"], thumbnail=True) if isinstance(row["thumb"], str) else None
+                ),
                 "last_page_index": row["last_page_index"],
                 "id": int(row["id"]),
                 "title": row["title"],
@@ -419,6 +438,7 @@ class LibraryService:
                 "pretty_title": row["pretty_title"],
                 "source": row["source"],
                 "remote_gallery_id": row["remote_gallery_id"],
+                "remote_token": row["remote_token"],
                 "page_count": int(row["page_count"] or 0),
                 "cover_path": row["cover_path"],
                 "date": row["date"],

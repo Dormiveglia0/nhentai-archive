@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, type GalleryDetail } from "../../../lib/api";
+import { api, type GalleryDetail, type RemoteSource } from "../../../lib/api";
 import { galleryTitle } from "./galleryDetailModel";
 
-export function useGalleryDetail(galleryId: number, initialDetail?: GalleryDetail) {
+export function useGalleryDetail(
+  galleryId: number,
+  initialDetail?: GalleryDetail,
+  remote: RemoteSource = "nhentai",
+  token?: string,
+) {
   const [detail, setDetail] = useState<GalleryDetail | null>(initialDetail ?? null);
   const [loading, setLoading] = useState(!initialDetail);
   const [error, setError] = useState<string | null>(null);
@@ -26,8 +31,13 @@ export function useGalleryDetail(galleryId: number, initialDetail?: GalleryDetai
 
   useEffect(() => {
     const request = ++detailRequest.current;
-    if (revision === 0 && initialDetail?.gallery_id === galleryId) {
-      setDetail(initialDetail); setLoading(false); setError(null); setNotice(null); setQueued(false);
+    const matchesInitial =
+      revision === 0 &&
+      initialDetail?.gallery_id === galleryId &&
+      (initialDetail.remote ?? "nhentai") === remote &&
+      (remote !== "ehentai" || initialDetail.remote_token === token);
+    if (matchesInitial) {
+      setDetail(initialDetail!); setLoading(false); setError(null); setNotice(null); setQueued(false);
       return;
     }
     setDetail(null);
@@ -35,7 +45,10 @@ export function useGalleryDetail(galleryId: number, initialDetail?: GalleryDetai
     setError(null);
     setNotice(null);
     setQueued(false);
-    api.gallery(galleryId)
+    const fetcher = remote === "ehentai" && token
+      ? api.ehentaiGallery(galleryId, token)
+      : api.gallery(galleryId);
+    fetcher
       .then((payload) => {
         if (request === detailRequest.current) setDetail(payload);
       })
@@ -46,7 +59,7 @@ export function useGalleryDetail(galleryId: number, initialDetail?: GalleryDetai
         if (request === detailRequest.current) setLoading(false);
       });
     return () => { detailRequest.current += 1; };
-  }, [galleryId, revision, initialDetail]);
+  }, [galleryId, remote, token, revision, initialDetail]);
 
   useEffect(() => {
     if (!notice) return;
@@ -55,7 +68,7 @@ export function useGalleryDetail(galleryId: number, initialDetail?: GalleryDetai
   }, [notice]);
 
   const enqueue = useCallback(async () => {
-    if (!detail || importing || queued) return;
+    if (!detail || detail.remote === "ehentai" || importing || queued) return;
     const request = ++importRequest.current;
     setImporting(true);
     setError(null);

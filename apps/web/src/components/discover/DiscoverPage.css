@@ -924,4 +924,117 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 
 .folio-discover-stage { min-width: 0; }
 .folio-discover-tabs b { min-width: 19px; color: var(--folio-red); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.folio-discover-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.folio-discover-source-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--folio-radius-control, 8px);
+  background: var(--atelier-surface-input);
+}
+
+.folio-discover-source-switch button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--folio-radius-control, 8px) - 2px);
+  background: transparent;
+  color: var(--folio-muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 160ms ease;
+}
+
+.folio-discover-source-switch button:hover {
+  color: var(--folio-ink);
+}
+
+.folio-discover-source-switch button.is-active {
+  color: var(--atelier-accent);
+  font-weight: 600;
+}
+
+.folio-discover-source-switch button > span:not(.folio-slide-indicator) {
+  position: relative;
+  z-index: 1;
+}
+
+.folio-discover-source-switch .folio-slide-indicator {
+  border-radius: inherit;
+  background: var(--folio-paper-bright);
+  box-shadow: 0 1px 2px rgba(23, 24, 21, 0.08);
+}
+
+.folio-discover-source-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--folio-muted);
+  font-size: 12px;
+  font-family: var(--number-face);
+}
+
+.folio-discover-tag-custom {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--folio-radius-control, 8px);
+  background: var(--folio-red-soft);
+  color: var(--folio-ink);
+  text-align: left;
+  font-size: 13px;
+}
+
+.folio-discover-tag-custom > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.folio-discover-tag-custom small {
+  color: var(--folio-muted);
+  font-size: 11px;
+}
+
+.folio-discover-tag-custom em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--folio-red);
+}
+
+.folio-eh-cursor-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.folio-eh-page-indicator {
+  min-width: 72px;
+  text-align: center;
+  font: 500 13px var(--number-face);
+  color: var(--folio-ink);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 600px) { .folio-discover-tabs button { min-width: 0; flex: 1; padding-inline: 4px; gap: 5px; font-size: 13px; } }

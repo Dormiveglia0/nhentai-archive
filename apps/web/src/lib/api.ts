@@ -1,29 +1,55 @@
+export type RemoteSource = "nhentai" | "ehentai";
+
 export type GallerySummary = {
-  remote: "nhentai";
+  remote: RemoteSource;
   gallery_id: number;
+  remote_token?: string;
+  external_url?: string;
   media_id?: string;
   title: string;
   title_japanese?: string;
   pretty_title?: string;
   thumbnail: { path?: string; url?: string; width?: number; height?: number };
+  category?: string;
+  category_display?: string;
+  uploader?: string | null;
+  rating?: number;
+  upload_date?: number | null;
   page_count: number;
   favorites: number;
   tag_ids: number[];
-  tags?: Array<{ id: number; type?: string; name?: string; slug?: string; display?: string }>;
+  tags?: Array<{ id: number; type?: string; namespace?: string; name?: string; slug?: string; display?: string }>;
   blacklisted: boolean;
   imported?: boolean;
   work_id?: number | null;
 };
 
 export type GalleryDetail = {
+  remote?: RemoteSource;
   gallery_id: number;
+  remote_token?: string;
+  external_url?: string;
   media_id?: string;
   title: { english?: string; japanese?: string; pretty?: string };
   cover?: { path?: string; url?: string; width?: number; height?: number };
   thumbnail?: { path?: string; url?: string; width?: number; height?: number };
-  tags: Array<{ id: number; type: string; name: string; slug: string; display?: string }>;
+  category?: string;
+  category_display?: string;
+  uploader?: string | null;
+  filesize?: number;
+  rating?: number;
+  tags: Array<{ id: number; type: string; namespace?: string; name: string; slug: string; display?: string }>;
   page_count: number;
-  pages?: Array<{ index?: number; path?: string; url?: string; width?: number; height?: number }>;
+  pages?: Array<{
+    index?: number;
+    path?: string;
+    url?: string;
+    thumb_url?: string;
+    width?: number | null;
+    height?: number | null;
+    thumb_width?: number | null;
+    thumb_height?: number | null;
+  }>;
   favorites: number;
   upload_date?: number | string | null;
   related: GallerySummary[];
@@ -34,6 +60,7 @@ export type GalleryDetail = {
 export type RemoteTag = {
   id: number;
   type?: string;
+  namespace?: string;
   name?: string;
   slug?: string;
   count?: number;
@@ -200,7 +227,7 @@ export type LibrarySummary = {
 };
 
 export type ReadingHistoryEntry = {
-  reader_kind: "local" | "remote";
+  reader_kind: "local" | "remote" | "ehentai";
   thumbnail_url?: string | null;
   last_page_index?: number | null;
   id: number;
@@ -209,6 +236,7 @@ export type ReadingHistoryEntry = {
   pretty_title?: string | null;
   source: string;
   remote_gallery_id?: number | null;
+  remote_token?: string | null;
   page_count: number;
   cover_path?: string | null;
   date: string;
@@ -1152,6 +1180,28 @@ export type NhentaiRuntimeStats = {
   cdn_configured: boolean;
 };
 
+export type EhentaiRuntimeStats = {
+  host: string;
+  use_exhentai: boolean;
+  cookies_configured: boolean;
+  exhentai_ready: boolean;
+  proxy_configured: boolean;
+  cache_entries: number;
+  cache_active_entries: number;
+  sprite_cache_entries: number;
+  cooldown_active: boolean;
+  cooldown_remaining_seconds: number;
+};
+
+export type EhentaiVerifyResult = {
+  ok: boolean;
+  status_code: number | null;
+  host: string;
+  gallery_count: number;
+  image_limits: { used: number; limit: number } | null;
+  message: string;
+};
+
 export type AuthStatus = {
   configured: boolean;
   authenticated: boolean;
@@ -1172,6 +1222,17 @@ export type SettingsSummary = {
       status_code: number | null;
       message: string;
     };
+  };
+  ehentai?: {
+    use_exhentai: boolean;
+    host: string;
+    ipb_member_id_configured: boolean;
+    ipb_pass_hash_configured: boolean;
+    igneous_configured: boolean;
+    cookies_configured: boolean;
+    proxy_configured: boolean;
+    proxy_url: string;
+    last_verify: EhentaiVerifyResult | null;
   };
   storage: Record<string, string>;
   privacy: {
@@ -1210,6 +1271,30 @@ export type DiscoverSearchParams = {
   tag_id?: number | null;
   tag_names?: string[];
   unimported_only?: boolean;
+};
+
+export type EhentaiFeedParams = {
+  q?: string;
+  category?: string;
+  language?: string;
+  min_rating?: number | null;
+  tag_names?: string[];
+  next?: string | null;
+  prev?: string | null;
+};
+
+export type EhentaiFeedResponse = {
+  remote: "ehentai";
+  host: string;
+  result: GallerySummary[];
+  total: number | null;
+  total_approx?: boolean;
+  per_page: number;
+  num_pages: number;
+  next_cursor?: string | null;
+  prev_cursor?: string | null;
+  query?: string;
+  source?: string;
 };
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -1392,6 +1477,22 @@ export const api = {
     );
   },
   gallery: (id: number) => cachedDiscoverRequest<GalleryDetail>(`/api/discover/galleries/${id}`, 10 * 60_000),
+  ehentaiFeed: (params: EhentaiFeedParams) => {
+    const query = new URLSearchParams();
+    if (params.q) query.set("q", params.q);
+    if (params.category && params.category !== "all") query.set("category", params.category);
+    if (params.language && params.language !== "all") query.set("language", params.language);
+    if (params.min_rating && params.min_rating >= 2) query.set("min_rating", String(params.min_rating));
+    if (params.tag_names?.length) query.set("tag_names", params.tag_names.join(","));
+    if (params.next) query.set("next", params.next);
+    else if (params.prev) query.set("prev", params.prev);
+    return cachedDiscoverRequest<EhentaiFeedResponse>(`/api/discover/ehentai/feed?${query.toString()}`, 90_000);
+  },
+  ehentaiPopular: () =>
+    cachedDiscoverRequest<{ remote: "ehentai"; result: GallerySummary[]; total: number }>("/api/discover/ehentai/popular", 5 * 60_000),
+  ehentaiRandom: () => request<GalleryDetail>("/api/discover/ehentai/random"),
+  ehentaiGallery: (gid: number, token: string) =>
+    cachedDiscoverRequest<GalleryDetail>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}`, 10 * 60_000),
   tagAutocomplete: (q: string, limit = 12) =>
     cachedDiscoverRequest<{ result: RemoteTag[] }>(`/api/discover/tags/autocomplete?q=${encodeURIComponent(q)}&limit=${limit}`, 5 * 60_000),
   cachedTags: (limit = 60) => cachedDiscoverRequest<{ result: RemoteTag[] }>(`/api/discover/tags/cached?limit=${limit}`, 5 * 60_000),
@@ -1694,6 +1795,21 @@ export const api = {
       body: JSON.stringify({ duration_seconds: durationSeconds, page_index: pageIndex, finished }),
       keepalive,
     }),
+  ehentaiReaderState: (gid: number) =>
+    request<{ page_index: number; page_count: number }>(`/api/discover/ehentai/galleries/${gid}/reader-state`),
+  startEhentaiReadingSession: (gid: number, token: string, sessionKey: string, pageIndex: number) =>
+    request<ReadingSession>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}/reading-sessions`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ session_key: sessionKey, page_index: pageIndex }),
+    }),
+  updateEhentaiReadingSession: (gid: number, sessionId: number, durationSeconds: number, pageIndex: number, finished = false, keepalive = false) =>
+    request<ReadingSession>(`/api/discover/ehentai/galleries/${gid}/reading-sessions/${sessionId}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ duration_seconds: durationSeconds, page_index: pageIndex, finished }),
+      keepalive,
+    }),
   updateReaderState: (id: number, pageIndex: number, completed = false, cacheLease: string | null = null, keepalive = false, sourceRevision: string | null = null) =>
     request<ReaderState>(`/api/works/${id}/reader-state`, {
       method: "PATCH",
@@ -1746,6 +1862,11 @@ export const api = {
   clearNhentaiCache: () =>
     request<{ ok: boolean; message: string }>("/api/settings/nhentai/clear-cache", { method: "POST", headers: JSON_HEADERS }).then(clearDiscoverCache),
   nhentaiRuntime: () => request<NhentaiRuntimeStats>("/api/settings/nhentai/runtime"),
+  verifyEhentaiSettings: () =>
+    request<EhentaiVerifyResult>("/api/settings/ehentai/verify", { method: "POST", headers: JSON_HEADERS }),
+  clearEhentaiCache: () =>
+    request<{ ok: boolean; message: string }>("/api/settings/ehentai/clear-cache", { method: "POST", headers: JSON_HEADERS }).then(clearDiscoverCache),
+  ehentaiRuntime: () => request<EhentaiRuntimeStats>("/api/settings/ehentai/runtime"),
   scanLibraryPreview: () =>
     request<LibraryScanPreview>("/api/library/scan/preview", { method: "POST", headers: JSON_HEADERS }),
   mediaLibraries: (includeRemoved = false) => request<{ result: MediaLibrary[]; defaults: MediaLibraryConfig; default_download_library_id: number }>("/api/library/directories" + (includeRemoved ? "?include_removed=true" : "")),

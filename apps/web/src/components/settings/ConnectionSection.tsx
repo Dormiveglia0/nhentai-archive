@@ -1,18 +1,22 @@
 import { confirmAction } from "../folio/ui/confirmAction";
-import { Activity, BadgeCheck, Cable, Database, Eraser, Eye, EyeOff, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, TimerReset } from "lucide-react";
+import { Activity, BadgeCheck, Cable, Database, Eraser, Eye, EyeOff, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, ShieldCheck, TimerReset } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, type NhentaiRuntimeStats } from "../../lib/api";
-import { FolioField } from "../folio/ui/FolioPrimitives";
+import { api, type EhentaiRuntimeStats, type NhentaiRuntimeStats } from "../../lib/api";
+import { FolioField, FolioToggleRow } from "../folio/ui/FolioPrimitives";
 import { FolioMetricGrid, type FolioMetricItem } from "../folio/ui/FolioMetricGrid";
 import { StatusDot } from "./settingsHelpers";
 import type { SettingsVM } from "./useSettingsState";
 
 export function ConnectionSection({ vm }: { vm: SettingsVM }) {
   const nh = vm.settings?.nhentai;
+  const eh = vm.settings?.ehentai;
   const lastVerify = nh?.last_verify ?? null;
+  const ehLastVerify = eh?.last_verify ?? null;
   const [keyVisible, setKeyVisible] = useState(false);
+  const [ehCookieVisible, setEhCookieVisible] = useState(false);
   const [runtime, setRuntime] = useState<NhentaiRuntimeStats | null>(null);
+  const [ehRuntime, setEhRuntime] = useState<EhentaiRuntimeStats | null>(null);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const mountedRef = useRef(false);
@@ -25,9 +29,13 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       setRuntimeError(null);
     }
     try {
-      const payload = await api.nhentaiRuntime();
+      const [payload, ehPayload] = await Promise.all([
+        api.nhentaiRuntime(),
+        api.ehentaiRuntime().catch(() => null),
+      ]);
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setRuntime(payload);
+      setEhRuntime(ehPayload);
     } catch (exc) {
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setRuntime(null);
@@ -50,6 +58,46 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
     if (!await confirmAction("确定清除已保存的 NH API Key 吗？环境变量中的 Key 不会被删除。", "清除密钥")) return;
     void vm.clearKey();
   }
+
+  async function clearEhCookies() {
+    if (!await confirmAction("确定清除已保存的 E-Hentai / ExHentai Cookie 吗？清除后将回退到匿名表站模式。", "清除 Cookie")) return;
+    void vm.clearEhentaiCookies();
+  }
+
+  const ehMetrics: FolioMetricItem[] = [
+    {
+      label: "E-Hentai 站点",
+      value: ehRuntime?.host ?? eh?.host ?? "e-hentai.org",
+      detail: eh?.cookies_configured ? "已配置账号 Cookie" : "匿名表站模式",
+      icon: Globe2,
+      tone: "good",
+      valueKind: "text",
+    },
+    {
+      label: "最近验证",
+      value: ehLastVerify ? (ehLastVerify.ok ? "连接正常" : "验证失败") : "尚未验证",
+      detail: ehLastVerify?.message ?? "点击验证测试可达性",
+      icon: ShieldCheck,
+      tone: ehLastVerify ? (ehLastVerify.ok ? "good" : "danger") : "muted",
+      valueKind: "text",
+    },
+    {
+      label: "图片配额",
+      value: ehLastVerify?.image_limits ? `${ehLastVerify.image_limits.used} / ${ehLastVerify.image_limits.limit}` : "—",
+      detail: ehLastVerify?.image_limits ? "已用 / 上限" : "配置 Cookie 后验证可见",
+      icon: Gauge,
+      tone: ehLastVerify?.image_limits && ehLastVerify.image_limits.used >= ehLastVerify.image_limits.limit * 0.9 ? "warning" : "neutral",
+      valueKind: "text",
+    },
+    {
+      label: "E-Hentai 缓存",
+      value: ehRuntime ? `${ehRuntime.cache_active_entries} / ${ehRuntime.cache_entries}` : "—",
+      detail: ehRuntime?.cooldown_active ? `冷却 ${ehRuntime.cooldown_remaining_seconds} 秒` : `雪碧图 ${ehRuntime?.sprite_cache_entries ?? 0} 张`,
+      icon: Database,
+      tone: ehRuntime?.cooldown_active ? "warning" : "neutral",
+      valueKind: "text",
+    },
+  ];
 
   const connectionMetrics: FolioMetricItem[] = [
     {
@@ -160,6 +208,87 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
         <FolioField label="User-Agent" value={nh?.user_agent ?? ""} readOnly wide />
         </div>
       </details>
+
+      <div className="connection-ehentai">
+      <h3>E-Hentai / ExHentai</h3>
+      <div className="folio-toggle-list folio-settings-toggle-list">
+        <FolioToggleRow
+          label="启用 ExHentai（里站）"
+          copy="需要同时配置 ipb_member_id、ipb_pass_hash 与 igneous Cookie；未配置完整时自动使用 e-hentai.org 表站。"
+          checked={vm.ehUseExhentai}
+          onChange={vm.setEhUseExhentai}
+        />
+      </div>
+      <div className="folio-field-matrix">
+        <label className="folio-field">
+          <span>ipb_member_id</span>
+          <div className="folio-secret">
+            <input
+              type={ehCookieVisible ? "text" : "password"}
+              value={vm.ehMemberId}
+              onChange={(event) => vm.setEhMemberId(event.target.value)}
+              placeholder={eh?.ipb_member_id_configured ? "已配置；输入新值可覆盖" : "可选，提升图片配额"}
+              autoComplete="off"
+            />
+            <button type="button" aria-label={ehCookieVisible ? "隐藏 Cookie" : "显示 Cookie"} onClick={() => setEhCookieVisible((value) => !value)}>
+              {ehCookieVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          <i />
+        </label>
+        <label className="folio-field">
+          <span>ipb_pass_hash</span>
+          <div className="folio-secret">
+            <input
+              type={ehCookieVisible ? "text" : "password"}
+              value={vm.ehPassHash}
+              onChange={(event) => vm.setEhPassHash(event.target.value)}
+              placeholder={eh?.ipb_pass_hash_configured ? "已配置；输入新值可覆盖" : "可选，与 member_id 成对使用"}
+              autoComplete="off"
+            />
+          </div>
+          <i />
+        </label>
+        <label className="folio-field">
+          <span>igneous（里站）</span>
+          <div className="folio-secret">
+            <input
+              type={ehCookieVisible ? "text" : "password"}
+              value={vm.ehIgneous}
+              onChange={(event) => vm.setEhIgneous(event.target.value)}
+              placeholder={eh?.igneous_configured ? "已配置；输入新值可覆盖" : "仅访问 ExHentai 时需要"}
+              autoComplete="off"
+            />
+          </div>
+          <i />
+        </label>
+        <label className="folio-field">
+          <span>代理地址（可选）</span>
+          <input
+            type="text"
+            value={vm.ehProxyUrl}
+            onChange={(event) => vm.setEhProxyUrl(event.target.value)}
+            placeholder="例如 http://127.0.0.1:7890，留空直连"
+            autoComplete="off"
+          />
+          <i />
+        </label>
+      </div>
+
+      <div className="folio-settings-inline-actions">
+        <button className="folio-line-button" type="button" onClick={() => void vm.verifyEhentai().then(loadRuntime)} disabled={vm.loading || vm.dirty}>
+          <RefreshCw size={15} />
+          验证 E-Hentai
+        </button>
+        <button className="folio-line-button" type="button" onClick={() => void vm.clearEhentaiCache().then(loadRuntime)} disabled={vm.loading}>
+          <Eraser size={15} />
+          清除 E-Hentai 缓存
+        </button>
+        <button className="folio-line-button" type="button" onClick={clearEhCookies} disabled={vm.loading || vm.dirty || !eh?.cookies_configured}>
+          清除 Cookie
+        </button>
+      </div>
+      </div>
       </div>
       <div className="connection-health">
 
@@ -173,6 +302,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       <FolioMetricGrid ariaLabel="连接状态" className="folio-settings-metric-group" items={connectionMetrics} />
       {runtimeError ? <p className="folio-settings-inline-error" role="alert">{runtimeError}</p> : null}
       <FolioMetricGrid ariaLabel="连接状态与配额" className="folio-settings-metric-group is-runtime" items={runtimeMetrics} />
+      <FolioMetricGrid ariaLabel="E-Hentai 状态与配额" className="folio-settings-metric-group is-runtime" items={ehMetrics} />
 
       <div className={`folio-settings-status-band${nh?.api_key_configured ? " is-ready" : " is-attention"}`}>
         <StatusDot ok={Boolean(nh?.api_key_configured)} />

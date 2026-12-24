@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, Download, Hash, Heart, Images, LoaderCircle, PenTool } from "lucide-react";
+import { BookOpen, CalendarDays, Download, ExternalLink, Hash, Heart, Images, LoaderCircle, PenTool, Star } from "lucide-react";
 import { m } from "motion/react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
@@ -46,6 +46,7 @@ export function GalleryHero({
   onEnqueue: () => void;
   onDeleted: () => void;
 }) {
+  const isEh = detail.remote === "ehentai";
   const reduceMotion = usePrefersReducedMotion();
   const coverTilt = usePointerKinetic<HTMLDivElement>({ maxTilt: 7 });
   const { src, onError } = useCoverSource(detail);
@@ -93,9 +94,9 @@ export function GalleryHero({
           transition={{ duration: duration.slow, ease: ease.standard, delay: reduceMotion ? 0 : 0.08 }}
         >
           <div className="folio-gallery-kicker">
-            <span>{detail.imported ? "本地作品" : "远端档案"}</span>
+            <span>{isEh ? (detail.category_display || "E-Hentai 档案") : detail.imported ? "本地作品" : "远端档案"}</span>
             <i />
-            <small>Gallery {detail.gallery_id}</small>
+            <small>{isEh ? `EH ${detail.gallery_id}` : `Gallery ${detail.gallery_id}`}</small>
           </div>
           <h1 title={title}>{title}</h1>
           {detail.title.english && detail.title.english !== title ? <p>{detail.title.english}</p> : null}
@@ -103,21 +104,39 @@ export function GalleryHero({
           <dl className="folio-gallery-facts">
             <div><dt><Hash size={14} />编号</dt><dd>{detail.gallery_id}</dd></div>
             <div><dt><Images size={14} />页数</dt><dd>{detail.page_count.toLocaleString()}</dd></div>
-            <div><dt><Heart size={14} />收藏</dt><dd>{detail.favorites.toLocaleString()}</dd></div>
+            {isEh ? (
+              <div><dt><Star size={14} />评分</dt><dd>{(detail.rating ?? 0).toFixed(2)}{detail.favorites ? ` · ${detail.favorites.toLocaleString()} 收藏` : ""}</dd></div>
+            ) : (
+              <div><dt><Heart size={14} />收藏</dt><dd>{detail.favorites.toLocaleString()}</dd></div>
+            )}
             <div><dt><CalendarDays size={14} />上传</dt><dd>{formatUploadDate(detail.upload_date)}</dd></div>
           </dl>
 
           <div className="folio-gallery-actions">
             <div className="folio-gallery-read-actions">
-            <a className="is-primary atelier-sheen" href={readHref}>
-              <BookOpen size={17} />
-              <span>{detail.imported ? "阅读本地" : "在线阅读"}</span>
-            </a>
-            {detail.imported && detail.work_id ? <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id })}><BookOpen size={16} />阅读远端</a> : <button type="button" onClick={onEnqueue} disabled={importing || queued} aria-busy={importing}>
-              {importing ? <LoaderCircle className="folio-gallery-spinner" size={16} /> : <Download size={16} />}<span>{queued ? "已加入队列" : importing ? "正在加入" : "加入导入队列"}</span>
-            </button>}
+              <a className="is-primary atelier-sheen" href={readHref}>
+                <BookOpen size={17} />
+                <span>{detail.imported ? "阅读本地" : "在线阅读"}</span>
+              </a>
+              {isEh ? (
+                detail.external_url ? (
+                  <a href={detail.external_url} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink size={16} />
+                    <span>在原站打开</span>
+                  </a>
+                ) : null
+              ) : detail.imported && detail.work_id ? (
+                <a href={pageHref({ name: "readerRemote", galleryId: detail.gallery_id })}>
+                  <BookOpen size={16} />阅读远端
+                </a>
+              ) : (
+                <button type="button" onClick={onEnqueue} disabled={importing || queued} aria-busy={importing}>
+                  {importing ? <LoaderCircle className="folio-gallery-spinner" size={16} /> : <Download size={16} />}
+                  <span>{queued ? "已加入队列" : importing ? "正在加入" : "加入导入队列"}</span>
+                </button>
+              )}
             </div>
-            {detail.imported && detail.work_id ? (
+            {!isEh && detail.imported && detail.work_id ? (
               <div className="folio-gallery-manage-actions">
                 <a href={pageHref({ name: "governance", workId: detail.work_id })}>
                   <PenTool size={16} />

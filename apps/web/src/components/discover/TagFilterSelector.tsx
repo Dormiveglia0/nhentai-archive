@@ -1,20 +1,66 @@
 import { TagConditions } from "../folio/ui/SearchComposer";
-import { Check, Minus, Search } from "lucide-react";
+import { Check, Minus, Plus, Search } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
-import { api, type RemoteTag } from "../../lib/api";
+import { api, type RemoteSource, type RemoteTag } from "../../lib/api";
 import { duration, ease, SlidingIndicator } from "../../lib/motion";
 import { tagSearchHref } from "../../lib/navigation";
 import type { TagFilter } from "./discoverTypes";
 import { defaultDisplayTag } from "../folio/ui/TagScroller";
 
 type Props = {
+  source?: RemoteSource;
   selected: TagFilter[];
   onSelect: (tags: TagFilter[]) => void;
 };
 
-export function TagFilterSelector({ selected, onSelect }: Props) {
+const EH_NAMESPACES = new Set([
+  "artist",
+  "character",
+  "cosplayer",
+  "female",
+  "group",
+  "language",
+  "male",
+  "mixed",
+  "other",
+  "parody",
+  "reclass",
+]);
+
+function makeCustomEhTag(input: string): RemoteTag {
+  const cleaned = input.trim();
+  const colon = cleaned.indexOf(":");
+  let namespace: string | undefined;
+  let name = cleaned;
+  if (colon > 0) {
+    const candidateNs = cleaned.slice(0, colon).trim().toLowerCase();
+    const rest = cleaned.slice(colon + 1).trim();
+    if (EH_NAMESPACES.has(candidateNs) && rest) {
+      namespace = candidateNs;
+      name = rest;
+    }
+  }
+  const type = namespace && ["artist", "group", "parody", "character", "language"].includes(namespace) ? namespace : "tag";
+  let hash = 2166136261;
+  const key = `eh-custom:${namespace ?? "tag"}:${name.toLowerCase()}`;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) & 0x7fffffff;
+  }
+  return {
+    id: 1_500_000_000 + (hash % 400_000_000),
+    type,
+    namespace,
+    name,
+    slug: namespace ? `${namespace}:${name}` : name,
+    display: namespace ? `${namespace}:${name}` : name,
+  };
+}
+
+export function TagFilterSelector({ source = "nhentai", selected, onSelect }: Props) {
+  const isEh = source === "ehentai";
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [candidates, setCandidates] = useState<Partial<Record<"tag" | "meta", RemoteTag[]>>>({});
@@ -83,7 +129,11 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
 
   function chooseFirst() {
     const first = (canSearchTag(query.trim()) ? suggestions : cached).find((tag) => matchesScope(tag, scope));
-    if (first) toggle(first);
+    if (first) {
+      toggle(first);
+    } else if (isEh && normalizedQuery.length >= 2) {
+      toggle(makeCustomEhTag(normalizedQuery));
+    }
   }
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -111,13 +161,23 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
 
   const visible = uniqueRemoteTags([...selected, ...(canSearchTag(normalizedQuery) ? suggestions : cached)])
     .filter((tag) => matchesScope(tag, scope));
+  const customEhCandidate = isEh && normalizedQuery.length >= 2 ? makeCustomEhTag(normalizedQuery) : null;
 
   return (
     <div ref={rootRef} className={open ? "folio-discover-tags is-open" : "folio-discover-tags"}>
-      <TagConditions scope="discover" panelId={panelId} open={open} toggle={() => setOpen(value => !value)}
-        triggerRef={triggerRef} clear={() => onSelect([])}
+      <TagConditions
+        scope="discover"
+        panelId={panelId}
+        open={open}
+        toggle={() => setOpen(value => !value)}
+        triggerRef={triggerRef}
+        clear={() => onSelect([])}
         items={selected.map(tag => ({
-          key: tag.id, href: tagSearchHref(tag), label: defaultDisplayTag(tag), excluded: tag.excluded, remove: () => remove(tag),
+          key: tag.id,
+          href: tagSearchHref(tag, source),
+          label: defaultDisplayTag(tag),
+          excluded: tag.excluded,
+          remove: () => remove(tag),
         }))}
       />
 
@@ -141,7 +201,7 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onSearchKeyDown}
-                placeholder="中文译名、别名或原始 tag"
+                placeholder={isEh ? "输入中文译名，或 E-Hentai 标签如 female:kemonomimi" : "中文译名、别名或原始 tag"}
                 aria-label="搜索远端标签"
               />
               {loading ? <span role="status">检索中</span> : null}
@@ -159,13 +219,24 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
 
             <div className="folio-discover-tag-options">
               {error ? <p role="alert">{error}</p> : null}
+              {customEhCandidate ? (
+                <button
+                  type="button"
+                  className="folio-discover-tag-custom"
+                  onClick={() => toggle(customEhCandidate)}
+                >
+                  <span><strong>{mode === "exclude" ? "排除" : "添加"}「{customEhCandidate.display}」</strong><small>直接使用 E-Hentai 标签表达式</small></span>
+                  <em>自定义</em>
+                  {mode === "exclude" ? <Minus size={15} /> : <Plus size={15} />}
+                </button>
+              ) : null}
               {!error && visible.map((tag) => {
                 const selectedTag = selected.find((item) => item.id === tag.id);
                 const active = Boolean(selectedTag);
                 return (
                   <a
                     key={tag.id}
-                    href={tagSearchHref(tag)}
+                    href={tagSearchHref(tag, source)}
                     className={active ? `is-active${selectedTag?.excluded ? " is-excluded" : ""}` : ""}
                     aria-current={active ? "true" : undefined}
                     onClick={(event) => {
@@ -180,7 +251,7 @@ export function TagFilterSelector({ selected, onSelect }: Props) {
                   </a>
                 );
               })}
-              {!error && !loading && !visible.length ? (
+              {!error && !loading && !visible.length && !customEhCandidate ? (
                 <p>{canSearchTag(normalizedQuery) ? "没有 tag 结果" : "暂无缓存 tag；输入中文或至少两个字符检索"}</p>
               ) : null}
             </div>

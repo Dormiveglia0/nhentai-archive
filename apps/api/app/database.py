@@ -93,6 +93,13 @@ CREATE TABLE IF NOT EXISTS remote_galleries (
   cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS ehentai_galleries (
+  gid INTEGER PRIMARY KEY,
+  token TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS remote_tags (
   remote_id INTEGER PRIMARY KEY,
   type TEXT,
@@ -207,6 +214,24 @@ CREATE TABLE IF NOT EXISTS remote_reading_sessions (
   duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK(duration_seconds >= 0),
   last_page_index INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS ehentai_reading_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_key TEXT NOT NULL UNIQUE,
+  gid INTEGER NOT NULL,
+  token TEXT NOT NULL,
+  title TEXT NOT NULL,
+  title_japanese TEXT,
+  pretty_title TEXT,
+  thumb_url TEXT,
+  page_count INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ended_at TEXT,
+  duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK(duration_seconds >= 0),
+  last_page_index INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ehentai_reading_sessions_gid ON ehentai_reading_sessions(gid, started_at DESC);
 
 CREATE VIEW IF NOT EXISTS reading_session_events AS
 SELECT

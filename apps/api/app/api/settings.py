@@ -78,3 +78,19 @@ def clear_nhentai_cache():
 @router.get("/nhentai/runtime")
 def nhentai_runtime_stats():
     return services.client.runtime_stats()
+
+
+@router.post("/ehentai/verify")
+def verify_ehentai():
+    return services.settings_service.verify_ehentai()
+
+
+@router.post("/ehentai/clear-cache")
+def clear_ehentai_cache():
+    services.ehentai_client.clear_runtime_cache()
+    return {"ok": True, "message": "E-Hentai 缓存已清除"}
+
+
+@router.get("/ehentai/runtime")
+def ehentai_runtime_stats():
+    return services.ehentai_client.runtime_stats()

@@ -4,7 +4,7 @@ import "./ReaderPanels.css";
 
 type ReaderImageProps = {
   src: string; alternateSrc?: string; alt: string; className?: string; style?: CSSProperties;
-  width?: number; height?: number; loading?: "lazy" | "eager";
+  width?: number; height?: number; loading?: "lazy" | "eager"; deferUntilVisible?: boolean;
   pageIndex?: number; onRetry: () => Promise<boolean>;
 };
 
@@ -17,7 +17,7 @@ function imageAttempt(src: string, attempt: number) {
 }
 
 export const ReaderImage = forwardRef<HTMLElement, ReaderImageProps>(function ReaderImage(
-  { src, alternateSrc, alt, className, style, width, height, loading, pageIndex, onRetry }, ref
+  { src, alternateSrc, alt, className, style, width, height, loading, deferUntilVisible, pageIndex, onRetry }, ref
 ) {
   const [displayedSrc, setDisplayedSrc] = useState(src);
   const [attempt, setAttempt] = useState(0);
@@ -92,12 +92,13 @@ export const ReaderImage = forwardRef<HTMLElement, ReaderImageProps>(function Re
   const reserved = { ...(pending ? { aspectRatio: `${width || 867} / ${height || 1226}` } : {}),
     "--reader-page-ratio": (width || 867) / (height || 1226),
     "--reader-page-width": `${width || 867}px`, "--reader-page-height": `${height || 1226}px`, ...style } as CSSProperties;
+  const effectiveSrc = deferUntilVisible && !active ? undefined : displayedSrc || undefined;
   return <div className="reader-image-frame">
     <img key={attempt} ref={node => {
       imageNode.current = node;
       if (typeof ref === "function") ref(node); else if (ref) ref.current = node;
     }} className={`${className || ""}${pending ? status === "error" ? " reader-img-error" : " reader-image-loading" : ""}`} style={reserved}
-      src={displayedSrc || undefined} alt={alt} loading={loading} width={width} height={height}
+      src={effectiveSrc} alt={alt} loading={loading} width={width} height={height}
       onLoad={event => {
         const node = event.currentTarget;
         void node.decode().then(() => {

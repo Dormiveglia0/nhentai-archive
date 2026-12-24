@@ -3,9 +3,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+import urllib.parse
 
 from app.config import Settings
 from app.database import Database
+from app.services.ehentai_client import EhentaiClient
 from app.services.media_library_service import MediaLibraryService
 from app.services.nhentai_client import NhentaiApiError, NhentaiClient
 
@@ -22,10 +24,11 @@ DEFAULT_EXPORT_PRESET = {
 
 class SettingsService:
     def __init__(self, db: Database, settings: Settings, client: NhentaiClient, translation: Any = None,
-                 libraries: MediaLibraryService | None = None):
+                 libraries: MediaLibraryService | None = None, ehentai_client: EhentaiClient | None = None):
         self.db = db
         self.settings = settings
         self.client = client
+        self.ehentai_client = ehentai_client
         self.translation = translation
         self.libraries = libraries or MediaLibraryService(settings, db)
         self.apply_runtime_settings()
@@ -35,6 +38,7 @@ class SettingsService:
         blur_default = self._get("ui.blur_covers_default", "true") == "true"
         reader_mode = self._get("reader.default_mode", "single")
         export_dir = self._storage_path("storage.export_dir", self.settings.export_dir)
+        eh_cfg = self._ehentai_config()
         return {
             "nhentai": {
                 "base_url": self.settings.nhentai_base_url,
@@ -43,6 +47,17 @@ class SettingsService:
                 "api_key_configured": bool(effective_key),
                 "api_key_source": source,
                 "last_verify": self._get_json("nhentai.last_verify"),
+            },
+            "ehentai": {
+                "use_exhentai": eh_cfg["use_exhentai"],
+                "host": "exhentai.org" if eh_cfg["use_exhentai"] and eh_cfg["ipb_member_id"] and eh_cfg["ipb_pass_hash"] and eh_cfg["igneous"] else "e-hentai.org",
+                "ipb_member_id_configured": bool(eh_cfg["ipb_member_id"]),
+                "ipb_pass_hash_configured": bool(eh_cfg["ipb_pass_hash"]),
+                "igneous_configured": bool(eh_cfg["igneous"]),
+                "cookies_configured": bool(eh_cfg["ipb_member_id"] and eh_cfg["ipb_pass_hash"]),
+                "proxy_configured": bool(eh_cfg["proxy_url"]),
+                "proxy_url": _mask_proxy_url(eh_cfg["proxy_url"]),
+                "last_verify": self._get_json("ehentai.last_verify"),
             },
             "storage": {
                 "data_dir": str(self.settings.data_dir),
@@ -70,6 +85,30 @@ class SettingsService:
         api_key = payload.get("nhentai_api_key")
         if isinstance(api_key, str) and api_key.strip():
             self._set("nhentai.api_key", api_key.strip())
+
+        ehentai = payload.get("ehentai") or {}
+        if ehentai:
+            if ehentai.get("clear_cookies"):
+                self._delete("ehentai.ipb_member_id")
+                self._delete("ehentai.ipb_pass_hash")
+                self._delete("ehentai.igneous")
+            for field in ("ipb_member_id", "ipb_pass_hash", "igneous"):
+                value = ehentai.get(field)
+                if isinstance(value, str) and value.strip():
+                    self._set(f"ehentai.{field}", value.strip())
+            if "use_exhentai" in ehentai:
+                self._set_bool("ehentai.use_exhentai", bool(ehentai["use_exhentai"]))
+            if ehentai.get("clear_proxy"):
+                self._delete("ehentai.proxy_url")
+            elif "proxy_url" in ehentai:
+                raw_proxy = str(ehentai.get("proxy_url") or "").strip()
+                if not raw_proxy:
+                    self._delete("ehentai.proxy_url")
+                else:
+                    parsed_proxy = urllib.parse.urlparse(raw_proxy)
+                    if parsed_proxy.scheme not in {"http", "https", "socks5", "socks5h"} or not parsed_proxy.hostname:
+                        raise ValueError("E-Hentai 代理地址无效，需以 http://、https:// 或 socks5:// 开头")
+                    self._set("ehentai.proxy_url", raw_proxy)
 
         privacy = payload.get("privacy") or {}
         if "blur_covers_default" in privacy:
@@ -175,11 +214,46 @@ class SettingsService:
         self._set("nhentai.last_verify", json.dumps(result, ensure_ascii=False))
         return result
 
+    def verify_ehentai(self) -> dict[str, Any]:
+        self.apply_runtime_settings()
+        if not self.ehentai_client:
+            result = {
+                "ok": False,
+                "status_code": None,
+                "host": "e-hentai.org",
+                "gallery_count": 0,
+                "image_limits": None,
+                "message": "E-Hentai 客户端未初始化",
+            }
+            self._set("ehentai.last_verify", json.dumps(result, ensure_ascii=False))
+            return result
+        result = self.ehentai_client.verify()
+        self._set("ehentai.last_verify", json.dumps(result, ensure_ascii=False))
+        return result
+
     def apply_runtime_settings(self) -> None:
         api_key, _source = self._effective_api_key()
         if self.client.api_key != api_key:
             self.client.api_key = api_key
             self.client.clear_runtime_cache()
+        if self.ehentai_client is not None:
+            eh = self._ehentai_config()
+            self.ehentai_client.configure(
+                use_exhentai=eh["use_exhentai"],
+                ipb_member_id=eh["ipb_member_id"],
+                ipb_pass_hash=eh["ipb_pass_hash"],
+                igneous=eh["igneous"],
+                proxy_url=eh["proxy_url"],
+            )
+
+    def _ehentai_config(self) -> dict[str, Any]:
+        return {
+            "use_exhentai": self._get("ehentai.use_exhentai", "false") == "true",
+            "ipb_member_id": self._get("ehentai.ipb_member_id"),
+            "ipb_pass_hash": self._get("ehentai.ipb_pass_hash"),
+            "igneous": self._get("ehentai.igneous"),
+            "proxy_url": self._get("ehentai.proxy_url"),
+        }
 
     def _effective_api_key(self) -> tuple[str | None, str]:
         if self.settings.nhentai_api_key:
@@ -257,3 +331,18 @@ class SettingsService:
 
     def _delete(self, key: str) -> None:
         self.db.execute("DELETE FROM settings WHERE key = ?", (key,))
+
+
+def _mask_proxy_url(url: str | None) -> str:
+    if not url:
+        return ""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.password:
+            host = parsed.hostname or ""
+            port = f":{parsed.port}" if parsed.port else ""
+            user = f"{parsed.username}:***@" if parsed.username else "***@"
+            return f"{parsed.scheme}://{user}{host}{port}{parsed.path}"
+        return url
+    except ValueError:
+        return ""

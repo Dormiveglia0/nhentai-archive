@@ -21,6 +21,11 @@ export function useSettingsState(
   }, []);
 
   const [apiKey, setApiKey] = useState("");
+  const [ehUseExhentai, setEhUseExhentai] = useState(false);
+  const [ehMemberId, setEhMemberId] = useState("");
+  const [ehPassHash, setEhPassHash] = useState("");
+  const [ehIgneous, setEhIgneous] = useState("");
+  const [ehProxyUrl, setEhProxyUrl] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
@@ -43,6 +48,8 @@ export function useSettingsState(
   const hydrate = useCallback((payload: SettingsSummary) => {
     const mt = payload.machine_translation;
     setSettings(payload);
+    setEhUseExhentai(Boolean(payload.ehentai?.use_exhentai));
+    setEhProxyUrl(payload.ehentai?.proxy_url ?? "");
     setBlurDefault(payload.privacy.blur_covers_default);
     onBlurCoversChange(payload.privacy.blur_covers_default);
     setReaderMode(payload.reader.default_mode);
@@ -78,6 +85,9 @@ export function useSettingsState(
       (payload) => {
         hydrate(payload);
         setApiKey("");
+        setEhMemberId("");
+        setEhPassHash("");
+        setEhIgneous("");
         setDeeplKey("");
         setCurrentPassword("");
         setNewPassword("");
@@ -96,9 +106,22 @@ export function useSettingsState(
   }, [load]);
 
   const save = useCallback(async () => {
+    const savedProxy = settings?.ehentai?.proxy_url ?? "";
+    const nextProxy = ehProxyUrl.trim();
+    const ehPatch: Record<string, unknown> = {
+      use_exhentai: ehUseExhentai,
+    };
+    if (ehMemberId.trim()) ehPatch.ipb_member_id = ehMemberId.trim();
+    if (ehPassHash.trim()) ehPatch.ipb_pass_hash = ehPassHash.trim();
+    if (ehIgneous.trim()) ehPatch.igneous = ehIgneous.trim();
+    if (nextProxy !== savedProxy) {
+      if (nextProxy) ehPatch.proxy_url = nextProxy;
+      else ehPatch.clear_proxy = true;
+    }
     await execute(
       () => api.updateSettings({
         nhentai_api_key: apiKey.trim() || undefined,
+        ehentai: ehPatch,
         privacy: { blur_covers_default: blurDefault },
         reader: { default_mode: readerMode },
         machine_translation: {
@@ -113,11 +136,14 @@ export function useSettingsState(
       (payload) => {
         hydrate(payload);
         setApiKey("");
+        setEhMemberId("");
+        setEhPassHash("");
+        setEhIgneous("");
         setDeeplKey("");
         setMessage("设置已保存，运行态配置已更新。");
       },
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, readerMode]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings?.ehentai?.proxy_url]);
 
   const clearKey = useCallback(async () => {
     await execute(
@@ -184,6 +210,40 @@ export function useSettingsState(
     );
   }, [execute]);
 
+  const verifyEhentai = useCallback(async () => {
+    await execute(
+      async () => {
+        const result = await api.verifyEhentaiSettings();
+        const payload = await api.settings();
+        return { result, payload };
+      },
+      ({ result, payload }) => {
+        hydrate(payload);
+        setMessage(result.message);
+      },
+    );
+  }, [execute, hydrate]);
+
+  const clearEhentaiCache = useCallback(async () => {
+    await execute(
+      () => api.clearEhentaiCache(),
+      (result) => setMessage(result.message),
+    );
+  }, [execute]);
+
+  const clearEhentaiCookies = useCallback(async () => {
+    await execute(
+      () => api.updateSettings({ ehentai: { clear_cookies: true } }),
+      (payload) => {
+        hydrate(payload);
+        setEhMemberId("");
+        setEhPassHash("");
+        setEhIgneous("");
+        setMessage("E-Hentai Cookie 已清除。");
+      },
+    );
+  }, [execute, hydrate]);
+
   const verifyTranslation = useCallback(async () => {
     await execute(
       async () => {
@@ -199,12 +259,18 @@ export function useSettingsState(
   }, [execute, hydrate]);
 
   const dirty = useMemo(() => {
-    if (!settings) return Boolean(apiKey.trim() || deeplKey.trim());
+    if (!settings) return Boolean(apiKey.trim() || deeplKey.trim() || ehMemberId.trim() || ehPassHash.trim() || ehIgneous.trim());
     const mt = settings.machine_translation;
     const defaults = settings.export.default_options;
+    const eh = settings.ehentai;
     return Boolean(
       apiKey.trim()
       || deeplKey.trim()
+      || ehMemberId.trim()
+      || ehPassHash.trim()
+      || ehIgneous.trim()
+      || ehUseExhentai !== Boolean(eh?.use_exhentai)
+      || ehProxyUrl.trim() !== (eh?.proxy_url ?? "")
       || blurDefault !== settings.privacy.blur_covers_default
       || readerMode !== settings.reader.default_mode
       || mtProvider !== (mt?.provider ?? "google_free")
@@ -215,7 +281,7 @@ export function useSettingsState(
       || exportDefaults.keep_json !== defaults.keep_json
       || exportDefaults.compress !== defaults.compress
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings]);
 
   return {
     settings,
@@ -223,6 +289,16 @@ export function useSettingsState(
     setSection,
     apiKey,
     setApiKey,
+    ehUseExhentai,
+    setEhUseExhentai,
+    ehMemberId,
+    setEhMemberId,
+    ehPassHash,
+    setEhPassHash,
+    ehIgneous,
+    setEhIgneous,
+    ehProxyUrl,
+    setEhProxyUrl,
     currentPassword,
     setCurrentPassword,
     newPassword,
@@ -257,6 +333,9 @@ export function useSettingsState(
     verify,
     verifyTranslation,
     clearCache,
+    verifyEhentai,
+    clearEhentaiCache,
+    clearEhentaiCookies,
   };
 }
 

@@ -42,6 +42,7 @@ class WorkGroupPatch(BaseModel):
 class SettingsPatch(BaseModel):
     nhentai_api_key: str | None = None
     clear_nhentai_api_key: bool = False
+    ehentai: dict | None = None
     storage: dict | None = None
     export: dict | None = None
     privacy: dict | None = None

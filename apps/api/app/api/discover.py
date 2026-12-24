@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
 from app.api.schemas import ReadingSessionPatch, ReadingSessionStart
@@ -139,3 +139,98 @@ def tag_autocomplete(q: str, limit: int = 20):
 @router.get("/tags/cached")
 def cached_tags(limit: int = 60):
     return services.discover.cached_tags(limit)
+
+
+@router.get("/ehentai/feed")
+def ehentai_feed(
+    q: str = "",
+    category: str = "all",
+    language: str = "all",
+    min_rating: int | None = None,
+    tag_names: str = "",
+    next: str | None = None,
+    prev: str | None = None,
+):
+    return remote(
+        lambda: services.ehentai_discover.feed(
+            query=q,
+            category=category,
+            language=language,
+            min_rating=min_rating,
+            tag_names=tag_names,
+            next_cursor=next,
+            prev_cursor=prev,
+        )
+    )
+
+
+@router.get("/ehentai/popular")
+def ehentai_popular():
+    return remote(services.ehentai_discover.popular)
+
+
+@router.get("/ehentai/random")
+def ehentai_random():
+    return remote(services.ehentai_discover.random)
+
+
+@router.get("/ehentai/media")
+def ehentai_media(url: str):
+    media_type, content_length, iterator = remote(lambda: services.ehentai_discover.open_media(url))
+    headers = {"Cache-Control": "private, max-age=86400"}
+    if content_length:
+        headers["Content-Length"] = content_length
+    return StreamingResponse(iterator, media_type=media_type, headers=headers)
+
+
+@router.get("/ehentai/galleries/{gid}/reader-state")
+def ehentai_reader_state(gid: int):
+    return services.reader.get_ehentai_state(gid)
+
+
+@router.post("/ehentai/galleries/{gid}/{token}/reading-sessions")
+def start_ehentai_reading_session(gid: int, token: str, payload: ReadingSessionStart):
+    try:
+        return services.reader.start_ehentai_session(gid, token, payload.session_key, payload.page_index)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/ehentai/galleries/{gid}/reading-sessions/{session_id}")
+def patch_ehentai_reading_session(gid: int, session_id: int, patch: ReadingSessionPatch):
+    try:
+        return services.reader.update_ehentai_session(
+            gid,
+            session_id,
+            patch.duration_seconds,
+            patch.page_index,
+            patch.finished,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/ehentai/galleries/{gid}/{token}/pages/{page}/thumb")
+def ehentai_gallery_page_thumb(gid: int, token: str, page: int):
+    data, media_type = remote(lambda: services.ehentai_discover.get_page_thumbnail(gid, token, page))
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
+
+
+@router.get("/ehentai/galleries/{gid}/{token}/pages/{page}")
+def ehentai_gallery_page(gid: int, token: str, page: int, reader_retry: int = 0):
+    media_type, content_length, iterator = remote(
+        lambda: services.ehentai_discover.open_page_image(gid, token, page, retry=reader_retry)
+    )
+    headers = {"Cache-Control": "private, max-age=3600"}
+    if content_length:
+        headers["Content-Length"] = content_length
+    return StreamingResponse(iterator, media_type=media_type, headers=headers)
+
+
+@router.get("/ehentai/galleries/{gid}/{token}")
+def ehentai_gallery(gid: int, token: str):
+    return remote(lambda: services.ehentai_discover.gallery(gid, token))

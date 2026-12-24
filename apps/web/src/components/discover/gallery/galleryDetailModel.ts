@@ -15,6 +15,7 @@ export type PreviewPageItem = {
   key: string;
   pageIndex: number;
   src: string;
+  thumbSrc?: string;
   width?: number;
   height?: number;
   source: "local" | "remote";

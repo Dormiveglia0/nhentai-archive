@@ -14,6 +14,8 @@ export type ReaderPageItem = {
   height?: number;
   /** 缩略图地址(本地有专用缩略图端点);缺省时回退到 src。 */
   thumbSrc?: string;
+  /** 进入视口附近前暂不触发真实图片请求（用于 E-Hentai 懒解析防配额雪崩）。 */
+  deferUntilVisible?: boolean;
 };
 
 export type ReaderPrefs = {
