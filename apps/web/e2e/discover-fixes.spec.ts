@@ -304,39 +304,32 @@ test.describe("界面与封面回归", () => {
     await cover.screenshot({ path: "/tmp/nh-archive-landscape-discover-card-desktop.png" });
   });
 
-  test("移动端热门作品以紧凑榜单项纵向呈现且无溢出裁切，库卡只展示内容 Tag", async ({ page }) => {
+  test("移动端热门作品保留名称与原生横向滚动，库卡只展示内容 Tag", async ({ page }) => {
     await page.goto("/#discover");
     await expect(page.locator(".folio-discover-random")).toHaveCSS("border-left-width", "1px");
     const popular = page.locator(".folio-discover-popular-card");
     await expect(popular).toHaveCount(5, { timeout: 15_000 });
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1_200);
 
-    const geometry = await page.locator(".folio-discover-popular-track").evaluate((podium) => {
-      const bounds = podium.getBoundingClientRect();
-      return {
-        clientWidth: podium.clientWidth,
-        scrollWidth: podium.scrollWidth,
-        left: bounds.left,
-        right: bounds.right,
-        cards: Array.from(podium.querySelectorAll<HTMLElement>(".folio-discover-popular-card")).map((card) => {
-          const box = card.getBoundingClientRect();
-          return {
-            left: box.left,
-            right: box.right,
-            width: box.width,
-            height: box.height,
-            clipsLeft: box.left < bounds.left - 1,
-            clipsRight: box.right > bounds.right + 1,
-          };
-        }),
-        viewportWidth: window.innerWidth,
-      };
-    });
-    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
-    expect(geometry.cards.every((card) => !card.clipsLeft && !card.clipsRight && card.width >= 240)).toBe(true);
+    const geometry = await page.locator(".folio-discover-popular-track").evaluate((track) => ({
+      clientWidth: track.clientWidth,
+      scrollWidth: track.scrollWidth,
+      cards: Array.from(track.querySelectorAll<HTMLElement>(".folio-discover-popular-card")).map((card) => {
+        const box = card.getBoundingClientRect();
+        const center = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+        return { left: box.left, right: box.right, centerVisible: Boolean(center && card.contains(center)) };
+      }),
+      viewportWidth: window.innerWidth,
+    }));
+    expect(geometry.scrollWidth).toBeGreaterThan(geometry.clientWidth);
+    expect(geometry.cards[0].centerVisible).toBe(true);
+    expect(Math.min(...geometry.cards.map((card) => card.right - card.left))).toBeGreaterThanOrEqual(140);
     await expect(popular.first().locator(".folio-discover-popular-copy")).toBeVisible();
     await expect(popular.first().locator("strong")).not.toHaveText("");
+    await page.locator(".folio-discover-popular-track").evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    await expect(popular.last()).toBeInViewport();
     await expect(page.locator(".folio-discover-popular-media")).toHaveCount(5);
+    await expectConfiguredPopularRatios(page.locator(".folio-discover-popular-media"));
     await page.locator(".folio-discover-popular").screenshot({ path: "/tmp/nh-archive-popular-mobile.png" });
     await popular.last().locator("a").press("Enter");
     await expect(page).toHaveURL(/#gallery\/\d+/);
@@ -351,32 +344,20 @@ test.describe("界面与封面回归", () => {
     await page.locator(".folio-library-card:has(.folio-library-card-tags a)").first().screenshot({ path: "/tmp/nh-archive-library-card-mobile.png" });
   });
 
-  test("桌面热门榜单按编辑台领衔布局呈现且任何封面比例均不裁切", async ({ page }) => {
+  test("桌面热门榜单按真实比例组成等高动态封面墙", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#discover");
     const popular = page.locator(".folio-discover-popular-card");
     await expect(popular).toHaveCount(5, { timeout: 15_000 });
-    await page.waitForTimeout(800);
-    const metrics = await page.locator(".folio-discover-popular-track").evaluate((podium) => {
-      const bounds = podium.getBoundingClientRect();
-      const cards = Array.from(podium.querySelectorAll<HTMLElement>(".folio-discover-popular-card")).map((card) => {
-        const box = card.getBoundingClientRect();
-        return {
-          lead: card.classList.contains("is-lead"),
-          left: box.left,
-          right: box.right,
-          width: box.width,
-          height: box.height,
-          clipsLeft: box.left < bounds.left - 1,
-          clipsRight: box.right > bounds.right + 1,
-        };
-      });
-      return { scrollWidth: podium.scrollWidth, clientWidth: podium.clientWidth, cards };
-    });
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
-    expect(metrics.cards.every((card) => !card.clipsLeft && !card.clipsRight && card.width >= 200)).toBeTruthy();
-    expect(metrics.cards[0].lead).toBe(true);
-    expect(metrics.cards[0].height).toBeGreaterThan(metrics.cards[1].height * 1.5);
+    await page.waitForTimeout(1_200);
+    const boxes = await page.locator(".folio-discover-popular-media").evaluateAll((media) => media.map((item) => {
+      const box = item.getBoundingClientRect();
+      return { left: box.left, right: box.right, width: box.width, height: box.height };
+    }));
+    expect(boxes.every((box) => box.width > 120 && box.height > 100)).toBeTruthy();
+    expect(Math.max(...boxes.map((box) => box.height)) - Math.min(...boxes.map((box) => box.height))).toBeLessThanOrEqual(6);
+    await expectConfiguredPopularRatios(page.locator(".folio-discover-popular-media"));
+    await expect(popular.first()).not.toHaveCSS("animation-name", "none");
     await page.locator(".folio-discover-popular").screenshot({ path: "/tmp/nh-archive-popular-desktop.png" });
   });
 
@@ -636,4 +617,23 @@ async function expectCenteredTag(tag: Locator) {
   await expect(tag).toBeVisible();
   await expect(tag).toHaveCSS("align-items", "center");
   await expect(tag).toHaveCSS("justify-content", "center");
+}
+
+async function expectConfiguredPopularRatios(frames: Locator) {
+  const metrics = await frames.evaluateAll((nodes) => nodes.map((node) => {
+    const card = node.closest<HTMLElement>(".folio-discover-popular-card")!;
+    const image = node.querySelector<HTMLImageElement>(".folio-ambient-cover-artwork")!;
+    const imageStyle = getComputedStyle(image);
+    return {
+      frame: node.clientWidth / node.clientHeight,
+      configured: Number.parseFloat(getComputedStyle(card).getPropertyValue("--popular-ratio")),
+      image: image.naturalWidth > 0 ? image.naturalWidth / image.naturalHeight : null,
+      source: image.getAttribute("src"),
+      padding: [imageStyle.paddingTop, imageStyle.paddingRight, imageStyle.paddingBottom, imageStyle.paddingLeft],
+    };
+  }));
+  expect(metrics.length).toBeGreaterThan(0);
+  expect(metrics.every((item) => Boolean(item.source) && Math.abs(item.frame - item.configured) <= 0.015)).toBeTruthy();
+  expect(metrics.every((item) => item.image === null || Math.abs(item.image - item.configured) <= 0.015)).toBeTruthy();
+  expect(metrics.every((item) => item.padding.every((value) => Number.parseFloat(value) === 0))).toBeTruthy();
 }
