@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Download, Library } from "lucide-react";
+import { BookOpen, Download, Library } from "lucide-react";
 
 import type { GallerySummary, RemoteTag } from "../../lib/api";
 import { usePointerKinetic } from "../../lib/motion";
@@ -88,10 +88,6 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
           {item.imported && item.work_id ? (
             <a className="folio-discover-card-action" href={pageHref({ name: "reader", workId: item.work_id })} aria-label={`本地阅读：${title}`}>
               <Library size={15} />本地
-            </a>
-          ) : isEh ? (
-            <a className="folio-discover-card-action" href={href} onClick={openCurrent} aria-label={`查看详情与下载：${title}`}>
-              <ArrowUpRight size={15} />详情
             </a>
           ) : (
             <button type="button" className="folio-discover-card-action" onClick={onImport} aria-label={`加入导入队列：${title}`}>

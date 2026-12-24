@@ -615,22 +615,76 @@
 .connection-runtime summary { padding:18px 0; cursor:pointer; font-size:14px; }
 .connection-ehentai { margin-top:20px; padding-top:22px; padding-bottom:18px; border-top:1px solid var(--folio-line); }
 .connection-ehentai .folio-toggle-list { margin-bottom:16px; }
-.connection-ehentai .folio-field select {
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
+.connection-eh-cookie-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(240px, 0.95fr);
+  gap: 18px 20px;
+  align-items: stretch;
+}
+.connection-eh-cookie-fields {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.connection-eh-cookie-guide {
+  padding: 16px 18px;
   border: 1px solid var(--atelier-border);
   border-radius: var(--atelier-radius-sm);
-  outline: 0;
   background: var(--atelier-surface-input);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--folio-muted);
+}
+.connection-eh-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   color: var(--folio-ink);
   font-size: 13px;
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 220ms ease;
 }
-.connection-ehentai .folio-field:focus-within select {
-  border-color: var(--atelier-accent);
-  background: var(--atelier-surface-elevated);
-  box-shadow: 0 0 0 3px var(--atelier-accent-soft);
+.connection-eh-guide-head svg {
+  color: var(--atelier-accent);
+  flex: 0 0 auto;
+}
+.connection-eh-guide-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+.connection-eh-guide-steps li strong {
+  color: var(--folio-ink);
+  font-weight: 600;
+}
+.connection-eh-guide-steps a {
+  color: var(--atelier-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.connection-eh-cookie-guide :is(code, kbd) {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--atelier-border-strong);
+  border-radius: 4px;
+  background: var(--folio-paper);
+  color: var(--folio-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.connection-eh-guide-tip {
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--atelier-border);
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .connection-eh-cookie-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media(max-width:1100px) {
   .settings-connection { grid-template-columns:100%; }

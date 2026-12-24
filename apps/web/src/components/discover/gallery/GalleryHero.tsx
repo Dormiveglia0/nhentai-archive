@@ -7,7 +7,6 @@ import { duration, ease, usePointerKinetic, usePrefersReducedMotion } from "../.
 import { pageHref } from "../../../lib/navigation";
 import { AmbientCover } from "../../folio/ui/AmbientCover";
 import { WorkDeleteAction } from "../../folio/ui/WorkDeleteAction";
-import { EhentaiDownloadDialog } from "./EhentaiDownloadDialog";
 import { formatUploadDate } from "./galleryDetailModel";
 import "./GalleryHero.css";
 import { RemoteReplaceAction } from "../../library/RemoteReplaceAction";
@@ -36,7 +35,6 @@ export function GalleryHero({
   queued,
   readHref,
   onEnqueue,
-  onQueuedNotice,
   onDeleted,
 }: {
   detail: GalleryDetail;
@@ -46,11 +44,9 @@ export function GalleryHero({
   queued: boolean;
   readHref: string;
   onEnqueue: () => void;
-  onQueuedNotice?: (message: string) => void;
   onDeleted: () => void;
 }) {
   const isEh = detail.remote === "ehentai";
-  const [ehDownloadOpen, setEhDownloadOpen] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const coverTilt = usePointerKinetic<HTMLDivElement>({ maxTilt: 7 });
   const { src, onError } = useCoverSource(detail);
@@ -129,8 +125,9 @@ export function GalleryHero({
                       <BookOpen size={16} />阅读远端
                     </a>
                   ) : (
-                    <button type="button" onClick={() => setEhDownloadOpen(true)}>
-                      <Download size={16} /><span>下载入库</span>
+                    <button type="button" onClick={onEnqueue} disabled={importing || queued} aria-busy={importing}>
+                      {importing ? <LoaderCircle className="folio-gallery-spinner" size={16} /> : <Download size={16} />}
+                      <span>{queued ? "已加入队列" : importing ? "正在加入" : "下载入库"}</span>
                     </button>
                   )}
                   {detail.external_url ? (
@@ -164,16 +161,6 @@ export function GalleryHero({
           </div>
         </m.div>
       </div>
-      {isEh && ehDownloadOpen && detail.remote_token ? (
-        <EhentaiDownloadDialog
-          gid={detail.gallery_id}
-          token={detail.remote_token}
-          title={title}
-          pageCount={detail.page_count}
-          onQueued={(msg) => onQueuedNotice?.(msg)}
-          onClose={() => setEhDownloadOpen(false)}
-        />
-      ) : null}
     </section>
   );
 }

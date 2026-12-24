@@ -77,7 +77,6 @@ export function GalleryDetailPage({ galleryId, remote = "nhentai", token, return
                   : pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id, remote: "nhentai" })
             }
             onEnqueue={() => void gallery.enqueue()}
-            onQueuedNotice={gallery.notify}
             onDeleted={gallery.reload}
           />
           <GalleryTags detail={gallery.detail} />

@@ -1,8 +1,8 @@
 import { confirmAction } from "../folio/ui/confirmAction";
-import { Activity, BadgeCheck, Cable, Database, Download, Eraser, Eye, EyeOff, FolderSync, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, ShieldCheck, TimerReset } from "lucide-react";
+import { Activity, BadgeCheck, BookOpen, Cable, Database, Eraser, Eye, EyeOff, Gauge, Globe2, Hash, MessageSquareText, RefreshCw, ShieldCheck, TimerReset } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, type EhentaiRuntimeStats, type MediaLibrary, type NhentaiRuntimeStats } from "../../lib/api";
+import { api, type EhentaiRuntimeStats, type NhentaiRuntimeStats } from "../../lib/api";
 import { FolioField, FolioToggleRow } from "../folio/ui/FolioPrimitives";
 import { FolioMetricGrid, type FolioMetricItem } from "../folio/ui/FolioMetricGrid";
 import { StatusDot } from "./settingsHelpers";
@@ -11,14 +11,10 @@ import type { SettingsVM } from "./useSettingsState";
 export function ConnectionSection({ vm }: { vm: SettingsVM }) {
   const nh = vm.settings?.nhentai;
   const eh = vm.settings?.ehentai;
-  const qb = vm.settings?.qbittorrent;
   const lastVerify = nh?.last_verify ?? null;
   const ehLastVerify = eh?.last_verify ?? null;
-  const qbLastVerify = qb?.last_verify ?? null;
   const [keyVisible, setKeyVisible] = useState(false);
   const [ehCookieVisible, setEhCookieVisible] = useState(false);
-  const [qbKeyVisible, setQbKeyVisible] = useState(false);
-  const [writableLibs, setWritableLibs] = useState<MediaLibrary[]>([]);
   const [runtime, setRuntime] = useState<NhentaiRuntimeStats | null>(null);
   const [ehRuntime, setEhRuntime] = useState<EhentaiRuntimeStats | null>(null);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -33,17 +29,13 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       setRuntimeError(null);
     }
     try {
-      const [payload, ehPayload, libsPayload] = await Promise.all([
+      const [payload, ehPayload] = await Promise.all([
         api.nhentaiRuntime(),
         api.ehentaiRuntime().catch(() => null),
-        api.mediaLibraries().catch(() => null),
       ]);
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setRuntime(payload);
       setEhRuntime(ehPayload);
-      if (libsPayload?.result) {
-        setWritableLibs(libsPayload.result.filter(lib => lib.enabled && !lib.read_only));
-      }
     } catch (exc) {
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setRuntime(null);
@@ -71,30 +63,6 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
     if (!await confirmAction("确定清除已保存的 E-Hentai / ExHentai Cookie 吗？清除后将回退到匿名表站模式。", "清除 Cookie")) return;
     void vm.clearEhentaiCookies();
   }
-
-  async function clearQbApiKey() {
-    if (!await confirmAction("确定清除已保存的 qBittorrent API Key 吗？", "清除 API Key")) return;
-    void vm.clearQBittorrentApiKey();
-  }
-
-  const qbMetrics: FolioMetricItem[] = [
-    {
-      label: "qBittorrent",
-      value: qb?.enabled ? (qb.ready ? "已就绪" : !qb.api_key_configured ? "待填 API Key" : "待填地址") : "未启用",
-      detail: qb?.save_library_name ? `保存至：${qb.save_library_name}` : (qb?.url || "通过 Bearer API Key 连接"),
-      icon: Download,
-      tone: qb?.ready ? "good" : qb?.enabled ? "warning" : "muted",
-      valueKind: "text",
-    },
-    {
-      label: "连接验证",
-      value: qbLastVerify ? (qbLastVerify.ok ? `${qbLastVerify.version || "正常"}` : "验证未通过") : "尚未验证",
-      detail: qbLastVerify?.message ?? "保存后点击「验证 qBittorrent」测试",
-      icon: FolderSync,
-      tone: qbLastVerify ? (qbLastVerify.ok ? "good" : "warning") : "muted",
-      valueKind: "text",
-    },
-  ];
 
   const ehMetrics: FolioMetricItem[] = [
     {
@@ -251,60 +219,86 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
           onChange={vm.setEhUseExhentai}
         />
       </div>
-      <div className="folio-field-matrix">
-        <label className="folio-field">
-          <span>ipb_member_id</span>
-          <div className="folio-secret">
+      <div className="connection-eh-cookie-layout">
+        <div className="connection-eh-cookie-fields">
+          <label className="folio-field">
+            <span>ipb_member_id</span>
+            <div className="folio-secret">
+              <input
+                type={ehCookieVisible ? "text" : "password"}
+                value={vm.ehMemberId}
+                onChange={(event) => vm.setEhMemberId(event.target.value)}
+                placeholder={eh?.ipb_member_id_configured ? "已配置；输入新值可覆盖" : "可选，提升图片配额"}
+                autoComplete="off"
+              />
+              <button type="button" aria-label={ehCookieVisible ? "隐藏 Cookie" : "显示 Cookie"} onClick={() => setEhCookieVisible((value) => !value)}>
+                {ehCookieVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            <i />
+          </label>
+          <label className="folio-field">
+            <span>ipb_pass_hash</span>
+            <div className="folio-secret">
+              <input
+                type={ehCookieVisible ? "text" : "password"}
+                value={vm.ehPassHash}
+                onChange={(event) => vm.setEhPassHash(event.target.value)}
+                placeholder={eh?.ipb_pass_hash_configured ? "已配置；输入新值可覆盖" : "可选，与 member_id 成对使用"}
+                autoComplete="off"
+              />
+            </div>
+            <i />
+          </label>
+          <label className="folio-field">
+            <span>igneous（里站）</span>
+            <div className="folio-secret">
+              <input
+                type={ehCookieVisible ? "text" : "password"}
+                value={vm.ehIgneous}
+                onChange={(event) => vm.setEhIgneous(event.target.value)}
+                placeholder={eh?.igneous_configured ? "已配置；输入新值可覆盖" : "仅访问 ExHentai 时需要"}
+                autoComplete="off"
+              />
+            </div>
+            <i />
+          </label>
+          <label className="folio-field">
+            <span>代理地址（可选）</span>
             <input
-              type={ehCookieVisible ? "text" : "password"}
-              value={vm.ehMemberId}
-              onChange={(event) => vm.setEhMemberId(event.target.value)}
-              placeholder={eh?.ipb_member_id_configured ? "已配置；输入新值可覆盖" : "可选，提升图片配额"}
+              type="text"
+              value={vm.ehProxyUrl}
+              onChange={(event) => vm.setEhProxyUrl(event.target.value)}
+              placeholder="例如 http://127.0.0.1:7890，留空直连"
               autoComplete="off"
             />
-            <button type="button" aria-label={ehCookieVisible ? "隐藏 Cookie" : "显示 Cookie"} onClick={() => setEhCookieVisible((value) => !value)}>
-              {ehCookieVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
+            <i />
+          </label>
+        </div>
+
+        <aside className="connection-eh-cookie-guide" aria-label="E-Hentai Cookie 获取配置教程">
+          <div className="connection-eh-guide-head">
+            <BookOpen size={15} />
+            <strong>Cookie 获取配置教程</strong>
           </div>
-          <i />
-        </label>
-        <label className="folio-field">
-          <span>ipb_pass_hash</span>
-          <div className="folio-secret">
-            <input
-              type={ehCookieVisible ? "text" : "password"}
-              value={vm.ehPassHash}
-              onChange={(event) => vm.setEhPassHash(event.target.value)}
-              placeholder={eh?.ipb_pass_hash_configured ? "已配置；输入新值可覆盖" : "可选，与 member_id 成对使用"}
-              autoComplete="off"
-            />
-          </div>
-          <i />
-        </label>
-        <label className="folio-field">
-          <span>igneous（里站）</span>
-          <div className="folio-secret">
-            <input
-              type={ehCookieVisible ? "text" : "password"}
-              value={vm.ehIgneous}
-              onChange={(event) => vm.setEhIgneous(event.target.value)}
-              placeholder={eh?.igneous_configured ? "已配置；输入新值可覆盖" : "仅访问 ExHentai 时需要"}
-              autoComplete="off"
-            />
-          </div>
-          <i />
-        </label>
-        <label className="folio-field">
-          <span>代理地址（可选）</span>
-          <input
-            type="text"
-            value={vm.ehProxyUrl}
-            onChange={(event) => vm.setEhProxyUrl(event.target.value)}
-            placeholder="例如 http://127.0.0.1:7890，留空直连"
-            autoComplete="off"
-          />
-          <i />
-        </label>
+          <ol className="connection-eh-guide-steps">
+            <li>
+              在浏览器登录 <a href="https://e-hentai.org" target="_blank" rel="noopener noreferrer">e-hentai.org</a>；如需里站，再访问一次 <a href="https://exhentai.org" target="_blank" rel="noopener noreferrer">exhentai.org</a> 确认可正常进入。
+            </li>
+            <li>
+              按 <kbd>F12</kbd>（macOS <kbd>⌥⌘I</kbd>）打开开发者工具，切换到 <strong>Application → Cookies</strong>（Firefox 为 <strong>存储 → Cookie</strong>）。
+            </li>
+            <li>
+              选中对应域名，依次复制 <code>ipb_member_id</code> 与 <code>ipb_pass_hash</code> 填入左侧（每日浏览/下载配额可提升至约 5,000 点）。
+            </li>
+            <li>
+              若启用里站，再复制 <code>igneous</code>（排除 <code>mystery</code>）并打开上方「启用 ExHentai」开关。
+            </li>
+          </ol>
+          <p className="connection-eh-guide-tip">
+            小技巧：也可在登录后的 Console 输入 <code>document.cookie</code> 快速查看；保存后点「验证 E-Hentai」可查看当前剩余配额，切勿外泄 Cookie。
+          </p>
+        </aside>
       </div>
 
       <div className="folio-settings-inline-actions">
@@ -321,109 +315,6 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
         </button>
       </div>
       </div>
-
-      <div className="connection-ehentai">
-        <h3>qBittorrent 种子下载</h3>
-        <div className="folio-toggle-list folio-settings-toggle-list">
-          <FolioToggleRow
-            label="启用 qBittorrent 种子下载"
-            copy="下载路径直接传给 qBittorrent（无需挂载进本容器），下完后自动移入所选媒体库并整理入库，同时删除 qB 种子与临时残留。"
-            checked={vm.qbEnabled}
-            onChange={vm.setQbEnabled}
-          />
-        </div>
-        <div className="folio-field-matrix">
-          <label className="folio-field">
-            <span>WebUI 地址</span>
-            <input
-              type="text"
-              value={vm.qbUrl}
-              onChange={(event) => vm.setQbUrl(event.target.value)}
-              placeholder="例如 http://172.17.0.1:8080"
-              autoComplete="off"
-            />
-            <i />
-          </label>
-          <label className="folio-field">
-            <span>分类（Category）</span>
-            <input
-              type="text"
-              value={vm.qbCategory}
-              onChange={(event) => vm.setQbCategory(event.target.value)}
-              placeholder="默认 nh-archive"
-              autoComplete="off"
-            />
-            <i />
-          </label>
-          <label className="folio-field folio-field-wide">
-            <span>API Key（Authorization: Bearer）</span>
-            <div className="folio-secret">
-              <input
-                type={qbKeyVisible ? "text" : "password"}
-                value={vm.qbApiKey}
-                onChange={(event) => vm.setQbApiKey(event.target.value)}
-                placeholder={qb?.api_key_configured ? "已配置；输入新 API Key 可覆盖" : "在 qBittorrent 设置 → WebUI → API Key 中生成（需 v5.2+，如 qbt_...）"}
-                autoComplete="off"
-              />
-              <button type="button" aria-label={qbKeyVisible ? "隐藏 API Key" : "显示 API Key"} onClick={() => setQbKeyVisible((v) => !v)}>
-                {qbKeyVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-            <i />
-          </label>
-          <label className="folio-field folio-field-wide">
-            <span>下载时路径（传给 qB，可选）</span>
-            <input
-              type="text"
-              value={vm.qbTempPath}
-              onChange={(event) => vm.setQbTempPath(event.target.value)}
-              placeholder="如 /downloads/incomplete（qB 宿主机路径，容器无需映射；留空用 qB 默认未完成目录）"
-              autoComplete="off"
-            />
-            <i />
-          </label>
-          <label className="folio-field">
-            <span>保存位置（媒体库）</span>
-            <select
-              value={vm.qbSaveLibraryId ?? ""}
-              onChange={(event) => vm.setQbSaveLibraryId(Number(event.target.value) || null)}
-            >
-              {writableLibs.map((lib) => (
-                <option key={lib.id} value={lib.id}>
-                  {lib.name}（{lib.root_path}）
-                </option>
-              ))}
-              {!writableLibs.length && qb?.save_library_id ? (
-                <option value={qb.save_library_id}>
-                  {qb.save_library_name}（{qb.save_container_path}）
-                </option>
-              ) : null}
-            </select>
-            <i />
-          </label>
-          <label className="folio-field">
-            <span>宿主机对应路径（路径不同时选填）</span>
-            <input
-              type="text"
-              value={vm.qbSaveHostPath}
-              onChange={(event) => vm.setQbSaveHostPath(event.target.value)}
-              placeholder={`留空默认与媒体库相同（${writableLibs.find((l) => l.id === vm.qbSaveLibraryId)?.root_path || qb?.save_container_path || "/data/library"}）`}
-              autoComplete="off"
-            />
-            <i />
-          </label>
-        </div>
-
-        <div className="folio-settings-inline-actions">
-          <button className="folio-line-button" type="button" onClick={() => void vm.verifyQBittorrent()} disabled={vm.loading || vm.dirty || !qb?.url || !qb?.api_key_configured}>
-            <RefreshCw size={15} />
-            验证 qBittorrent
-          </button>
-          <button className="folio-line-button" type="button" onClick={clearQbApiKey} disabled={vm.loading || vm.dirty || !qb?.api_key_configured}>
-            清除 API Key
-          </button>
-        </div>
-      </div>
       </div>
       <div className="connection-health">
 
@@ -438,7 +329,6 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       {runtimeError ? <p className="folio-settings-inline-error" role="alert">{runtimeError}</p> : null}
       <FolioMetricGrid ariaLabel="连接状态与配额" className="folio-settings-metric-group is-runtime" items={runtimeMetrics} />
       <FolioMetricGrid ariaLabel="E-Hentai 状态与配额" className="folio-settings-metric-group is-runtime" items={ehMetrics} />
-      <FolioMetricGrid ariaLabel="qBittorrent 状态" className="folio-settings-metric-group is-runtime" items={qbMetrics} />
 
       <div className={`folio-settings-status-band${nh?.api_key_configured ? " is-ready" : " is-attention"}`}>
         <StatusDot ok={Boolean(nh?.api_key_configured)} />

@@ -1206,33 +1206,6 @@ export type EhentaiVerifyResult = {
   message: string;
 };
 
-export type EhentaiTorrent = {
-  hash: string;
-  name: string;
-  size_text: string;
-  size_bytes: number;
-  seeds: number;
-  peers: number;
-  downloads: number;
-  posted: string;
-  uploader: string;
-  torrent_url: string;
-  magnet_url: string;
-  gid: number;
-};
-
-export type QBittorrentVerifyResult = {
-  ok: boolean;
-  configured: boolean;
-  version: string | null;
-  supports_download_path: boolean;
-  qb_temp_path_enabled: boolean;
-  qb_temp_path: string;
-  handoff_ok: boolean;
-  handoff_message: string;
-  message: string;
-};
-
 export type AuthStatus = {
   configured: boolean;
   authenticated: boolean;
@@ -1264,19 +1237,6 @@ export type SettingsSummary = {
     proxy_configured: boolean;
     proxy_url: string;
     last_verify: EhentaiVerifyResult | null;
-  };
-  qbittorrent?: {
-    enabled: boolean;
-    url: string;
-    api_key_configured: boolean;
-    category: string;
-    temp_path: string;
-    save_library_id: number;
-    save_library_name: string;
-    save_container_path: string;
-    save_host_path: string;
-    ready: boolean;
-    last_verify: QBittorrentVerifyResult | null;
   };
   storage: Record<string, string>;
   privacy: {
@@ -1537,14 +1497,10 @@ export const api = {
   ehentaiRandom: () => request<GalleryDetail>("/api/discover/ehentai/random"),
   ehentaiGallery: (gid: number, token: string) =>
     cachedDiscoverRequest<GalleryDetail>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}`, 10 * 60_000),
-  ehentaiGalleryTorrents: (gid: number, token: string) =>
-    request<{ gid: number; token: string; qbittorrent_ready: boolean; default_library_id?: number | null; result: EhentaiTorrent[] }>(
-      `/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}/torrents`,
-    ),
   importEhentaiGallery: (
     gid: number,
     token: string,
-    payload: { mode?: "auto" | "qbittorrent" | "direct"; torrent_hash?: string | null; library_id?: number | null } = {},
+    payload: { library_id?: number | null } = {},
   ) =>
     request<Job>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}/import`, {
       method: "POST",
@@ -1935,8 +1891,6 @@ export const api = {
   clearEhentaiCache: () =>
     request<{ ok: boolean; message: string }>("/api/settings/ehentai/clear-cache", { method: "POST", headers: JSON_HEADERS }).then(clearDiscoverCache),
   ehentaiRuntime: () => request<EhentaiRuntimeStats>("/api/settings/ehentai/runtime"),
-  verifyQBittorrentSettings: () =>
-    request<QBittorrentVerifyResult>("/api/settings/qbittorrent/verify", { method: "POST", headers: JSON_HEADERS }),
   scanLibraryPreview: () =>
     request<LibraryScanPreview>("/api/library/scan/preview", { method: "POST", headers: JSON_HEADERS }),
   mediaLibraries: (includeRemoved = false) => request<{ result: MediaLibrary[]; defaults: MediaLibraryConfig; default_download_library_id: number }>("/api/library/directories" + (includeRemoved ? "?include_removed=true" : "")),

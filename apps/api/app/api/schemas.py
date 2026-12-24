@@ -24,8 +24,6 @@ class ReadingSessionPatch(BaseModel):
 
 
 class EhentaiImportRequest(BaseModel):
-    mode: Literal["auto", "qbittorrent", "direct"] = "auto"
-    torrent_hash: str | None = Field(default=None, max_length=64)
     library_id: int | None = Field(default=None, gt=0)
 
 
@@ -49,7 +47,6 @@ class SettingsPatch(BaseModel):
     nhentai_api_key: str | None = None
     clear_nhentai_api_key: bool = False
     ehentai: dict | None = None
-    qbittorrent: dict | None = None
     storage: dict | None = None
     export: dict | None = None
     privacy: dict | None = None

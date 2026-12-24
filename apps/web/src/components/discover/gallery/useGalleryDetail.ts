@@ -68,15 +68,23 @@ export function useGalleryDetail(
   }, [notice]);
 
   const enqueue = useCallback(async () => {
-    if (!detail || detail.remote === "ehentai" || importing || queued) return;
+    if (!detail || importing || queued) return;
+    if (detail.remote === "ehentai" && !detail.remote_token) return;
     const request = ++importRequest.current;
     setImporting(true);
     setError(null);
     try {
-      await api.importGallery(detail.gallery_id);
-      if (!mounted.current || request !== importRequest.current) return;
-      setQueued(true);
-      setNotice("已加入导入队列。");
+      if (detail.remote === "ehentai" && detail.remote_token) {
+        const job = await api.importEhentaiGallery(detail.gallery_id, detail.remote_token);
+        if (!mounted.current || request !== importRequest.current) return;
+        setQueued(true);
+        setNotice(`已创建 E-Hentai 下载任务 #${job.id}，完成后将自动打包迁移至默认媒体库并清理临时文件。`);
+      } else {
+        await api.importGallery(detail.gallery_id);
+        if (!mounted.current || request !== importRequest.current) return;
+        setQueued(true);
+        setNotice("已加入导入队列。");
+      }
     } catch (reason) {
       if (mounted.current && request === importRequest.current) {
         setError(reason instanceof Error ? reason.message : String(reason));

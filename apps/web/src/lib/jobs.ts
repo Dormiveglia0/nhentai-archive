@@ -68,13 +68,9 @@ export function stageLabel(stage: string) {
     fetching_gallery: "获取作品信息",
     requesting_download_url: "请求下载地址",
     downloading_cbz: "下载 CBZ",
-    downloading_pages: "逐页下载",
-    qb_submitting: "推送至 qBittorrent",
-    qb_metadata: "等待种子元数据",
-    qb_downloading: "qBittorrent 下载中",
-    qb_moving: "等待移入交接目录",
+    downloading_pages: "逐页限速下载",
     packaging_cbz: "校验与打包 CBZ",
-    cleaning_up: "清理临时与残留",
+    cleaning_up: "清理临时文件",
     caching_archive: "缓存归档",
     verifying_archive: "校验归档",
     scanning: "扫描目录",
@@ -115,10 +111,9 @@ export function targetLabel(job: Job) {
   if (job.type === "ehentai_import") {
     const gid = numberTarget(job, "gallery_id");
     const workId = numberTarget(job, "work_id");
-    const mode = job.target.mode === "qbittorrent" ? "qBittorrent" : "内置直下";
     if (gid && workId && job.target.already_imported) return `EH #${gid} · 已入库 Work ${workId}`;
-    if (gid && workId) return `EH #${gid} · ${mode} · Work ${workId}`;
-    if (gid) return `EH #${gid} · ${mode}`;
+    if (gid && workId) return `EH #${gid} · Work ${workId}`;
+    if (gid) return `EH #${gid} · ${String(job.target.library_name || "默认媒体库")}`;
   }
   const galleryId = numberTarget(job, "gallery_id");
   const workId = numberTarget(job, "work_id");

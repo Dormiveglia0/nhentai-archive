@@ -444,8 +444,17 @@ export function useDiscoverState(
     setLoading(true);
     setError(null);
     try {
-      await api.importGallery(galleryId);
-      setNotice(`Gallery ${galleryId} 已加入真实导入队列。`);
+      const ehItem = remoteSource === "ehentai"
+        ? items.find((item) => item.gallery_id === galleryId && item.remote === "ehentai")
+          ?? popularItems.find((item) => item.gallery_id === galleryId && item.remote === "ehentai")
+        : null;
+      if (ehItem?.remote_token) {
+        const job = await api.importEhentaiGallery(galleryId, ehItem.remote_token);
+        setNotice(`EH #${galleryId} 已加入下载队列（任务 #${job.id}），完成后自动迁入默认媒体库。`);
+      } else {
+        await api.importGallery(galleryId);
+        setNotice(`Gallery ${galleryId} 已加入真实导入队列。`);
+      }
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : String(exception));
     } finally {

@@ -10,7 +10,6 @@ from app.database import Database
 from app.services.ehentai_client import EhentaiClient
 from app.services.media_library_service import MediaLibraryService
 from app.services.nhentai_client import NhentaiApiError, NhentaiClient
-from app.services.qbittorrent_client import QBittorrentClient
 
 
 DEFAULT_EXPORT_PRESET = {
@@ -25,13 +24,11 @@ DEFAULT_EXPORT_PRESET = {
 
 class SettingsService:
     def __init__(self, db: Database, settings: Settings, client: NhentaiClient, translation: Any = None,
-                 libraries: MediaLibraryService | None = None, ehentai_client: EhentaiClient | None = None,
-                 qb_client: QBittorrentClient | None = None):
+                 libraries: MediaLibraryService | None = None, ehentai_client: EhentaiClient | None = None):
         self.db = db
         self.settings = settings
         self.client = client
         self.ehentai_client = ehentai_client
-        self.qb_client = qb_client
         self.translation = translation
         self.libraries = libraries or MediaLibraryService(settings, db)
         self.apply_runtime_settings()
@@ -42,7 +39,6 @@ class SettingsService:
         reader_mode = self._get("reader.default_mode", "single")
         export_dir = self._storage_path("storage.export_dir", self.settings.export_dir)
         eh_cfg = self._ehentai_config()
-        qb_cfg = self._qb_config()
         return {
             "nhentai": {
                 "base_url": self.settings.nhentai_base_url,
@@ -62,24 +58,6 @@ class SettingsService:
                 "proxy_configured": bool(eh_cfg["proxy_url"]),
                 "proxy_url": _mask_proxy_url(eh_cfg["proxy_url"]),
                 "last_verify": self._get_json("ehentai.last_verify"),
-            },
-            "qbittorrent": {
-                "enabled": qb_cfg["enabled"],
-                "url": qb_cfg["url"],
-                "api_key_configured": bool(qb_cfg["api_key"]),
-                "category": qb_cfg["category"],
-                "temp_path": qb_cfg["temp_path"],
-                "save_library_id": qb_cfg["save_library_id"],
-                "save_library_name": qb_cfg["save_library_name"],
-                "save_container_path": qb_cfg["save_container_path"],
-                "save_host_path": qb_cfg["save_host_path"],
-                "ready": bool(
-                    qb_cfg["enabled"]
-                    and qb_cfg["url"]
-                    and qb_cfg["api_key"]
-                    and qb_cfg["save_container_path"]
-                ),
-                "last_verify": self._get_json("qbittorrent.last_verify"),
             },
             "storage": {
                 "data_dir": str(self.settings.data_dir),
@@ -131,49 +109,6 @@ class SettingsService:
                     if parsed_proxy.scheme not in {"http", "https", "socks5", "socks5h"} or not parsed_proxy.hostname:
                         raise ValueError("E-Hentai 代理地址无效，需以 http://、https:// 或 socks5:// 开头")
                     self._set("ehentai.proxy_url", raw_proxy)
-
-        qb = payload.get("qbittorrent") or {}
-        if qb:
-            if "enabled" in qb:
-                self._set_bool("qbittorrent.enabled", bool(qb["enabled"]))
-            if "url" in qb:
-                raw_url = str(qb.get("url") or "").strip().rstrip("/")
-                if not raw_url:
-                    self._delete("qbittorrent.url")
-                else:
-                    parsed_qb = urllib.parse.urlparse(raw_url)
-                    if parsed_qb.scheme not in {"http", "https"} or not parsed_qb.hostname:
-                        raise ValueError("qBittorrent WebUI 地址无效，需以 http:// 或 https:// 开头")
-                    self._set("qbittorrent.url", raw_url)
-            if qb.get("clear_api_key"):
-                self._delete("qbittorrent.api_key")
-            elif isinstance(qb.get("api_key"), str) and qb["api_key"].strip():
-                raw_key = qb["api_key"].strip()
-                if raw_key.lower().startswith("bearer "):
-                    raw_key = raw_key[7:].strip()
-                if raw_key:
-                    self._set("qbittorrent.api_key", raw_key)
-            if "category" in qb:
-                val = str(qb.get("category") or "").strip()
-                self._set("qbittorrent.category", val or "nh-archive")
-            if "save_library_id" in qb:
-                lib_id = qb.get("save_library_id")
-                if lib_id is None or lib_id == "":
-                    self._delete("qbittorrent.save_library_id")
-                else:
-                    if isinstance(lib_id, bool) or not isinstance(lib_id, int) or lib_id < 1:
-                        raise ValueError("qBittorrent 保存媒体库无效")
-                    library = self.libraries.get(lib_id)
-                    if not library["enabled"] or library["read_only"]:
-                        raise ValueError("qBittorrent 保存媒体库必须已启用且可写")
-                    self._set("qbittorrent.save_library_id", str(lib_id))
-            for field in ("temp_path", "save_host_path"):
-                if field in qb:
-                    val = str(qb.get(field) or "").strip()
-                    if val:
-                        self._set(f"qbittorrent.{field}", val)
-                    else:
-                        self._delete(f"qbittorrent.{field}")
 
         privacy = payload.get("privacy") or {}
         if "blur_covers_default" in privacy:
@@ -296,26 +231,6 @@ class SettingsService:
         self._set("ehentai.last_verify", json.dumps(result, ensure_ascii=False))
         return result
 
-    def verify_qbittorrent(self) -> dict[str, Any]:
-        self.apply_runtime_settings()
-        if not self.qb_client:
-            result = {
-                "ok": False,
-                "configured": False,
-                "version": None,
-                "supports_download_path": False,
-                "qb_temp_path_enabled": False,
-                "qb_temp_path": "",
-                "handoff_ok": False,
-                "handoff_message": "",
-                "message": "qBittorrent 客户端未初始化",
-            }
-            self._set("qbittorrent.last_verify", json.dumps(result, ensure_ascii=False))
-            return result
-        result = self.qb_client.verify()
-        self._set("qbittorrent.last_verify", json.dumps(result, ensure_ascii=False))
-        return result
-
     def apply_runtime_settings(self) -> None:
         api_key, _source = self._effective_api_key()
         if self.client.api_key != api_key:
@@ -330,43 +245,6 @@ class SettingsService:
                 igneous=eh["igneous"],
                 proxy_url=eh["proxy_url"],
             )
-        if self.qb_client is not None:
-            qb = self._qb_config()
-            self.qb_client.configure(
-                enabled=qb["enabled"],
-                url=qb["url"],
-                api_key=qb["api_key"],
-                category=qb["category"],
-                temp_path=qb["temp_path"],
-                save_library_id=qb["save_library_id"],
-                save_container_path=qb["save_container_path"],
-                save_host_path=qb["save_host_path"],
-            )
-
-    def _resolve_qb_save_library(self) -> dict[str, Any]:
-        raw_id = self._get("qbittorrent.save_library_id")
-        if raw_id and raw_id.isdigit():
-            try:
-                lib = self.libraries.get(int(raw_id))
-                if lib["enabled"] and not lib["read_only"]:
-                    return lib
-            except (KeyError, ValueError):
-                pass
-        return self.libraries.default_download_library()
-
-    def _qb_config(self) -> dict[str, Any]:
-        save_lib = self._resolve_qb_save_library()
-        return {
-            "enabled": self._get("qbittorrent.enabled", "false") == "true",
-            "url": self._get("qbittorrent.url", "") or "",
-            "api_key": self._get("qbittorrent.api_key", "") or "",
-            "category": self._get("qbittorrent.category", "nh-archive") or "nh-archive",
-            "temp_path": self._get("qbittorrent.temp_path", "") or "",
-            "save_library_id": int(save_lib["id"]),
-            "save_library_name": str(save_lib["name"]),
-            "save_container_path": str(save_lib["root_path"]),
-            "save_host_path": self._get("qbittorrent.save_host_path", "") or "",
-        }
 
     def _ehentai_config(self) -> dict[str, Any]:
         return {

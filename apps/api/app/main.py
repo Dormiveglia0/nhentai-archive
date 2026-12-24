@@ -38,7 +38,6 @@ async def lifespan(_app: FastAPI):
             services.archive.cache.close()
             services.ehentai_imports.close()
             services.ehentai_client.close()
-            services.qb_client.close()
 
 
 def create_app(enforce_auth: bool | None = None) -> FastAPI:

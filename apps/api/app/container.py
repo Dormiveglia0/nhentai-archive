@@ -9,7 +9,6 @@ from app.services.discover_service import DiscoverService
 from app.services.ehentai_client import EhentaiClient
 from app.services.ehentai_discover_service import EhentaiDiscoverService
 from app.services.ehentai_import_service import EhentaiImportService
-from app.services.qbittorrent_client import QBittorrentClient
 from app.services.export_job_service import ExportJobService
 from app.services.export_service import ExportService
 from app.services.file_service import FileMaintenanceService
@@ -52,7 +51,6 @@ def build_services() -> SimpleNamespace:
         user_agent=settings.user_agent,
         timeout=settings.request_timeout,
     )
-    qb_client = QBittorrentClient(timeout=min(20, settings.request_timeout))
     jobs = JobService(db)
     archive = ArchiveService(db, settings)
     media_libraries = archive.libraries
@@ -70,7 +68,7 @@ def build_services() -> SimpleNamespace:
     exports = ExportService(db, settings, archive.cache)
     files = FileMaintenanceService(db, settings, archive.cache)
     imports = ImportService(settings, client, jobs, archive, discover, dictionary)
-    ehentai_imports = EhentaiImportService(settings, ehentai_client, ehentai_discover, qb_client, jobs, archive, dictionary)
+    ehentai_imports = EhentaiImportService(settings, ehentai_client, ehentai_discover, jobs, archive, dictionary)
     export_jobs = ExportJobService(settings, jobs, exports)
     library_scan = LibraryScanService(settings, db)
     library_scan_jobs = LibraryScanJobService(settings, jobs, library_index, media_libraries)
@@ -83,7 +81,6 @@ def build_services() -> SimpleNamespace:
         auth=AuthService(db),
         client=client,
         ehentai_client=ehentai_client,
-        qb_client=qb_client,
         jobs=jobs,
         archive=archive,
         discover=discover,
@@ -111,7 +108,7 @@ def build_services() -> SimpleNamespace:
         media_libraries=media_libraries,
         library_index=library_index,
         library_monitor=LibraryMonitorService(library_index, media_libraries),
-        settings_service=SettingsService(db, settings, client, translation, media_libraries, ehentai_client, qb_client),
+        settings_service=SettingsService(db, settings, client, translation, media_libraries, ehentai_client),
         workbench=WorkbenchService(library, governance, jobs, files, exports),
     )
 

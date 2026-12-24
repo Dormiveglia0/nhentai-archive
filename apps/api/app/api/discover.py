@@ -231,18 +231,6 @@ def ehentai_gallery_page(gid: int, token: str, page: int, reader_retry: int = 0)
     return StreamingResponse(iterator, media_type=media_type, headers=headers)
 
 
-@router.get("/ehentai/galleries/{gid}/{token}/torrents")
-def ehentai_gallery_torrents(gid: int, token: str):
-    torrents = remote(lambda: services.ehentai_client.gallery_torrents(gid, token))
-    return {
-        "gid": gid,
-        "token": token.strip().lower(),
-        "qbittorrent_ready": services.ehentai_imports._qb_ready_for_download(),
-        "default_library_id": services.qb_client.save_library_id,
-        "result": torrents,
-    }
-
-
 @router.post("/ehentai/galleries/{gid}/{token}/import")
 def ehentai_gallery_import(gid: int, token: str, payload: EhentaiImportRequest | None = None):
     req = payload or EhentaiImportRequest()
@@ -250,8 +238,6 @@ def ehentai_gallery_import(gid: int, token: str, payload: EhentaiImportRequest |
         return services.ehentai_imports.enqueue(
             gid,
             token,
-            mode=req.mode,
-            torrent_hash=req.torrent_hash,
             library_id=req.library_id,
         )
     except ValueError as exc:
