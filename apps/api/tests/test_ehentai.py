@@ -560,8 +560,9 @@ def test_qbittorrent_handoff_migrates_to_mounted_library_and_cleans_all_residues
         api_key="qbt_test_api_key_1234567890",
         category="nh-archive",
         temp_path="/host-only-qb-temp",
-        handoff_host_path="/host/rclone/comics",
-        handoff_container_path=str(mounted_root),
+        save_library_id=lib["id"],
+        save_container_path=str(mounted_root),
+        save_host_path="/host/rclone/comics",
     )
 
     importer = EhentaiImportService(settings, eh_client, eh_discover, qb_client, jobs, archive, dictionary)
@@ -693,6 +694,15 @@ def test_qbittorrent_settings_api_key_auth_and_verify_handoff(tmp_path: Path):
 
     handoff_dir = tmp_path / "mapped-rclone"
     handoff_dir.mkdir()
+    rclone_lib = svc.libraries.create(
+        {
+            "name": "Rclone 网盘",
+            "root_path": str(handoff_dir),
+            "kind": "mounted",
+            "enabled": True,
+            "read_only": False,
+        }
+    )
     updated = svc.patch(
         {
             "qbittorrent": {
@@ -700,8 +710,7 @@ def test_qbittorrent_settings_api_key_auth_and_verify_handoff(tmp_path: Path):
                 "url": "http://172.17.0.1:8080/",
                 "api_key": "Bearer qbt_secret_apikey_1234567890",
                 "temp_path": "/host/incomplete",
-                "handoff_host_path": "/host/rclone",
-                "handoff_container_path": str(handoff_dir),
+                "save_library_id": rclone_lib["id"],
             }
         }
     )
@@ -709,7 +718,11 @@ def test_qbittorrent_settings_api_key_auth_and_verify_handoff(tmp_path: Path):
     assert qb_cfg["enabled"] is True
     assert qb_cfg["url"] == "http://172.17.0.1:8080"
     assert qb_cfg["api_key_configured"] is True
+    assert qb_cfg["save_library_id"] == rclone_lib["id"]
+    assert qb_cfg["save_container_path"] == str(handoff_dir)
+    assert qb_cfg["save_host_path"] == ""
     assert qb_cfg["ready"] is True
+    assert qb_client.effective_save_host_path() == str(handoff_dir)
     assert "qbt_secret_apikey_1234567890" not in str(updated)
     assert qb_client.api_key == "qbt_secret_apikey_1234567890"
 

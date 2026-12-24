@@ -238,6 +238,7 @@ def ehentai_gallery_torrents(gid: int, token: str):
         "gid": gid,
         "token": token.strip().lower(),
         "qbittorrent_ready": services.ehentai_imports._qb_ready_for_download(),
+        "default_library_id": services.qb_client.save_library_id,
         "result": torrents,
     }
 

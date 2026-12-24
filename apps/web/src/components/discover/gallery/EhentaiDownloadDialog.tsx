@@ -36,7 +36,7 @@ export function EhentaiDownloadDialog({ gid, token, title, pageCount, onQueued, 
     setLoading(true);
     setError(null);
     Promise.all([
-      api.ehentaiGalleryTorrents(gid, token).catch(() => ({ gid, token, qbittorrent_ready: false, result: [] as EhentaiTorrent[] })),
+      api.ehentaiGalleryTorrents(gid, token).catch(() => ({ gid, token, qbittorrent_ready: false, default_library_id: null, result: [] as EhentaiTorrent[] })),
       api.mediaLibraries().catch(() => null),
     ])
       .then(([torrentPayload, libsPayload]) => {
@@ -49,7 +49,7 @@ export function EhentaiDownloadDialog({ gid, token, title, pageCount, onQueued, 
         if (libsPayload) {
           const writable = libsPayload.result.filter((lib) => lib.enabled && !lib.read_only);
           setLibraries(writable);
-          const defId = libsPayload.default_download_library_id;
+          const defId = torrentPayload.default_library_id ?? libsPayload.default_download_library_id;
           const initial = writable.find((lib) => lib.id === defId)?.id ?? writable[0]?.id ?? null;
           setLibraryId(initial);
         }
@@ -110,7 +110,7 @@ export function EhentaiDownloadDialog({ gid, token, title, pageCount, onQueued, 
             <Magnet size={16} />
             <span>
               <strong>qBittorrent 种子下载</strong>
-              <small>不消耗图片配额 · 本地暂存后经交接目录入库并清残留</small>
+              <small>不消耗图片配额 · 下载完成后自动写入目标媒体库并清理残留</small>
             </span>
           </button>
           <button
@@ -153,8 +153,8 @@ export function EhentaiDownloadDialog({ gid, token, title, pageCount, onQueued, 
               <div className="folio-eh-download-notice">
                 <AlertTriangle size={16} />
                 <div>
-                  <strong>尚未完成 qBittorrent 交接配置</strong>
-                  <p>请在「设置 → 连接」填写 qBittorrent WebUI 与宿主机/容器交接目录（无需挂载 qB 下载目录），或直接切换到「内置限速直下」。</p>
+                  <strong>尚未启用或完成 qBittorrent 配置</strong>
+                  <p>请在「设置 → 连接」填写 qBittorrent WebUI 地址与 API Key，或直接切换到「内置限速直下」。</p>
                   <a href={pageHref({ name: "settings" }) + "?section=connection"} onClick={dismiss}>
                     <Settings size={14} />前往配置 qBittorrent
                   </a>

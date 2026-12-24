@@ -1271,9 +1271,10 @@ export type SettingsSummary = {
     api_key_configured: boolean;
     category: string;
     temp_path: string;
-    handoff_host_path: string;
-    handoff_container_path: string;
-    default_data_handoff_path: string;
+    save_library_id: number;
+    save_library_name: string;
+    save_container_path: string;
+    save_host_path: string;
     ready: boolean;
     last_verify: QBittorrentVerifyResult | null;
   };
@@ -1537,7 +1538,7 @@ export const api = {
   ehentaiGallery: (gid: number, token: string) =>
     cachedDiscoverRequest<GalleryDetail>(`/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}`, 10 * 60_000),
   ehentaiGalleryTorrents: (gid: number, token: string) =>
-    request<{ gid: number; token: string; qbittorrent_ready: boolean; result: EhentaiTorrent[] }>(
+    request<{ gid: number; token: string; qbittorrent_ready: boolean; default_library_id?: number | null; result: EhentaiTorrent[] }>(
       `/api/discover/ehentai/galleries/${gid}/${encodeURIComponent(token)}/torrents`,
     ),
   importEhentaiGallery: (

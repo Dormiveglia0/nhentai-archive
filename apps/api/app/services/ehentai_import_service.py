@@ -205,12 +205,15 @@ class EhentaiImportService:
             if active:
                 return active
 
-            target_library, _root = self.archive.libraries.download_write_root(library_id)
             chosen_mode = mode
             if chosen_mode == "auto":
                 chosen_mode = "qbittorrent" if self._qb_ready_for_download() else "direct"
+            effective_library_id = library_id if library_id is not None else (
+                self.qb.save_library_id if chosen_mode == "qbittorrent" else None
+            )
+            target_library, _root = self.archive.libraries.download_write_root(effective_library_id)
             if chosen_mode == "qbittorrent":
-                self._validate_qb_config()
+                self._validate_qb_config(int(target_library["id"]))
 
             target = {
                 "remote": "ehentai",
@@ -225,25 +228,42 @@ class EhentaiImportService:
             self._start_worker(job["id"])
             return job
 
+    def _resolve_qb_save_paths(self, target_library_id: int | None = None) -> tuple[Path, str]:
+        """Resolve (container_save_root, host_save_root) from selected media library + optional host mapping."""
+        if self.qb.save_host_path:
+            container_path = self.qb.save_container_path
+            if self.qb.save_library_id:
+                try:
+                    lib = self.archive.libraries.get(self.qb.save_library_id)
+                    if lib["enabled"] and not lib["read_only"]:
+                        container_path = str(lib["root_path"])
+                except (KeyError, ValueError):
+                    pass
+            if not container_path:
+                _lib, root = self.archive.libraries.download_write_root(target_library_id)
+                container_path = str(root)
+            return Path(container_path), self.qb.save_host_path
+
+        # Host path == container path: save directly into the target media library!
+        _lib, root = self.archive.libraries.download_write_root(target_library_id or self.qb.save_library_id)
+        return root, str(root)
+
     def _qb_ready_for_download(self) -> bool:
         return bool(
             self.qb.enabled
             and self.qb.url
             and self.qb.api_key
-            and self.qb.handoff_host_path
-            and self.qb.handoff_container_path
         )
 
-    def _validate_qb_config(self) -> None:
+    def _validate_qb_config(self, target_library_id: int | None = None) -> None:
         if not self.qb.enabled:
             raise ValueError("尚未启用 qBittorrent 集成，请在「设置 → 连接」中开启或改用内置直下")
         if not self.qb.url:
             raise ValueError("尚未配置 qBittorrent WebUI 地址")
         if not self.qb.api_key:
             raise ValueError("尚未配置 qBittorrent API Key")
-        if not self.qb.handoff_host_path or not self.qb.handoff_container_path:
-            raise ValueError("请先在「设置 → 连接」中配置 qBittorrent 宿主机与容器内的交接路径")
-        ok, msg = self.qb.probe_container_handoff()
+        container_root, _host_root = self._resolve_qb_save_paths(target_library_id)
+        ok, msg = self.qb.probe_save_dir(str(container_root))
         if not ok:
             raise ValueError(msg)
 
@@ -336,7 +356,7 @@ class EhentaiImportService:
 
         try:
             self.jobs.checkpoint(job_id)
-            self._validate_qb_config()
+            self._validate_qb_config(library_id)
             self.archive.libraries.download_write_root(library_id)
 
             self.jobs.mark_running(job_id, "fetching_gallery", 1, 5, 3)
@@ -365,10 +385,10 @@ class EhentaiImportService:
                     self.jobs.log(job_id, "warning", f".torrent 文件获取失败，回退磁力链接：{exc.message}")
 
             subdir = f"job-{job_id}-eh-{gid}"
-            container_root = Path(self.qb.handoff_container_path)
+            container_root, host_root = self._resolve_qb_save_paths(library_id)
             container_handoff_dir = container_root / HANDOFF_DIR_NAME / subdir
             container_handoff_dir.mkdir(parents=True, exist_ok=True)
-            host_handoff_dir = join_host_path(self.qb.handoff_host_path, HANDOFF_DIR_NAME, subdir)
+            host_handoff_dir = join_host_path(host_root, HANDOFF_DIR_NAME, subdir)
             host_temp_dir = (
                 join_host_path(self.qb.temp_path, f"nh-job-{job_id}")
                 if self.qb.temp_path
@@ -396,8 +416,8 @@ class EhentaiImportService:
             self.jobs.log(
                 job_id,
                 "info",
-                f"已推送到 qBittorrent；完成后将移入宿主机交接目录 {host_handoff_dir}"
-                + (f"（本地暂存：{host_temp_dir}）" if host_temp_dir else ""),
+                f"已推送到 qBittorrent；完成后将移入 {host_handoff_dir}"
+                + (f"（下载暂存：{host_temp_dir}）" if host_temp_dir else ""),
             )
 
             # Poll qBittorrent until download + move into handoff dir finishes.
@@ -537,8 +557,8 @@ class EhentaiImportService:
             time.sleep(1.0)
         if not _collect_handoff_files(handoff_dir):
             raise ValueError(
-                f"qBittorrent 已完成下载，但容器内交接目录 {handoff_dir} 未出现文件。"
-                "请核对「宿主机交接路径」与「容器内交接路径」是否指向同一目录（或 rclone 挂载同步是否正常）。"
+                f"qBittorrent 已完成下载，但目标媒体库目录 {handoff_dir} 未出现文件。"
+                "如果 Docker 映射的容器路径与宿主机路径不同，请在「设置 → 连接 → qBittorrent」中补充「宿主机对应路径」。"
             )
 
     def _run_direct_import(self, job_id: int) -> None:

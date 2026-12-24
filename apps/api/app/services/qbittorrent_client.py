@@ -54,8 +54,9 @@ class QBittorrentClient:
         self.api_key: str = ""
         self.category: str = "nh-archive"
         self.temp_path: str = ""
-        self.handoff_host_path: str = ""
-        self.handoff_container_path: str = ""
+        self.save_library_id: int | None = None
+        self.save_container_path: str = ""
+        self.save_host_path: str = ""
         self._lock = threading.RLock()
         self._http: httpx.Client | None = None
 
@@ -67,8 +68,9 @@ class QBittorrentClient:
         api_key: str = "",
         category: str = "nh-archive",
         temp_path: str = "",
-        handoff_host_path: str = "",
-        handoff_container_path: str = "",
+        save_library_id: int | None = None,
+        save_container_path: str = "",
+        save_host_path: str = "",
     ) -> None:
         with self._lock:
             clean_url = url.strip().rstrip("/")
@@ -79,10 +81,14 @@ class QBittorrentClient:
             self.api_key = clean_key
             self.category = category.strip() or "nh-archive"
             self.temp_path = temp_path.strip()
-            self.handoff_host_path = handoff_host_path.strip()
-            self.handoff_container_path = handoff_container_path.strip()
+            self.save_library_id = save_library_id
+            self.save_container_path = save_container_path.strip()
+            self.save_host_path = save_host_path.strip()
             if changed:
                 self._reset_http()
+
+    def effective_save_host_path(self) -> str:
+        return self.save_host_path or self.save_container_path
 
     def close(self) -> None:
         with self._lock:
@@ -224,12 +230,13 @@ class QBittorrentClient:
             data={"hashes": torrent_hash.lower(), "deleteFiles": "true" if delete_files else "false"},
         )
 
-    def probe_container_handoff(self) -> tuple[bool, str]:
-        if not self.handoff_container_path:
-            return False, "未配置容器内交接目录"
-        root = Path(self.handoff_container_path)
+    def probe_save_dir(self, path_override: str | None = None) -> tuple[bool, str]:
+        target = (path_override or self.save_container_path).strip()
+        if not target:
+            return False, "尚未选择保存媒体库"
+        root = Path(target)
         if not root.exists() or not root.is_dir():
-            return False, f"容器内交接目录不存在：{root}"
+            return False, f"所选媒体库目录不存在：{root}"
         probe_dir = root / ".nh-eh-handoff"
         try:
             probe_dir.mkdir(parents=True, exist_ok=True)
@@ -241,9 +248,9 @@ class QBittorrentClient:
                     probe_dir.rmdir()
             except OSError:
                 pass
-            return True, f"容器交接目录可读写：{root}"
+            return True, f"保存目录可读写：{root}"
         except OSError as exc:
-            return False, f"容器交接目录不可写：{exc}"
+            return False, f"保存目录不可写：{exc}"
 
     def verify(self) -> dict[str, Any]:
         if not self.url:
@@ -278,18 +285,16 @@ class QBittorrentClient:
             supports_download_path = ver_tuple >= (4, 5)
             qb_temp_enabled = bool(prefs.get("temp_path_enabled"))
             qb_temp_path = str(prefs.get("temp_path") or "")
-            handoff_ok, handoff_message = self.probe_container_handoff()
-            host_ok = bool(self.handoff_host_path)
+            save_ok, save_message = self.probe_save_dir()
             warnings: list[str] = []
-            if not host_ok:
-                warnings.append("尚未填写宿主机对应交接路径")
-            if not handoff_ok:
-                warnings.append(handoff_message)
+            if not save_ok:
+                warnings.append(save_message)
             if not self.temp_path and not qb_temp_enabled:
-                warnings.append("建议在 qBittorrent 中开启未完成本地暂存目录，或填写宿主机本地暂存目录，避免直接随机写入 rclone 挂载")
-            ok = host_ok and handoff_ok
+                warnings.append("建议填写下载中暂存路径或在 qBittorrent 中开启未完成目录，避免直接随机写入网盘挂载")
+            ok = save_ok
+            effective_host = self.effective_save_host_path()
             msg = (
-                f"qBittorrent {version} 连接成功，交接目录就绪"
+                f"qBittorrent {version} 连接成功，保存目录就绪（{effective_host}）"
                 if ok and not warnings
                 else f"qBittorrent {version} 连接成功；" + "；".join(warnings)
             )
@@ -300,8 +305,8 @@ class QBittorrentClient:
                 "supports_download_path": supports_download_path,
                 "qb_temp_path_enabled": qb_temp_enabled,
                 "qb_temp_path": qb_temp_path,
-                "handoff_ok": handoff_ok and host_ok,
-                "handoff_message": handoff_message if host_ok else "尚未填写宿主机对应交接路径",
+                "handoff_ok": save_ok,
+                "handoff_message": save_message,
                 "message": msg,
             }
         except QBittorrentError as exc:

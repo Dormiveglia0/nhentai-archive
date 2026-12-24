@@ -31,8 +31,8 @@ export function useSettingsState(
   const [qbApiKey, setQbApiKey] = useState("");
   const [qbCategory, setQbCategory] = useState("nh-archive");
   const [qbTempPath, setQbTempPath] = useState("");
-  const [qbHandoffHostPath, setQbHandoffHostPath] = useState("");
-  const [qbHandoffContainerPath, setQbHandoffContainerPath] = useState("");
+  const [qbSaveLibraryId, setQbSaveLibraryId] = useState<number | null>(null);
+  const [qbSaveHostPath, setQbSaveHostPath] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
@@ -62,8 +62,8 @@ export function useSettingsState(
     setQbUrl(qb?.url ?? "");
     setQbCategory(qb?.category ?? "nh-archive");
     setQbTempPath(qb?.temp_path ?? "");
-    setQbHandoffHostPath(qb?.handoff_host_path ?? "");
-    setQbHandoffContainerPath(qb?.handoff_container_path ?? "");
+    setQbSaveLibraryId(qb?.save_library_id ?? payload.downloads.default_library_id ?? null);
+    setQbSaveHostPath(qb?.save_host_path ?? "");
     setBlurDefault(payload.privacy.blur_covers_default);
     onBlurCoversChange(payload.privacy.blur_covers_default);
     setReaderMode(payload.reader.default_mode);
@@ -138,9 +138,9 @@ export function useSettingsState(
       url: qbUrl.trim(),
       category: qbCategory.trim() || "nh-archive",
       temp_path: qbTempPath.trim(),
-      handoff_host_path: qbHandoffHostPath.trim(),
-      handoff_container_path: qbHandoffContainerPath.trim(),
+      save_host_path: qbSaveHostPath.trim(),
     };
+    if (qbSaveLibraryId) qbPatch.save_library_id = qbSaveLibraryId;
     if (qbApiKey.trim()) qbPatch.api_key = qbApiKey.trim();
     await execute(
       () => api.updateSettings({
@@ -169,7 +169,7 @@ export function useSettingsState(
         setMessage("设置已保存，运行态配置已更新。");
       },
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, qbApiKey, qbCategory, qbEnabled, qbHandoffContainerPath, qbHandoffHostPath, qbTempPath, qbUrl, readerMode, settings?.ehentai?.proxy_url]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, qbApiKey, qbCategory, qbEnabled, qbSaveHostPath, qbSaveLibraryId, qbTempPath, qbUrl, readerMode, settings?.ehentai?.proxy_url]);
 
   const clearKey = useCallback(async () => {
     await execute(
@@ -328,8 +328,8 @@ export function useSettingsState(
       || Boolean(qbApiKey.trim())
       || (qbCategory.trim() || "nh-archive") !== (qb?.category ?? "nh-archive")
       || qbTempPath.trim() !== (qb?.temp_path ?? "")
-      || qbHandoffHostPath.trim() !== (qb?.handoff_host_path ?? "")
-      || qbHandoffContainerPath.trim() !== (qb?.handoff_container_path ?? "")
+      || (qbSaveLibraryId ?? qb?.save_library_id ?? null) !== (qb?.save_library_id ?? null)
+      || qbSaveHostPath.trim() !== (qb?.save_host_path ?? "")
       || blurDefault !== settings.privacy.blur_covers_default
       || readerMode !== settings.reader.default_mode
       || mtProvider !== (mt?.provider ?? "google_free")
@@ -340,7 +340,7 @@ export function useSettingsState(
       || exportDefaults.keep_json !== defaults.keep_json
       || exportDefaults.compress !== defaults.compress
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, qbApiKey, qbCategory, qbEnabled, qbHandoffContainerPath, qbHandoffHostPath, qbTempPath, qbUrl, readerMode, settings]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, qbApiKey, qbCategory, qbEnabled, qbSaveHostPath, qbSaveLibraryId, qbTempPath, qbUrl, readerMode, settings]);
 
   return {
     settings,
@@ -368,10 +368,10 @@ export function useSettingsState(
     setQbCategory,
     qbTempPath,
     setQbTempPath,
-    qbHandoffHostPath,
-    setQbHandoffHostPath,
-    qbHandoffContainerPath,
-    setQbHandoffContainerPath,
+    qbSaveLibraryId,
+    setQbSaveLibraryId,
+    qbSaveHostPath,
+    setQbSaveHostPath,
     currentPassword,
     setCurrentPassword,
     newPassword,

@@ -615,9 +615,23 @@
 .connection-runtime summary { padding:18px 0; cursor:pointer; font-size:14px; }
 .connection-ehentai { margin-top:20px; padding-top:22px; padding-bottom:18px; border-top:1px solid var(--folio-line); }
 .connection-ehentai .folio-toggle-list { margin-bottom:16px; }
-.connection-qb-presets { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0 14px; font-size:12px; color:var(--folio-muted); }
-.connection-qb-presets button { min-height:30px; padding:0 10px; border:1px solid var(--folio-line); border-radius:var(--folio-radius-control, 8px); background:var(--folio-paper); color:var(--folio-ink); font-size:12px; cursor:pointer; }
-.connection-qb-presets button:hover { border-color:var(--folio-red); color:var(--folio-red); }
+.connection-ehentai .folio-field select {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--atelier-radius-sm);
+  outline: 0;
+  background: var(--atelier-surface-input);
+  color: var(--folio-ink);
+  font-size: 13px;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 220ms ease;
+}
+.connection-ehentai .folio-field:focus-within select {
+  border-color: var(--atelier-accent);
+  background: var(--atelier-surface-elevated);
+  box-shadow: 0 0 0 3px var(--atelier-accent-soft);
+}
 @media(max-width:1100px) {
   .settings-connection { grid-template-columns:100%; }
   .folio-settings-page .folio-settings-nav button { padding-inline:8px; }
