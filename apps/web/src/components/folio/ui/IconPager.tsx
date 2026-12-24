@@ -18,9 +18,11 @@ export function IconPager({ className, page, totalPages, loading, onPage }: Prop
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (loading) return;
     const value = Number(draft);
-    if (!Number.isInteger(value)) return;
-    onPage(Math.min(Math.max(value, 1), totalPages));
+    const next = draft && Number.isSafeInteger(value) ? Math.min(Math.max(value, 1), totalPages) : page;
+    setDraft(String(page));
+    if (next !== page) onPage(next);
   }
 
   if (totalPages <= 1) return null;
@@ -36,6 +38,7 @@ export function IconPager({ className, page, totalPages, loading, onPage }: Prop
       <input
         value={draft}
         inputMode="numeric"
+        disabled={loading}
         onChange={(event) => setDraft(event.target.value.replace(/[^\d]/g, ""))}
         aria-label="跳转页码"
       />

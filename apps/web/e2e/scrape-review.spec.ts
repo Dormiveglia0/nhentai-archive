@@ -22,7 +22,7 @@ for (const width of [1440, 1365, 390, 320]) {
     await page.goto(`/#scrape?library_id=${libraryId}&status=all`);
     await expect(page.locator('.folio-governance-tabs a[aria-current="page"]')).toHaveText("刮削审批");
     if (width >= 1000) await expect(page.locator('.folio-topnav a[href="#governance"]')).toHaveClass(/is-active/);
-    const entry = page.locator('.folio-scrape-review-list > button');
+    const entry = page.locator('.folio-scrape-review-rows > button');
     await expect(entry).toHaveCount(1);
     await entry.click();
     const detail = page.getByRole("region", { name: "刮削审批详情", exact: true });

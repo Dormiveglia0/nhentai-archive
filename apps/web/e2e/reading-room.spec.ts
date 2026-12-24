@@ -337,3 +337,93 @@ test("作品卡标签筛选保留画廊编号搜索", async ({ page }) => {
   await expect(input).toHaveValue(keyword);
   expect(await page.evaluate(() => new URLSearchParams(location.hash.split("?")[1]).get("q"))).toBe(keyword);
 });
+
+for (const width of [1365, 1024, 390, 320]) {
+  test(`${width}px 刮削审批独立滚动，翻页与返回清单保持位置`, async ({ page, request }) => {
+    const payload = await (await request.get("/api/library/scrape-queue?status=all")).json();
+    test.skip(payload.total <= payload.per_page, "需要多页实际审批记录");
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 768 });
+    await page.goto("/#governance?view=scrape&status=all");
+    const list = page.locator(".folio-scrape-review-rows");
+    const pager = page.locator(".folio-scrape-review-list .folio-icon-pager");
+    const detail = page.locator(".folio-scrape-review-detail");
+    const outer = page.locator(".folio-scroll");
+    await expect(pager).toBeInViewport({ ratio: 1 });
+    await expect(list.locator("button")).toHaveCount(payload.per_page);
+    expect(await outer.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect(await pager.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const bottom = (await pager.boundingBox())!.y;
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const scroll = await list.evaluate(el => el.scrollTop);
+    expect(scroll).toBeGreaterThan(0);
+    await list.locator("button").last().click();
+    await expect(detail.locator(".folio-governance-work")).toBeVisible();
+    expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await detail.getByRole("button", { name: "手动编辑", exact: true }).click();
+    await expect(detail.locator(".folio-governance-field-card").first()).toBeAttached();
+    expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (width < 500) {
+      await expect(list).toBeHidden();
+      await detail.getByRole("button", { name: "返回清单" }).click();
+      await expect(list).toBeVisible();
+    } else {
+      await detail.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    }
+    expect(await list.evaluate(el => el.scrollTop)).toBe(scroll);
+    expect((await pager.boundingBox())!.y).toBe(bottom);
+    await pager.getByRole("button", { name: "下一页" }).click();
+    await expect(pager.getByLabel("跳转页码")).toHaveValue("2");
+    await expect(list.locator(".review-index").first()).toHaveText(String(payload.per_page + 1));
+    expect(await list.evaluate(el => el.scrollTop)).toBe(0);
+    await pager.getByLabel("跳转页码").fill("1");
+    await pager.getByLabel("跳转页码").press("Enter");
+    await expect(list.locator(".review-index").first()).toHaveText("1");
+    await pager.getByRole("button", { name: "最后一页" }).click();
+    await expect(pager.getByLabel("跳转页码")).toHaveValue(String(Math.ceil(payload.total / payload.per_page)));
+    await expect(pager.getByRole("button", { name: "下一页" })).toBeDisabled();
+    if (width < 500) {
+      const status = page.getByRole("button", { name: /^状态：全部/ });
+      expect(await status.locator("strong").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await status.click();
+      await page.getByRole("group", { name: "状态选项" }).getByRole("button", { name: /^待确认/ }).click();
+      await expect(page).toHaveURL(/status=review&page=1/);
+    }
+  });
+}
+
+test("作品整理清单翻页始终位于操作栏上方", async ({ page }) => {
+  await page.setViewportSize({ width: 1365, height: 768 });
+  await page.goto("/#governance?status=all");
+  const list = page.locator(".folio-governance-queue-list");
+  const pager = page.locator(".folio-governance-queue .folio-governance-pager");
+  const actions = page.locator(".folio-governance-actions");
+  await expect(actions).toBeVisible();
+  test.skip(!await pager.count(), "需要多页整理记录");
+  for (const width of [1365, 1024, 900]) {
+    await page.setViewportSize({ width, height: width === 900 ? 650 : 768 });
+    await expect(pager).toBeInViewport({ ratio: 1 });
+    const rect = (await pager.boundingBox())!;
+    expect(rect.y + rect.height).toBeLessThanOrEqual((await actions.boundingBox())!.y);
+    expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await actions.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await pager.getByRole("button", { name: "下一页" }).click();
+  await expect(pager.getByLabel("跳转页码")).toHaveValue("2");
+  expect(await list.evaluate(el => el.scrollTop)).toBe(0);
+});
+
+test("刮削审批越界页码退回末页，空结果不留旧详情", async ({ page, request }) => {
+  const data = await (await request.get("/api/library/scrape-queue?status=all")).json();
+  test.skip(data.total <= data.per_page, "需要多页实际审批记录");
+  const last = Math.ceil(data.total / data.per_page);
+  await page.goto(`/#governance?view=scrape&status=all&page=${last + 1}`);
+  await expect(page.locator(".folio-scrape-review-list").getByLabel("跳转页码")).toHaveValue(String(last));
+  await expect(page.locator(".folio-scrape-review-detail .folio-governance-work")).toBeVisible();
+  const query = page.getByLabel("搜索待刮削作品");
+  await query.fill(crypto.randomUUID());
+  await query.press("Enter");
+  await expect(page.locator(".folio-scrape-review-rows")).toContainText("没有符合条件的作品");
+  await expect(page.locator(".folio-scrape-review-detail .folio-governance-work")).toHaveCount(0);
+  await expect(page.locator(".folio-scrape-review-list .folio-icon-pager")).toHaveCount(0);
+});
