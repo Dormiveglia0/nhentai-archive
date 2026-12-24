@@ -1,14 +1,12 @@
 .folio-page:has(.folio-scrape-review-page) { height: 100%; }
 .folio-governance-page:has(.folio-scrape-review-page) {
-  height: 100%;
-  min-height: 480px;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   padding-block: 16px 10px;
 }
 .folio-scrape-review-page {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
@@ -59,11 +57,9 @@
 .folio-scrape-review-counts button[aria-pressed=true]::after { content: ""; position: absolute; inset: auto 8px 0; height: 2px; background: currentColor; }
 .folio-scrape-review-counts strong { font: 600 15px var(--number-face); }
 .folio-scrape-review-layout {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: grid;
   grid-template-columns: clamp(268px, 32%, 410px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
   border-top: 1px solid var(--folio-line);
 }
 .folio-scrape-review-list {
@@ -81,12 +77,22 @@
 }
 .folio-scrape-review-list h2 { margin: 0; font-size: 15px; }
 .folio-scrape-review-list > header > span { color: var(--folio-muted); font: 500 13px var(--number-face); }
-.folio-scrape-review-rows, .folio-scrape-review-detail {
-  min-width: 0;
+/* Only the detail column contributes its content height to the desktop grid. */
+.folio-scrape-review-rows {
+  contain: size;
+  min-height: 200px;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--folio-line-strong) transparent;
-  overscroll-behavior: contain;
+}
+.folio-scrape-review-list .folio-governance-pager {
+  position: sticky;
+  bottom: 1px;
+  background: var(--folio-paper);
+}
+.folio-scrape-review-detail {
+  min-width: 0;
+  padding: 18px 12px 32px clamp(16px, 2vw, 28px);
 }
 .folio-scrape-review-rows > button {
   display: grid;
@@ -120,7 +126,6 @@
   overflow: hidden;
 }
 .review-copy small { font-size: 12px; color: var(--folio-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.folio-scrape-review-detail { padding: 18px 12px 32px clamp(16px, 2vw, 28px); scroll-padding-block: 12px; }
 .folio-scrape-review-location { margin: 16px 0 22px; color: var(--folio-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .folio-scrape-review-location > span { display: block; margin-top: 4px; }
 .folio-scrape-review-modes { margin-block: 22px; padding-block: 10px; border-block: 1px solid var(--folio-line); }
@@ -140,12 +145,20 @@
 .folio-scrape-review-detail > footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: center; padding-top: 20px; border-top: 1px solid var(--folio-line); }
 .folio-scrape-review-detail > form > .folio-line-button { margin-block: 20px; }
 @media (max-width: 860px) {
-  .folio-governance-page:has(.folio-scrape-review-page) { min-height: 510px; padding-block: 10px 4px; }
-  .folio-scrape-review-layout { grid-template-columns: minmax(0, 1fr); }
+  .folio-governance-page:has(.folio-scrape-review-page) { height: 100%; min-height: 510px; padding-block: 10px 4px; }
+  .folio-scrape-review-page, .folio-scrape-review-layout { flex: 1; min-height: 0; }
+  .folio-scrape-review-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .folio-scrape-review-rows { min-height: 0; overscroll-behavior: contain; }
   .folio-scrape-review-list { border-right: none; }
   .folio-scrape-review-page[data-detail=false] .folio-scrape-review-detail,
   .folio-scrape-review-page[data-detail=true] :is(.folio-scrape-review-filters,.folio-scrape-review-list) { display: none; }
-  .folio-scrape-review-detail { padding: 10px 0 24px; }
+  .folio-scrape-review-detail {
+    padding: 10px 0 24px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding-block: 12px;
+  }
   .review-back { margin-bottom: 12px; position: sticky; top: 0; z-index: 2; }
   .folio-scrape-review-filters {
     grid-template-columns: minmax(0, 1fr) 44px 44px;

@@ -339,7 +339,7 @@ test("作品卡标签筛选保留画廊编号搜索", async ({ page }) => {
 });
 
 for (const width of [1365, 1024, 390, 320]) {
-  test(`${width}px 刮削审批独立滚动，翻页与返回清单保持位置`, async ({ page, request }) => {
+  test(`${width}px 刮削审批随详情展开，翻页与返回清单保持位置`, async ({ page, request }) => {
     const payload = await (await request.get("/api/library/scrape-queue?status=all")).json();
     test.skip(payload.total <= payload.per_page, "需要多页实际审批记录");
     await page.setViewportSize({ width, height: width < 500 ? 844 : 768 });
@@ -350,8 +350,15 @@ for (const width of [1365, 1024, 390, 320]) {
     const outer = page.locator(".folio-scroll");
     await expect(pager).toBeInViewport({ ratio: 1 });
     await expect(list.locator("button")).toHaveCount(payload.per_page);
-    expect(await outer.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    if (width < 500) {
+      expect(await outer.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    } else {
+      await expect(detail.locator(".folio-governance-work")).toBeVisible();
+      await expect.poll(() => outer.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    }
     expect(await pager.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const heightDifference = () => detail.evaluate(el =>
+      el.getBoundingClientRect().height - el.previousElementSibling!.getBoundingClientRect().height);
     const bottom = (await pager.boundingBox())!.y;
     await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
     const scroll = await list.evaluate(el => el.scrollTop);
@@ -359,6 +366,7 @@ for (const width of [1365, 1024, 390, 320]) {
     await list.locator("button").last().click();
     await expect(detail.locator(".folio-governance-work")).toBeVisible();
     expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const remoteHeight = (await detail.boundingBox())!.height;
     await detail.getByRole("button", { name: "手动编辑", exact: true }).click();
     await expect(detail.locator(".folio-governance-field-card").first()).toBeAttached();
     expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -366,11 +374,20 @@ for (const width of [1365, 1024, 390, 320]) {
       await expect(list).toBeHidden();
       await detail.getByRole("button", { name: "返回清单" }).click();
       await expect(list).toBeVisible();
+      expect(await list.evaluate(el => el.scrollTop)).toBe(scroll);
+      expect((await pager.boundingBox())!.y).toBe(bottom);
     } else {
-      await detail.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const expanded = (await detail.boundingBox())!.height;
+      expect(expanded).toBeGreaterThan(remoteHeight);
+      expect(await heightDifference()).toBe(0);
+      expect(await detail.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      await outer.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(detail.locator("footer")).toBeInViewport();
+      await expect(pager).toBeInViewport({ ratio: 1 });
+      await detail.getByRole("button", { name: "远端匹配", exact: true }).click();
+      await expect.poll(async () => (await detail.boundingBox())!.height).toBeLessThan(expanded);
+      expect(await heightDifference()).toBe(0);
     }
-    expect(await list.evaluate(el => el.scrollTop)).toBe(scroll);
-    expect((await pager.boundingBox())!.y).toBe(bottom);
     await pager.getByRole("button", { name: "下一页" }).click();
     await expect(pager.getByLabel("跳转页码")).toHaveValue("2");
     await expect(list.locator(".review-index").first()).toHaveText(String(payload.per_page + 1));

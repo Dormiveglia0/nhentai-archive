@@ -47,6 +47,10 @@ Recent commits use short imperative or descriptive messages, often in Chinese, f
 
 Pull requests should include: changed module summary, verification commands and results, UI screenshots for visual work, API or schema notes, and any known limitations. Update `docs/PROJECT_MAP.md`, `docs/PROJECT_STATUS.md`, and `docs/NEXT_STAGE_PROMPT.md` when module boundaries or stage status change.
 
+## Maintainer release workflow
+
+For application changes requested by the maintainer in the development checkout on the production host, include publication and deployment by default unless the maintainer specifies a different scope. After local verification, update version references and README, push the scoped changes to `main` with a version tag, and wait for CI. Verify the GHCR image revision, publish the GitHub Release, back up the existing Compose configuration and deploy the versioned image. Check the service and HTTPS assets, preserving the prior version for rollback. This workflow excludes review-only requests and local experiments.
+
 ## Security & Configuration Tips
 
 Never commit `.env`, API keys, imported CBZ files, generated page caches, or `.local-data/`. Settings APIs must report whether sensitive values are configured, not return plaintext secrets.

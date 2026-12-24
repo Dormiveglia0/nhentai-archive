@@ -97,8 +97,17 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
   }, [compact, data, selected, loading]);
 
   useEffect(() => {
-    if (detail.current) detail.current.scrollTop = 0;
-  }, [selected?.id]);
+    const pane = detail.current;
+    if (!pane || !selected) return;
+    if (compact) {
+      pane.scrollTop = 0;
+      return;
+    }
+    const scroll = pane.closest(".folio-scroll");
+    if (scroll && pane.getBoundingClientRect().top < scroll.getBoundingClientRect().top) {
+      pane.scrollIntoView({ block: "start" });
+    }
+  }, [selected, compact]);
 
   function change(next: Partial<typeof filters>) {
     if (!busy) window.location.hash = reviewHash({ ...filters, page: 1, ...next });
