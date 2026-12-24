@@ -39,28 +39,32 @@ def join_host_path(base: str, *parts: str) -> str:
     return f"{trimmed}{sep}{suffix}" if suffix else trimmed
 
 
+def _normalize_api_key(raw: str) -> str:
+    cleaned = raw.strip()
+    if cleaned.lower().startswith("bearer "):
+        cleaned = cleaned[7:].strip()
+    return cleaned
+
+
 class QBittorrentClient:
     def __init__(self, timeout: int = 20):
         self.timeout = timeout
         self.enabled: bool = False
         self.url: str = ""
-        self.username: str = ""
-        self.password: str = ""
+        self.api_key: str = ""
         self.category: str = "nh-archive"
         self.temp_path: str = ""
         self.handoff_host_path: str = ""
         self.handoff_container_path: str = ""
         self._lock = threading.RLock()
         self._http: httpx.Client | None = None
-        self._logged_in = False
 
     def configure(
         self,
         *,
         enabled: bool = False,
         url: str = "",
-        username: str = "",
-        password: str = "",
+        api_key: str = "",
         category: str = "nh-archive",
         temp_path: str = "",
         handoff_host_path: str = "",
@@ -68,15 +72,11 @@ class QBittorrentClient:
     ) -> None:
         with self._lock:
             clean_url = url.strip().rstrip("/")
-            changed = (
-                self.url != clean_url
-                or self.username != username
-                or self.password != password
-            )
+            clean_key = _normalize_api_key(api_key)
+            changed = self.url != clean_url or self.api_key != clean_key
             self.enabled = bool(enabled)
             self.url = clean_url
-            self.username = username
-            self.password = password
+            self.api_key = clean_key
             self.category = category.strip() or "nh-archive"
             self.temp_path = temp_path.strip()
             self.handoff_host_path = handoff_host_path.strip()
@@ -89,7 +89,6 @@ class QBittorrentClient:
             self._reset_http()
 
     def _reset_http(self) -> None:
-        self._logged_in = False
         if self._http is not None:
             try:
                 self._http.close()
@@ -112,45 +111,39 @@ class QBittorrentClient:
         parsed = urllib.parse.urlparse(self.url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise QBittorrentError(400, "qBittorrent WebUI 地址无效，需以 http:// 或 https:// 开头")
+        if not self.api_key:
+            raise QBittorrentError(400, "尚未配置 qBittorrent API Key")
 
-    def login(self) -> None:
-        self._ensure_ready()
-        client = self._client()
-        try:
-            response = client.post(
-                f"{self.url}/api/v2/auth/login",
-                data={"username": self.username, "password": self.password},
-                headers={"Referer": self.url},
-            )
-        except httpx.HTTPError as exc:
-            raise QBittorrentError(502, f"无法连接 qBittorrent WebUI：{exc}") from exc
-        if response.status_code == 403:
-            raise QBittorrentError(403, "qBittorrent 拒绝登录（IP 可能已被临时封禁）")
-        if response.status_code >= 400:
-            raise QBittorrentError(response.status_code, f"qBittorrent 登录返回 HTTP {response.status_code}")
-        if response.text.strip() != "Ok.":
-            raise QBittorrentError(401, "qBittorrent 用户名或密码错误")
-        self._logged_in = True
+    def _auth_headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Referer": self.url,
+            "Origin": self.url,
+        }
 
     def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
         self._ensure_ready()
         with self._lock:
-            if not self._logged_in:
-                self.login()
             client = self._client()
             url = f"{self.url}{path}"
-            headers = dict(kwargs.pop("headers", {}) or {})
-            headers.setdefault("Referer", self.url)
+            headers = self._auth_headers()
+            extra_headers = kwargs.pop("headers", None)
+            if extra_headers:
+                headers.update(extra_headers)
             try:
                 response = client.request(method, url, headers=headers, **kwargs)
             except httpx.HTTPError as exc:
-                raise QBittorrentError(502, f"qBittorrent 请求失败：{exc}") from exc
+                raise QBittorrentError(502, f"无法连接 qBittorrent WebUI：{exc}") from exc
+            if response.status_code == 401:
+                raise QBittorrentError(
+                    401,
+                    "qBittorrent API Key 认证失败（HTTP 401），请确认 qBittorrent 版本 ≥ 5.2 且 API Key 正确",
+                )
             if response.status_code == 403:
-                self.login()
-                try:
-                    response = client.request(method, url, headers=headers, **kwargs)
-                except httpx.HTTPError as exc:
-                    raise QBittorrentError(502, f"qBittorrent 重试请求失败：{exc}") from exc
+                raise QBittorrentError(
+                    403,
+                    "qBittorrent 拒绝访问（HTTP 403），请检查 API Key、WebUI 主机头校验或反向代理是否透传 Authorization 请求头",
+                )
             if response.status_code >= 400:
                 raise QBittorrentError(response.status_code, f"qBittorrent API {path} 返回 HTTP {response.status_code}")
             return response
@@ -265,9 +258,20 @@ class QBittorrentClient:
                 "handoff_message": "未配置 qBittorrent",
                 "message": "尚未配置 qBittorrent WebUI 地址",
             }
+        if not self.api_key:
+            return {
+                "ok": False,
+                "configured": False,
+                "version": None,
+                "supports_download_path": False,
+                "qb_temp_path_enabled": False,
+                "qb_temp_path": "",
+                "handoff_ok": False,
+                "handoff_message": "尚未配置 API Key",
+                "message": "尚未配置 qBittorrent API Key",
+            }
         try:
             self._reset_http()
-            self.login()
             version = self.app_version()
             prefs = self.preferences()
             ver_tuple = _parse_version_tuple(version)

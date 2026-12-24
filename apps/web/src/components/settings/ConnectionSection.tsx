@@ -17,7 +17,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
   const qbLastVerify = qb?.last_verify ?? null;
   const [keyVisible, setKeyVisible] = useState(false);
   const [ehCookieVisible, setEhCookieVisible] = useState(false);
-  const [qbPassVisible, setQbPassVisible] = useState(false);
+  const [qbKeyVisible, setQbKeyVisible] = useState(false);
   const [writableLibs, setWritableLibs] = useState<MediaLibrary[]>([]);
   const [runtime, setRuntime] = useState<NhentaiRuntimeStats | null>(null);
   const [ehRuntime, setEhRuntime] = useState<EhentaiRuntimeStats | null>(null);
@@ -72,16 +72,16 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
     void vm.clearEhentaiCookies();
   }
 
-  async function clearQbPass() {
-    if (!await confirmAction("确定清除已保存的 qBittorrent 登录密码吗？", "清除密码")) return;
-    void vm.clearQBittorrentPassword();
+  async function clearQbApiKey() {
+    if (!await confirmAction("确定清除已保存的 qBittorrent API Key 吗？", "清除 API Key")) return;
+    void vm.clearQBittorrentApiKey();
   }
 
   const qbMetrics: FolioMetricItem[] = [
     {
       label: "qBittorrent",
-      value: qb?.enabled ? (qb.ready ? "已就绪" : "待补全路径") : "未启用",
-      detail: qb?.url || "支持免挂 qB 下载目录的 Docker 交接",
+      value: qb?.enabled ? (qb.ready ? "已就绪" : !qb.api_key_configured ? "待填 API Key" : "待补全路径") : "未启用",
+      detail: qb?.url || "通过 Bearer API Key 连接，支持免挂 qB 下载目录",
       icon: Download,
       tone: qb?.ready ? "good" : qb?.enabled ? "warning" : "muted",
       valueKind: "text",
@@ -355,29 +355,18 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
             />
             <i />
           </label>
-          <label className="folio-field">
-            <span>用户名</span>
-            <input
-              type="text"
-              value={vm.qbUsername}
-              onChange={(event) => vm.setQbUsername(event.target.value)}
-              placeholder="qBittorrent WebUI 用户名"
-              autoComplete="off"
-            />
-            <i />
-          </label>
-          <label className="folio-field">
-            <span>密码</span>
+          <label className="folio-field folio-field-wide">
+            <span>API Key（Authorization: Bearer）</span>
             <div className="folio-secret">
               <input
-                type={qbPassVisible ? "text" : "password"}
-                value={vm.qbPassword}
-                onChange={(event) => vm.setQbPassword(event.target.value)}
-                placeholder={qb?.password_configured ? "已配置；输入新密码可覆盖" : "qBittorrent WebUI 密码"}
+                type={qbKeyVisible ? "text" : "password"}
+                value={vm.qbApiKey}
+                onChange={(event) => vm.setQbApiKey(event.target.value)}
+                placeholder={qb?.api_key_configured ? "已配置；输入新 API Key 可覆盖" : "在 qBittorrent 设置 → WebUI → API Key 中生成（需 v5.2+，如 qbt_...）"}
                 autoComplete="off"
               />
-              <button type="button" aria-label={qbPassVisible ? "隐藏密码" : "显示密码"} onClick={() => setQbPassVisible((v) => !v)}>
-                {qbPassVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+              <button type="button" aria-label={qbKeyVisible ? "隐藏 API Key" : "显示 API Key"} onClick={() => setQbKeyVisible((v) => !v)}>
+                {qbKeyVisible ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
             <i />
@@ -435,12 +424,12 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
         </div>
 
         <div className="folio-settings-inline-actions">
-          <button className="folio-line-button" type="button" onClick={() => void vm.verifyQBittorrent()} disabled={vm.loading || vm.dirty || !qb?.url}>
+          <button className="folio-line-button" type="button" onClick={() => void vm.verifyQBittorrent()} disabled={vm.loading || vm.dirty || !qb?.url || !qb?.api_key_configured}>
             <RefreshCw size={15} />
             验证 qBittorrent
           </button>
-          <button className="folio-line-button" type="button" onClick={clearQbPass} disabled={vm.loading || vm.dirty || !qb?.password_configured}>
-            清除密码
+          <button className="folio-line-button" type="button" onClick={clearQbApiKey} disabled={vm.loading || vm.dirty || !qb?.api_key_configured}>
+            清除 API Key
           </button>
         </div>
       </div>

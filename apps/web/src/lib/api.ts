@@ -1268,8 +1268,7 @@ export type SettingsSummary = {
   qbittorrent?: {
     enabled: boolean;
     url: string;
-    username: string;
-    password_configured: boolean;
+    api_key_configured: boolean;
     category: string;
     temp_path: string;
     handoff_host_path: string;

@@ -229,6 +229,7 @@ class EhentaiImportService:
         return bool(
             self.qb.enabled
             and self.qb.url
+            and self.qb.api_key
             and self.qb.handoff_host_path
             and self.qb.handoff_container_path
         )
@@ -238,6 +239,8 @@ class EhentaiImportService:
             raise ValueError("尚未启用 qBittorrent 集成，请在「设置 → 连接」中开启或改用内置直下")
         if not self.qb.url:
             raise ValueError("尚未配置 qBittorrent WebUI 地址")
+        if not self.qb.api_key:
+            raise ValueError("尚未配置 qBittorrent API Key")
         if not self.qb.handoff_host_path or not self.qb.handoff_container_path:
             raise ValueError("请先在「设置 → 连接」中配置 qBittorrent 宿主机与容器内的交接路径")
         ok, msg = self.qb.probe_container_handoff()

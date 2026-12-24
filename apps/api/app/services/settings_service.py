@@ -66,14 +66,19 @@ class SettingsService:
             "qbittorrent": {
                 "enabled": qb_cfg["enabled"],
                 "url": qb_cfg["url"],
-                "username": qb_cfg["username"],
-                "password_configured": bool(qb_cfg["password"]),
+                "api_key_configured": bool(qb_cfg["api_key"]),
                 "category": qb_cfg["category"],
                 "temp_path": qb_cfg["temp_path"],
                 "handoff_host_path": qb_cfg["handoff_host_path"],
                 "handoff_container_path": qb_cfg["handoff_container_path"],
                 "default_data_handoff_path": str(self.settings.tmp_dir / "qb-handoff"),
-                "ready": bool(qb_cfg["enabled"] and qb_cfg["url"] and qb_cfg["handoff_host_path"] and qb_cfg["handoff_container_path"]),
+                "ready": bool(
+                    qb_cfg["enabled"]
+                    and qb_cfg["url"]
+                    and qb_cfg["api_key"]
+                    and qb_cfg["handoff_host_path"]
+                    and qb_cfg["handoff_container_path"]
+                ),
                 "last_verify": self._get_json("qbittorrent.last_verify"),
             },
             "storage": {
@@ -140,16 +145,14 @@ class SettingsService:
                     if parsed_qb.scheme not in {"http", "https"} or not parsed_qb.hostname:
                         raise ValueError("qBittorrent WebUI 地址无效，需以 http:// 或 https:// 开头")
                     self._set("qbittorrent.url", raw_url)
-            if "username" in qb:
-                val = str(qb.get("username") or "").strip()
-                if val:
-                    self._set("qbittorrent.username", val)
-                else:
-                    self._delete("qbittorrent.username")
-            if qb.get("clear_password"):
-                self._delete("qbittorrent.password")
-            elif isinstance(qb.get("password"), str) and qb["password"]:
-                self._set("qbittorrent.password", qb["password"])
+            if qb.get("clear_api_key"):
+                self._delete("qbittorrent.api_key")
+            elif isinstance(qb.get("api_key"), str) and qb["api_key"].strip():
+                raw_key = qb["api_key"].strip()
+                if raw_key.lower().startswith("bearer "):
+                    raw_key = raw_key[7:].strip()
+                if raw_key:
+                    self._set("qbittorrent.api_key", raw_key)
             if "category" in qb:
                 val = str(qb.get("category") or "").strip()
                 self._set("qbittorrent.category", val or "nh-archive")
@@ -324,8 +327,7 @@ class SettingsService:
         return {
             "enabled": self._get("qbittorrent.enabled", "false") == "true",
             "url": self._get("qbittorrent.url", "") or "",
-            "username": self._get("qbittorrent.username", "") or "",
-            "password": self._get("qbittorrent.password", "") or "",
+            "api_key": self._get("qbittorrent.api_key", "") or "",
             "category": self._get("qbittorrent.category", "nh-archive") or "nh-archive",
             "temp_path": self._get("qbittorrent.temp_path", "") or "",
             "handoff_host_path": self._get("qbittorrent.handoff_host_path", "") or "",

@@ -557,8 +557,7 @@ def test_qbittorrent_handoff_migrates_to_mounted_library_and_cleans_all_residues
     qb_client.configure(
         enabled=True,
         url="http://172.17.0.1:8080",
-        username="admin",
-        password="secret",
+        api_key="qbt_test_api_key_1234567890",
         category="nh-archive",
         temp_path="/host-only-qb-temp",
         handoff_host_path="/host/rclone/comics",
@@ -680,8 +679,9 @@ def test_ehentai_direct_download_packs_cbz_migrates_and_cleans_tmp(tmp_path: Pat
     assert list(settings.tmp_dir.glob("eh-direct-*")) == []
 
 
-def test_qbittorrent_settings_never_expose_password_and_verify_handoff(tmp_path: Path):
-    from app.services.qbittorrent_client import QBittorrentClient
+def test_qbittorrent_settings_api_key_auth_and_verify_handoff(tmp_path: Path):
+    import httpx
+    from app.services.qbittorrent_client import QBittorrentClient, QBittorrentError
 
     settings = _make_settings(tmp_path)
     db = Database(settings.database_path)
@@ -698,8 +698,7 @@ def test_qbittorrent_settings_never_expose_password_and_verify_handoff(tmp_path:
             "qbittorrent": {
                 "enabled": True,
                 "url": "http://172.17.0.1:8080/",
-                "username": "admin",
-                "password": "qb-secret-password",
+                "api_key": "Bearer qbt_secret_apikey_1234567890",
                 "temp_path": "/host/incomplete",
                 "handoff_host_path": "/host/rclone",
                 "handoff_container_path": str(handoff_dir),
@@ -709,14 +708,43 @@ def test_qbittorrent_settings_never_expose_password_and_verify_handoff(tmp_path:
     qb_cfg = updated["qbittorrent"]
     assert qb_cfg["enabled"] is True
     assert qb_cfg["url"] == "http://172.17.0.1:8080"
-    assert qb_cfg["password_configured"] is True
+    assert qb_cfg["api_key_configured"] is True
     assert qb_cfg["ready"] is True
-    assert "qb-secret-password" not in str(updated)
+    assert "qbt_secret_apikey_1234567890" not in str(updated)
+    assert qb_client.api_key == "qbt_secret_apikey_1234567890"
 
-    with patch.object(qb_client, "login", return_value=None), patch.object(
-        qb_client, "app_version", return_value="v5.0.3"
-    ), patch.object(qb_client, "preferences", return_value={"temp_path_enabled": True, "temp_path": "/host/incomplete"}):
+    seen_requests: list[tuple[str, str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append((request.method, request.url.path, request.headers.get("Authorization")))
+        if request.url.path == "/api/v2/app/version":
+            return httpx.Response(200, text="v5.2.1")
+        if request.url.path == "/api/v2/app/preferences":
+            return httpx.Response(200, json={"temp_path_enabled": True, "temp_path": "/host/incomplete"})
+        return httpx.Response(404, text="not found")
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    with patch.object(qb_client, "_client", return_value=mock_http):
         verified = svc.verify_qbittorrent()
+    mock_http.close()
+
     assert verified["ok"] is True
-    assert verified["version"] == "v5.0.3"
+    assert verified["version"] == "v5.2.1"
     assert verified["handoff_ok"] is True
+    assert [path for _m, path, _a in seen_requests] == ["/api/v2/app/version", "/api/v2/app/preferences"]
+    assert all(auth == "Bearer qbt_secret_apikey_1234567890" for _m, _p, auth in seen_requests)
+
+    # 401 returns explicit API key authentication error.
+    unauth_http = httpx.Client(transport=httpx.MockTransport(lambda _req: httpx.Response(401, text="Unauthorized")))
+    with patch.object(qb_client, "_client", return_value=unauth_http):
+        with pytest.raises(QBittorrentError) as exc_info:
+            qb_client.app_version()
+    unauth_http.close()
+    assert exc_info.value.status_code == 401
+    assert "API Key" in exc_info.value.message
+
+    # Clearing API key marks qBittorrent not configured & not ready.
+    cleared = svc.patch({"qbittorrent": {"clear_api_key": True}})
+    assert cleared["qbittorrent"]["api_key_configured"] is False
+    assert cleared["qbittorrent"]["ready"] is False
+    assert qb_client.api_key == ""
