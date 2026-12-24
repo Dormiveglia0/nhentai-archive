@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import threading
 import time
 import zipfile
@@ -206,15 +207,15 @@ class EhentaiImportService:
             return job
 
     def resume_job(self, job_id: int) -> dict[str, Any]:
-        existing = self.jobs.get(job_id)
-        if existing["status"] != "paused":
-            return existing
-        if existing["type"] != "ehentai_import":
-            raise ValueError("无效的 E-Hentai 下载任务")
-        job = self.jobs.resume(job_id)
-        if not self._worker_alive(job_id):
-            self._start_worker(job_id)
-        return job
+        with self._enqueue_lock:
+            existing = self.jobs.get(job_id)
+            if existing["status"] != "paused":
+                return existing
+            if existing["type"] != "ehentai_import":
+                raise ValueError("无效的 E-Hentai 下载任务")
+            job = self.jobs.resume(job_id)
+            self._ensure_worker(job_id)
+            return job
 
     def cancel_job(self, job_id: int) -> dict[str, Any]:
         job = self.jobs.cancel(job_id)
@@ -229,8 +230,14 @@ class EhentaiImportService:
             return bool(thread and thread.is_alive())
 
     def _start_worker(self, job_id: int) -> None:
-        thread = threading.Thread(target=self._run_worker, args=(job_id,), daemon=True)
+        self._ensure_worker(job_id)
+
+    def _ensure_worker(self, job_id: int) -> None:
         with self._worker_lock:
+            existing = self._workers.get(job_id)
+            if existing and existing.is_alive():
+                return
+            thread = threading.Thread(target=self._run_worker, args=(job_id,), daemon=True)
             self._workers[job_id] = thread
         thread.start()
 
@@ -291,8 +298,24 @@ class EhentaiImportService:
             self.jobs.update_progress(job_id, "running", "ingesting", packed_pages, total_pages, 93)
             work_id = self._ingest_and_bind(local_cbz, meta, tags, library_id, job_id)
 
-            self.jobs.merge_target(job_id, {"work_id": work_id, "page_count": packed_pages, "cleaned": True})
-            self.jobs.complete(job_id)
+            target_update = {"work_id": work_id, "page_count": packed_pages, "cleaned": True}
+            try:
+                self.jobs.complete(job_id, target_update=target_update)
+            except JobCancelled:
+                # Work was already committed on disk and in DB before late cancellation arrived;
+                # preserve work_id in target and complete cleanly instead of leaving an orphaned work.
+                self.jobs.merge_target(job_id, target_update)
+                with self.archive.db.connect() as conn:
+                    conn.execute(
+                        """
+                        UPDATE jobs
+                        SET status = 'completed', stage = 'completed', progress_current = 1,
+                            progress_total = 1, progress_percent = 100, error = NULL,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ?
+                        """,
+                        (job_id,),
+                    )
             self.jobs.log(job_id, "info", f"E-Hentai #{gid} 下载并迁移入库完成（Work #{work_id}，{packed_pages} 页），暂存目录已清理。")
         except JobCancelled:
             self.jobs.mark_cancelled(job_id)
@@ -334,6 +357,13 @@ class EhentaiImportService:
         pretty = _pretty_title(japanese or english)
         language = _ehentai_language(tags)
 
+        existing = self.archive.db.fetchone(
+            "SELECT id FROM works WHERE ehentai_gid = ?",
+            (gid,),
+        )
+        if existing:
+            raise ValueError(f"该 E-Hentai 作品已关联本地作品 #{int(existing['id'])}，无需重复入库")
+
         work_id = self.archive.ingest_cbz(
             local_cbz,
             source="ehentai",
@@ -348,44 +378,66 @@ class EhentaiImportService:
             checkpoint=lambda: self.jobs.checkpoint(job_id),
             filename_marker=f"eh-{gid}",
         )
-        with self.archive.db.connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                """
-                UPDATE works
-                SET remote = 'ehentai',
-                    ehentai_gid = ?,
-                    ehentai_token = ?,
-                    language = COALESCE(language, ?),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-                """,
-                (gid, token, language, work_id),
-            )
-            self.dictionary.sync_ehentai_work_tags(work_id, tags, conn)
-            values = {
-                "title": english,
-                "title_japanese": japanese,
-                "pretty_title": pretty,
-                "language": language,
-            }
-            for kind in ("artist", "group", "parody", "character", "tag"):
-                values["tags" if kind == "tag" else kind] = ", ".join(
-                    str(tag.get("name") or "").strip() for tag in tags if tag.get("type") == kind and tag.get("name")
-                ) or None
-            for field, value in values.items():
-                if value:
-                    conn.execute(
-                        """
-                        INSERT INTO work_metadata(work_id, field, value, source) VALUES (?, ?, ?, 'remote')
-                        ON CONFLICT(work_id, field) DO UPDATE SET
-                          value = CASE WHEN work_metadata.source IN ('manual', 'current') THEN work_metadata.value ELSE excluded.value END,
-                          source = CASE WHEN work_metadata.source IN ('manual', 'current') THEN work_metadata.source ELSE 'remote' END,
-                          updated_at = CURRENT_TIMESTAMP
-                        """,
-                        (work_id, field, value),
-                    )
+        try:
+            with self.archive.db.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(
+                    """
+                    UPDATE works
+                    SET remote = 'ehentai',
+                        ehentai_gid = ?,
+                        ehentai_token = ?,
+                        language = COALESCE(language, ?),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """,
+                    (gid, token, language, work_id),
+                )
+                self.dictionary.sync_ehentai_work_tags(work_id, tags, conn)
+                values = {
+                    "title": english,
+                    "title_japanese": japanese,
+                    "pretty_title": pretty,
+                    "language": language,
+                }
+                for kind in ("artist", "group", "parody", "character", "tag"):
+                    values["tags" if kind == "tag" else kind] = ", ".join(
+                        str(tag.get("name") or "").strip() for tag in tags if tag.get("type") == kind and tag.get("name")
+                    ) or None
+                for field, value in values.items():
+                    if value:
+                        conn.execute(
+                            """
+                            INSERT INTO work_metadata(work_id, field, value, source) VALUES (?, ?, ?, 'remote')
+                            ON CONFLICT(work_id, field) DO UPDATE SET
+                              value = CASE WHEN work_metadata.source IN ('manual', 'current') THEN work_metadata.value ELSE excluded.value END,
+                              source = CASE WHEN work_metadata.source IN ('manual', 'current') THEN work_metadata.source ELSE 'remote' END,
+                              updated_at = CURRENT_TIMESTAMP
+                            """,
+                            (work_id, field, value),
+                        )
+        except sqlite3.IntegrityError as exc:
+            self._cleanup_orphan_work(work_id)
+            raise ValueError("该 E-Hentai 作品已由其他任务关联到本地库，已清理重复文件") from exc
         return work_id
+
+    def _cleanup_orphan_work(self, work_id: int) -> None:
+        files = self.archive.db.fetchall("SELECT path FROM work_files WHERE work_id = ?", (work_id,))
+        work = self.archive.db.fetchone("SELECT cover_path FROM works WHERE id = ?", (work_id,))
+        with self.archive.db.connect() as conn:
+            conn.execute("DELETE FROM library_items WHERE work_id = ?", (work_id,))
+            conn.execute("DELETE FROM work_files WHERE work_id = ?", (work_id,))
+            conn.execute("DELETE FROM work_tags WHERE work_id = ?", (work_id,))
+            conn.execute("DELETE FROM work_metadata WHERE work_id = ?", (work_id,))
+            conn.execute("DELETE FROM works WHERE id = ?", (work_id,))
+        for row in files:
+            path = Path(str(row["path"]))
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        if work and work.get("cover_path"):
+            self.archive.clear_unused_covers([str(work["cover_path"])])
 
 
 def _verified_extension(body: bytes, page_index: int) -> str:

@@ -76,11 +76,13 @@ export function useDiscoverState(
   const historyPageRef = useRef<{ page: number; cursor: string; dir: "next" | "prev" | "" } | null>(null);
   const restoreScrollRef = useRef(restored.scrollY);
   const initialTagSeenRef = useRef(initialTagKey);
+  const lastInitialSourceRef = useRef<RemoteSource | undefined>(initialSource);
   const feedRequestRef = useRef(0);
   const randomRequestRef = useRef(0);
   const mountedRef = useRef(true);
   const activeSourceRef = useRef(remoteSource);
   activeSourceRef.current = remoteSource;
+  const effectivePerPage = remoteSource === "ehentai" ? 25 : perPage;
 
   const filterKey = useMemo(
     () => discoverFilterKey({
@@ -101,8 +103,9 @@ export function useDiscoverState(
     nextPage: number,
     options?: { queryOverride?: string; cursor?: string; cursorDir?: "next" | "prev" | "" },
   ) => {
-    if (perPage < 1) return;
+    if (effectivePerPage < 1) return;
     const request = ++feedRequestRef.current;
+    randomRequestRef.current += 1;
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -150,7 +153,7 @@ export function useDiscoverState(
       const payload = await api.feed({
         q: remoteQuery,
         page: nextPage,
-        per_page: perPage,
+        per_page: effectivePerPage,
         sort,
         language,
         type: kind,
@@ -182,10 +185,10 @@ export function useDiscoverState(
     } finally {
       if (feedRequestRef.current === request) setLoading(false);
     }
-  }, [activeQuery, kind, language, minRating, perPage, remoteSource, selectedTags, sort, unimportedOnly]);
+  }, [activeQuery, effectivePerPage, kind, language, minRating, remoteSource, selectedTags, sort, unimportedOnly]);
 
   useEffect(() => {
-    if (!active || perPage < 1) return;
+    if (!active || effectivePerPage < 1) return;
     const previousKey = lastFilterKeyRef.current;
     const filterChanged = previousKey !== null && previousKey !== filterKey;
     const historyEntry = historyPageRef.current;
@@ -204,7 +207,7 @@ export function useDiscoverState(
     }
     void loadFeed(nextPage, { cursor: nextCursor, cursorDir: nextCursorDir });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, filterKey, loadFeed, perPage]);
+  }, [active, effectivePerPage, filterKey, loadFeed]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -303,6 +306,7 @@ export function useDiscoverState(
   }, [active, ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
 
   useEffect(() => {
+    if (!active) return;
     let timer = 0;
     const persistScroll = () => {
       timer = 0;
@@ -332,7 +336,7 @@ export function useDiscoverState(
       target.removeEventListener("scroll", handleScroll);
       if (timer) window.clearTimeout(timer);
     };
-  }, [ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
+  }, [active, ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
 
   useEffect(() => {
     if (loading || !items.length || !restoreScrollRef.current) return;
@@ -343,9 +347,35 @@ export function useDiscoverState(
   }, [items.length, loading]);
 
   useEffect(() => {
+    if (!initialSource || lastInitialSourceRef.current === initialSource) return;
+    lastInitialSourceRef.current = initialSource;
+    if (initialTagKey) return;
+    if (initialSource === activeSourceRef.current) return;
+    randomRequestRef.current += 1;
+    setRemoteSourceState(initialSource);
+    setKind("all");
+    setSort("date");
+    setMinRating(0);
+    setUnimportedOnly(false);
+    setSelectedTags([]);
+    setEhCursor("");
+    setEhCursorDir("");
+    setEhNextCursor(null);
+    setEhPrevCursor(null);
+    setItems([]);
+    setError(null);
+    setNotice(null);
+    currentPageRef.current = 1;
+    setPage(1);
+  }, [initialSource, initialTagKey]);
+
+  useEffect(() => {
     if (!initialTagKey || !initialTag || initialTagSeenRef.current === initialTagKey) return;
     initialTagSeenRef.current = initialTagKey;
-    if (initialSource) setRemoteSourceState(initialSource);
+    if (initialSource) {
+      lastInitialSourceRef.current = initialSource;
+      setRemoteSourceState(initialSource);
+    }
     setQuery("");
     setSubmittedQuery("");
     setLanguage("all");
@@ -389,6 +419,8 @@ export function useDiscoverState(
 
   function setRemoteSource(nextSource: RemoteSource) {
     if (nextSource === remoteSource) return;
+    randomRequestRef.current += 1;
+    lastInitialSourceRef.current = nextSource;
     setRemoteSourceState(nextSource);
     setKind("all");
     setSort("date");
@@ -418,13 +450,33 @@ export function useDiscoverState(
     });
   }
 
+  const returnToHash = useMemo(
+    () => serializeDiscoverHash({
+      remoteSource,
+      surface: SURFACE,
+      query: submittedQuery,
+      submittedQuery,
+      language,
+      kind,
+      sort,
+      minRating,
+      unimportedOnly,
+      selectedTags,
+      page,
+      ehCursor,
+      ehCursorDir,
+      scrollY: 0,
+    }).replace(/^#/, ""),
+    [ehCursor, ehCursorDir, kind, language, minRating, page, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly],
+  );
+
   function detailHref(item: GallerySummary) {
     return pageHref({
       name: "gallery",
       galleryId: item.gallery_id,
       remote: item.remote,
       token: item.remote_token,
-      returnTo: serializeDiscoverHash(snapshot()).replace(/^#/, ""),
+      returnTo: returnToHash,
     });
   }
 

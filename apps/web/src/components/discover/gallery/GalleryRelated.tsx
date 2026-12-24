@@ -36,7 +36,7 @@ export function GalleryRelated({ detail, blurCovers }: { detail: GalleryDetail; 
               <article className="folio-gallery-related-card">
                 <a className="folio-gallery-related-media" href={href} aria-label={`打开作品详情：${relatedTitle}`}>
                   {item.thumbnail.url ? (
-                    <img className={blurCovers ? "is-blurred" : ""} src={item.thumbnail.url} alt="" loading="lazy" />
+                    <img className={blurCovers ? "is-blurred" : ""} src={item.thumbnail.url} alt="" loading="lazy" decoding="async" />
                   ) : <span className="folio-gallery-related-empty">暂无封面</span>}
                   <small>{item.imported ? "已入库" : item.remote === "ehentai" ? `EH ${item.gallery_id}` : `ID ${item.gallery_id}`}</small>
                 </a>

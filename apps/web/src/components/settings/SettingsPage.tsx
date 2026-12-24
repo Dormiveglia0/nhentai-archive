@@ -37,9 +37,7 @@ export function SettingsPage({
   const [footerRaised, setFooterRaised] = useState(false);
   const matching = SETTINGS_SECTIONS.filter(item =>
     [item.label, item.description, searchTerms[item.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const currentIndex = Math.max(0, SETTINGS_SECTIONS.findIndex(section => section.id === vm.section));
-  const current = SETTINGS_SECTIONS[currentIndex]!;
-  const sectionNumber = String(currentIndex + 1).padStart(2, "0");
+  const current = SETTINGS_SECTIONS.find(section => section.id === vm.section)!;
   const formRef = useRef<HTMLFormElement>(null);
   const sentinelRef = useRef<HTMLSpanElement>(null);
 
@@ -113,10 +111,7 @@ export function SettingsPage({
     <form ref={formRef} className={`folio-page-body folio-settings-body folio-settings-page${showActions ? "" : " is-readonly"}`} onSubmit={onSubmit}>
       <div className="settings-finder">
         <div className="settings-finder-heading">
-          <div className="settings-finder-title-row">
-            <span className="settings-section-kicker" aria-hidden="true">{sectionNumber}</span>
-            <h2>{current.label}</h2>
-          </div>
+          <h2>{current.label}</h2>
           <span className="settings-finder-desc">{current.description}</span>
         </div>
         <label>

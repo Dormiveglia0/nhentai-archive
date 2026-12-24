@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import contextlib
 from html import unescape
 from html.parser import HTMLParser
 import io
@@ -281,18 +282,22 @@ def parse_ehentai_list_html(html: str) -> dict[str, Any]:
 class _GalleryCatalogParser(HTMLParser):
     """Parses E-Hentai gallery HTML for page links and thumbnail info (both sprite and direct)."""
 
-    def __init__(self) -> None:
+    def __init__(self, expected_gid: int | None = None) -> None:
         super().__init__(convert_charrefs=True)
+        self._expected_gid = expected_gid
         self.pages: list[dict[str, Any]] = []
         self._seen_pages: set[int] = set()
         self._current_link: dict[str, Any] | None = None
         self._link_depth = 0
         self._div_stack: list[dict[str, Any] | None] = []
+        self._comments_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
         attr_map = {k.lower(): (v or "") for k, v in attrs}
         if t == "div":
+            if self._comments_depth > 0 or attr_map.get("id", "").lower() == "cdiv":
+                self._comments_depth += 1
             style = attr_map.get("style", "")
             sprite = _parse_sprite_style(style)
             self._div_stack.append(sprite)
@@ -301,12 +306,16 @@ class _GalleryCatalogParser(HTMLParser):
             return
 
         if t == "a":
+            if self._comments_depth > 0:
+                return
             href = attr_map.get("href", "")
             match = SHOWPAGE_LINK_RE.search(href)
             if match:
                 ptoken = match.group(1).lower()
                 gid = int(match.group(2))
                 page_index = int(match.group(3))
+                if self._expected_gid is not None and gid != self._expected_gid:
+                    return
                 if page_index not in self._seen_pages:
                     self._seen_pages.add(page_index)
                     entry: dict[str, Any] = {
@@ -345,8 +354,11 @@ class _GalleryCatalogParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
-        if t == "div" and self._div_stack:
-            self._div_stack.pop()
+        if t == "div":
+            if self._comments_depth > 0:
+                self._comments_depth -= 1
+            if self._div_stack:
+                self._div_stack.pop()
             return
         if t == "a" and self._current_link is not None:
             self._link_depth -= 1
@@ -376,8 +388,8 @@ def _parse_sprite_style(style: str) -> dict[str, Any] | None:
     return None
 
 
-def parse_ehentai_gallery_html(html: str) -> dict[str, Any]:
-    parser = _GalleryCatalogParser()
+def parse_ehentai_gallery_html(html: str, expected_gid: int | None = None) -> dict[str, Any]:
+    parser = _GalleryCatalogParser(expected_gid=expected_gid)
     parser.feed(html)
     favorites = 0
     fav_match = FAVCOUNT_RE.search(html)
@@ -522,8 +534,12 @@ class EhentaiClient:
 
         self._lock = threading.RLock()
         self._http: httpx.Client | None = None
+        self._http_refs: dict[int, int] = {}
+        self._retired_http: dict[int, httpx.Client] = {}
+        self._inflight_locks: dict[Any, tuple[threading.Lock, int]] = {}
         self._cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
-        self._sprite_cache: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+        self._sprite_cache: OrderedDict[str, tuple[float, bytes, str]] = OrderedDict()
+        self._thumb_cache: OrderedDict[tuple[Any, ...], tuple[float, tuple[bytes, str]]] = OrderedDict()
         self._rate_limited_until = 0.0
         self._next_html_at = 0.0
         self._next_api_at = 0.0
@@ -565,18 +581,14 @@ class EhentaiClient:
             self.igneous = igneous or None
             self.proxy_url = proxy_url or None
             if changed:
-                if self._http is not None:
-                    try:
-                        self._http.close()
-                    except Exception:
-                        pass
-                    self._http = None
+                self._retire_current_client_locked()
                 self.clear_runtime_cache()
 
     def clear_runtime_cache(self) -> None:
         with self._lock:
             self._cache.clear()
             self._sprite_cache.clear()
+            self._thumb_cache.clear()
             self._rate_limited_until = 0.0
 
     def runtime_stats(self) -> dict[str, Any]:
@@ -599,12 +611,22 @@ class EhentaiClient:
 
     def close(self) -> None:
         with self._lock:
-            if self._http is not None:
-                try:
-                    self._http.close()
-                except Exception:
-                    pass
-                self._http = None
+            self._retire_current_client_locked()
+
+    def _retire_current_client_locked(self) -> None:
+        old = self._http
+        if old is None:
+            return
+        self._http = None
+        key = id(old)
+        if self._http_refs.get(key, 0) <= 0:
+            self._http_refs.pop(key, None)
+            try:
+                old.close()
+            except Exception:
+                pass
+        else:
+            self._retired_http[key] = old
 
     @staticmethod
     def media_proxy_url(url: str | None) -> str | None:
@@ -628,15 +650,73 @@ class EhentaiClient:
                 self._http = httpx.Client(**kwargs)
             return self._http
 
+    def _acquire_client(self) -> httpx.Client:
+        with self._lock:
+            client = self._client()
+            key = id(client)
+            self._http_refs[key] = self._http_refs.get(key, 0) + 1
+            return client
+
+    def _release_client(self, client: httpx.Client) -> None:
+        to_close: httpx.Client | None = None
+        with self._lock:
+            key = id(client)
+            remaining = self._http_refs.get(key, 0) - 1
+            if remaining <= 0:
+                self._http_refs.pop(key, None)
+                to_close = self._retired_http.pop(key, None)
+            else:
+                self._http_refs[key] = remaining
+        if to_close is not None:
+            try:
+                to_close.close()
+            except Exception:
+                pass
+
+    @contextlib.contextmanager
+    def _borrow_client(self):
+        client = self._acquire_client()
+        try:
+            yield client
+        finally:
+            self._release_client(client)
+
+    @contextlib.contextmanager
+    def _singleflight(self, key: Any):
+        with self._lock:
+            entry = self._inflight_locks.get(key)
+            if entry is None:
+                flight_lock = threading.Lock()
+                self._inflight_locks[key] = (flight_lock, 1)
+            else:
+                flight_lock, count = entry
+                self._inflight_locks[key] = (flight_lock, count + 1)
+        try:
+            with flight_lock:
+                yield
+        finally:
+            with self._lock:
+                entry = self._inflight_locks.get(key)
+                if entry is not None:
+                    flight_lock, count = entry
+                    if count <= 1:
+                        self._inflight_locks.pop(key, None)
+                    else:
+                        self._inflight_locks[key] = (flight_lock, count - 1)
+
+    @staticmethod
+    def _host_matches(host: str, suffix: str) -> bool:
+        return host == suffix or host.endswith(f".{suffix}")
+
     def _cookies_for_host(self, url: str) -> dict[str, str]:
         cookies: dict[str, str] = {"nw": "1"}
         host = (urllib.parse.urlparse(url).hostname or "").lower()
-        if host.endswith("e-hentai.org") or host.endswith("exhentai.org"):
+        if self._host_matches(host, "e-hentai.org") or self._host_matches(host, "exhentai.org"):
             if self.ipb_member_id:
                 cookies["ipb_member_id"] = self.ipb_member_id
             if self.ipb_pass_hash:
                 cookies["ipb_pass_hash"] = self.ipb_pass_hash
-            if self.igneous and host.endswith("exhentai.org"):
+            if self.igneous and self._host_matches(host, "exhentai.org"):
                 cookies["igneous"] = self.igneous
         return cookies
 
@@ -656,6 +736,11 @@ class EhentaiClient:
                 self._next_html_at = scheduled
         if wait > 0:
             time.sleep(wait)
+            with self._lock:
+                now = time.monotonic()
+                if self._rate_limited_until > now:
+                    remaining = max(1, int(self._rate_limited_until - now))
+                    raise NhentaiApiError(429, "rate_limited", f"E-Hentai 正在限流冷却，请 {remaining} 秒后重试", remaining)
 
     def _cache_get(self, key: tuple[Any, ...]) -> Any | None:
         with self._lock:
@@ -695,15 +780,15 @@ class EhentaiClient:
 
     def _request_html(self, url: str) -> str:
         self._wait_slot(is_api=False)
-        client = self._client()
-        try:
-            response = client.get(
-                url,
-                cookies=self._cookies_for_host(url),
-                headers={"Referer": f"{self.base_url}/"},
-            )
-        except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
-            raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
+        with self._borrow_client() as client:
+            try:
+                response = client.get(
+                    url,
+                    cookies=self._cookies_for_host(url),
+                    headers={"Referer": f"{self.base_url}/"},
+                )
+            except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+                raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
 
         if response.status_code == 404:
             raise NhentaiApiError(404, "not_found", "E-Hentai 作品不存在或已被移除")
@@ -756,19 +841,19 @@ class EhentaiClient:
         for offset in range(0, len(missing), 25):
             chunk = missing[offset : offset + 25]
             self._wait_slot(is_api=True)
-            client = self._client()
-            try:
-                response = client.post(
-                    EHENTAI_API_URL,
-                    json={
-                        "method": "gdata",
-                        "gidlist": [[gid, token] for gid, token in chunk],
-                        "namespace": 1,
-                    },
-                    headers={"Content-Type": "application/json"},
-                )
-            except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
-                raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
+            with self._borrow_client() as client:
+                try:
+                    response = client.post(
+                        EHENTAI_API_URL,
+                        json={
+                            "method": "gdata",
+                            "gidlist": [[gid, token] for gid, token in chunk],
+                            "namespace": 1,
+                        },
+                        headers={"Content-Type": "application/json"},
+                    )
+                except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+                    raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
             if response.status_code == 429 or response.status_code == 403:
                 self._set_cooldown(180)
                 raise NhentaiApiError(429, "rate_limited", "E-Hentai API 触发频率限制，请稍后再试", 180)
@@ -867,11 +952,15 @@ class EhentaiClient:
         cached = self._cache_get(cache_key)
         if cached is not None:
             return cached
-        url = f"{self.base_url}/g/{gid}/{token}/?p={catalog_page}" if catalog_page > 0 else f"{self.base_url}/g/{gid}/{token}/"
-        html = self._request_html(url)
-        parsed = parse_ehentai_gallery_html(html)
-        self._cache_set(cache_key, parsed, ttl=1800)
-        return parsed
+        with self._singleflight(cache_key):
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                return cached
+            url = f"{self.base_url}/g/{gid}/{token}/?p={catalog_page}" if catalog_page > 0 else f"{self.base_url}/g/{gid}/{token}/"
+            html = self._request_html(url)
+            parsed = parse_ehentai_gallery_html(html, expected_gid=gid)
+            self._cache_set(cache_key, parsed, ttl=1800)
+            return parsed
 
     def get_page_entry(self, gid: int, token: str, page_index: int) -> dict[str, Any]:
         page_index = max(1, int(page_index))
@@ -919,11 +1008,30 @@ class EhentaiClient:
         if not _is_safe_media_url(img_url, allow_any_public_host=True):
             raise NhentaiApiError(400, "validation_error", "拒绝访问不安全的图片地址")
         _check_resolved_host_public(img_url)
-        return self._stream_url(img_url, referer=f"{self.base_url}/")
+        return self._stream_url(img_url, referer=f"{self.base_url}/", allow_any_public_host=True)
+
+    def _thumb_cache_get(self, key: tuple[Any, ...]) -> tuple[bytes, str] | None:
+        with self._lock:
+            entry = self._thumb_cache.get(key)
+            if not entry:
+                return None
+            expires_at, value = entry
+            if expires_at <= time.monotonic():
+                self._thumb_cache.pop(key, None)
+                return None
+            self._thumb_cache.move_to_end(key)
+            return value
+
+    def _thumb_cache_set(self, key: tuple[Any, ...], value: tuple[bytes, str], ttl: float) -> None:
+        with self._lock:
+            self._thumb_cache[key] = (time.monotonic() + ttl, value)
+            self._thumb_cache.move_to_end(key)
+            while len(self._thumb_cache) > 256:
+                self._thumb_cache.popitem(last=False)
 
     def get_page_thumbnail(self, gid: int, token: str, page_index: int) -> tuple[bytes, str]:
         cache_key = ("page_thumb_bytes", gid, token, page_index)
-        cached = self._cache_get(cache_key)
+        cached = self._thumb_cache_get(cache_key)
         if cached is not None:
             return cached
         entry = self.get_page_entry(gid, token, page_index)
@@ -936,71 +1044,143 @@ class EhentaiClient:
             y = max(0, int(entry.get("thumb_y", 0)))
             w = int(entry["thumb_w"])
             h = int(entry["thumb_h"])
-            with Image.open(io.BytesIO(raw_bytes)) as sheet:
-                box = (
-                    min(x, max(0, sheet.width - 1)),
-                    min(y, max(0, sheet.height - 1)),
-                    min(x + w, sheet.width),
-                    min(y + h, sheet.height),
-                )
-                cropped = sheet.crop(box)
-                if cropped.mode not in {"RGB", "L"}:
-                    cropped = cropped.convert("RGB")
-                buf = io.BytesIO()
-                cropped.save(buf, format="JPEG", quality=85)
-                result = (buf.getvalue(), "image/jpeg")
+            try:
+                with Image.open(io.BytesIO(raw_bytes)) as sheet:
+                    box = (
+                        min(x, max(0, sheet.width - 1)),
+                        min(y, max(0, sheet.height - 1)),
+                        min(x + w, sheet.width),
+                        min(y + h, sheet.height),
+                    )
+                    cropped = sheet.crop(box)
+                    if cropped.mode not in {"RGB", "L"}:
+                        cropped = cropped.convert("RGB")
+                    buf = io.BytesIO()
+                    cropped.save(buf, format="JPEG", quality=85)
+                    result = (buf.getvalue(), "image/jpeg")
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                with self._lock:
+                    self._sprite_cache.pop(thumb_url, None)
+                raise NhentaiApiError(502, "invalid_image", "无法解码 E-Hentai 缩略图") from exc
         else:
             result = (raw_bytes, media_type or "image/jpeg")
-        self._cache_set(cache_key, result, ttl=1800)
+        self._thumb_cache_set(cache_key, result, ttl=1800)
         return result
+
+    def _send_media_request(
+        self,
+        client: httpx.Client,
+        url: str,
+        *,
+        referer: str,
+        allow_any_public_host: bool,
+        max_redirects: int = 5,
+    ) -> httpx.Response:
+        current_url = url
+        for hop in range(max_redirects + 1):
+            if not _is_safe_media_url(current_url, allow_any_public_host=allow_any_public_host):
+                raise NhentaiApiError(400, "validation_error", "拒绝访问不安全的图片地址")
+            _check_resolved_host_public(current_url)
+            try:
+                req = client.build_request(
+                    "GET",
+                    current_url,
+                    cookies=self._cookies_for_host(current_url),
+                    headers={"Referer": referer},
+                )
+                response = client.send(req, stream=True, follow_redirects=False)
+            except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+                raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
+            if response.status_code in {301, 302, 303, 307, 308}:
+                location = response.headers.get("location")
+                response.close()
+                if not location:
+                    raise NhentaiApiError(502, "remote_error", "E-Hentai 图片重定向缺少目标地址")
+                if hop >= max_redirects:
+                    raise NhentaiApiError(502, "remote_error", "E-Hentai 图片重定向次数过多")
+                current_url = urllib.parse.urljoin(current_url, location)
+                continue
+            return response
+        raise NhentaiApiError(502, "remote_error", "E-Hentai 图片重定向次数过多")
 
     def _fetch_sprite_bytes(self, url: str) -> tuple[bytes, str]:
         with self._lock:
             cached = self._sprite_cache.get(url)
             if cached and cached[0] > time.monotonic():
                 self._sprite_cache.move_to_end(url)
-                return cached[1], "image/jpeg"
-        _check_resolved_host_public(url)
-        client = self._client()
-        try:
-            response = client.get(url, cookies=self._cookies_for_host(url), headers={"Referer": f"{self.base_url}/"})
-        except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
-            raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
-        if response.status_code >= 400:
-            raise NhentaiApiError(response.status_code, "remote_error", f"缩略图返回 HTTP {response.status_code}")
-        data = response.content
-        media_type = (response.headers.get("content-type") or "image/jpeg").split(";")[0].strip()
-        with self._lock:
-            self._sprite_cache[url] = (time.monotonic() + 900, data)
-            self._sprite_cache.move_to_end(url)
-            while len(self._sprite_cache) > 48:
-                self._sprite_cache.popitem(last=False)
-        return data, media_type
+                return cached[1], cached[2]
+        with self._singleflight(("sprite", url)):
+            with self._lock:
+                cached = self._sprite_cache.get(url)
+                if cached and cached[0] > time.monotonic():
+                    self._sprite_cache.move_to_end(url)
+                    return cached[1], cached[2]
+            max_sprite_bytes = 16 * 1024 * 1024
+            with self._borrow_client() as client:
+                response = self._send_media_request(
+                    client,
+                    url,
+                    referer=f"{self.base_url}/",
+                    allow_any_public_host=True,
+                )
+                try:
+                    if response.status_code >= 400:
+                        raise NhentaiApiError(response.status_code, "remote_error", f"缩略图返回 HTTP {response.status_code}")
+                    chunks: list[bytes] = []
+                    total = 0
+                    try:
+                        for chunk in response.iter_bytes(65536):
+                            if not chunk:
+                                continue
+                            total += len(chunk)
+                            if total > max_sprite_bytes:
+                                raise NhentaiApiError(502, "invalid_image", "E-Hentai 缩略图体积过大")
+                            chunks.append(chunk)
+                    except httpx.HTTPError as exc:
+                        raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
+                    data = b"".join(chunks)
+                    media_type = (response.headers.get("content-type") or "image/jpeg").split(";")[0].strip()
+                finally:
+                    response.close()
+            if not media_type.lower().startswith("image/"):
+                raise NhentaiApiError(502, "invalid_image", "E-Hentai 缩略图响应不是有效图片")
+            with self._lock:
+                self._sprite_cache[url] = (time.monotonic() + 900, data, media_type)
+                self._sprite_cache.move_to_end(url)
+                while len(self._sprite_cache) > 48:
+                    self._sprite_cache.popitem(last=False)
+            return data, media_type
 
     def open_media(self, url: str) -> tuple[str, str | None, Any]:
         if not _is_safe_media_url(url, allow_any_public_host=False):
             raise NhentaiApiError(400, "validation_error", "不允许的 E-Hentai 媒体域名")
         _check_resolved_host_public(url)
-        return self._stream_url(url, referer=f"{self.base_url}/")
+        return self._stream_url(url, referer=f"{self.base_url}/", allow_any_public_host=False)
 
-    def _stream_url(self, url: str, *, referer: str) -> tuple[str, str | None, Any]:
-        client = self._client()
+    def _stream_url(
+        self,
+        url: str,
+        *,
+        referer: str,
+        allow_any_public_host: bool = False,
+    ) -> tuple[str, str | None, Any]:
+        client = self._acquire_client()
         try:
-            req = client.build_request(
-                "GET",
+            response = self._send_media_request(
+                client,
                 url,
-                cookies=self._cookies_for_host(url),
-                headers={"Referer": referer},
+                referer=referer,
+                allow_any_public_host=allow_any_public_host,
             )
-            response = client.send(req, stream=True)
-        except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
-            raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
-        if response.status_code >= 400:
-            status = response.status_code
-            response.close()
-            raise NhentaiApiError(status, "remote_error", f"E-Hentai 图片返回 HTTP {status}")
+            if response.status_code >= 400:
+                status = response.status_code
+                response.close()
+                raise NhentaiApiError(status, "remote_error", f"E-Hentai 图片返回 HTTP {status}")
+        except BaseException:
+            self._release_client(client)
+            raise
         media_type = (response.headers.get("content-type") or "image/jpeg").split(";")[0].strip()
-        content_length = response.headers.get("content-length")
+        content_length = None if response.headers.get("content-encoding") else response.headers.get("content-length")
 
         def iterator():
             try:
@@ -1008,7 +1188,10 @@ class EhentaiClient:
                     if chunk:
                         yield chunk
             finally:
-                response.close()
+                try:
+                    response.close()
+                finally:
+                    self._release_client(client)
 
         return media_type, content_length, iterator()
 

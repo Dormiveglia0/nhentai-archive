@@ -59,7 +59,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
 
   useEffect(() => {
     mountedRef.current = true;
-    void loadRuntime();
+    if (vm.settings) void loadRuntime();
     return () => {
       mountedRef.current = false;
       requestRef.current += 1;
@@ -68,12 +68,12 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
 
   async function clearKey() {
     if (!await confirmAction("确定清除已保存的 NH API Key 吗？环境变量中的 Key 不会被删除。", "清除密钥")) return;
-    void vm.clearKey().then(loadRuntime);
+    void vm.clearKey();
   }
 
   async function clearEhCookies() {
     if (!await confirmAction("确定清除已保存的 E-Hentai / ExHentai Cookie 吗？清除后将回退到匿名表站模式。", "清除 Cookie")) return;
-    void vm.clearEhentaiCookies().then(loadRuntime);
+    void vm.clearEhentaiCookies();
   }
 
   const anyEhCredential = Boolean(
@@ -166,7 +166,6 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       <article className="connection-provider-band" aria-label="nhentai 数据源">
         <div className="connection-provider-head">
           <div className="connection-provider-title">
-            <span className="connection-provider-index" aria-hidden="true">01</span>
             <h3>nhentai</h3>
             <span className={`connection-provider-pill${nh?.api_key_configured ? " is-ready" : ""}`}>
               <StatusDot ok={Boolean(nh?.api_key_configured)} />
@@ -207,7 +206,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
             </div>
 
             <div className="folio-settings-inline-actions">
-              <button className="folio-line-button" type="button" onClick={() => void vm.verify().then(loadRuntime)} disabled={vm.loading || vm.dirty || !nh?.api_key_configured}>
+              <button className="folio-line-button" type="button" onClick={() => void vm.verify()} disabled={vm.loading || vm.dirty || !nh?.api_key_configured}>
                 <RefreshCw size={15} />
                 验证连接
               </button>
@@ -241,7 +240,6 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       <article className="connection-provider-band" aria-label="E-Hentai 与 ExHentai 数据源">
         <div className="connection-provider-head">
           <div className="connection-provider-title">
-            <span className="connection-provider-index" aria-hidden="true">02</span>
             <h3>E-Hentai / ExHentai</h3>
             <span className="connection-provider-pill is-ready">
               <StatusDot ok={true} />
@@ -260,7 +258,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
 
         <div className="connection-provider-grid">
           <div className="connection-provider-form">
-            <div className="folio-toggle-list folio-settings-toggle-list connection-exhentai-toggle">
+            <div className="folio-toggle-list folio-settings-toggle-list">
               <FolioToggleRow
                 label="启用 ExHentai（里站）"
                 copy="需要同时配置 ipb_member_id、ipb_pass_hash 与 igneous Cookie；未配置完整时自动使用 e-hentai.org 表站。"
@@ -389,7 +387,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
             </div>
 
             <div className="folio-settings-inline-actions">
-              <button className="folio-line-button" type="button" onClick={() => void vm.verifyEhentai().then(loadRuntime)} disabled={vm.loading || vm.dirty}>
+              <button className="folio-line-button" type="button" onClick={() => void vm.verifyEhentai()} disabled={vm.loading || vm.dirty}>
                 <RefreshCw size={15} />
                 验证 E-Hentai
               </button>

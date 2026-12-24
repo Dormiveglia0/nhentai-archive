@@ -128,7 +128,14 @@ export function TagFilterSelector({ source = "nhentai", selected, onSelect }: Pr
   }, [open, scope, candidates, normalizedQuery]);
 
   function chooseFirst() {
-    const first = (canSearchTag(query.trim()) ? suggestions : cached).find((tag) => matchesScope(tag, scope));
+    const pool = (canSearchTag(query.trim()) ? suggestions : cached)
+      .filter((tag) => typeof tag.id === "number" && matchesScope(tag, scope));
+    if (isEh && normalizedQuery.includes(":")) {
+      const exact = pool.find((tag) => `${tag.namespace ?? tag.type ?? ""}:${tag.name ?? tag.slug ?? ""}`.toLowerCase() === normalizedQuery.toLowerCase());
+      toggle(exact ?? makeCustomEhTag(normalizedQuery));
+      return;
+    }
+    const first = pool[0];
     if (first) {
       toggle(first);
     } else if (isEh && normalizedQuery.length >= 2) {

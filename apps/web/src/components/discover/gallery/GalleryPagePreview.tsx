@@ -44,7 +44,7 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
               {visiblePages.map((page, index) => (
                 <StaggerItem key={page.key} className="folio-gallery-preview-cell">
                   <button type="button" onClick={() => setActiveIndex(index)}>
-                    <img className={blurCovers ? "is-blurred" : ""} src={page.thumbSrc || page.src} alt={`第 ${page.pageIndex} 页`} loading={index < 6 ? "eager" : "lazy"} />
+                    <img className={blurCovers ? "is-blurred" : ""} src={page.thumbSrc || page.src} alt={`第 ${page.pageIndex} 页`} loading={index < 6 ? "eager" : "lazy"} decoding="async" />
                     <span>#{String(page.pageIndex).padStart(3, "0")}</span>
                     <Expand size={15} />
                   </button>

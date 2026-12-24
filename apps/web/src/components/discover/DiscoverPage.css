@@ -375,132 +375,11 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(150px, 1fr)) minmax(150px, auto);
   align-items: end;
-  gap: 16px 22px;
-}
-
-.folio-discover-filter-row .folio-select > span {
-  margin: 0 0 2px;
-  font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--folio-muted);
-}
-
-.folio-discover-filter-row .folio-select > button {
-  height: 40px;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 1px solid var(--atelier-border);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.folio-discover-filter-row .folio-select > button:hover:not(:disabled) {
-  border-bottom-color: var(--atelier-border-strong);
-  background: transparent;
-}
-
-.folio .folio-discover-filter-row .folio-select.is-open > button {
-  border-bottom-color: var(--folio-red);
-  background: transparent;
-  box-shadow: inset 0 -1px 0 var(--folio-red);
-}
-
-.folio .folio-discover-filter-row .folio-select > button:focus-visible,
-.folio .folio-discover-filter-row > .folio-filter-toggle:focus-visible {
-  outline: 2px solid var(--folio-red);
-  outline-offset: 2px;
-  box-shadow: none;
+  gap: 12px;
 }
 
 .folio-discover-filter-row > .folio-filter-toggle {
-  min-height: 40px;
-  padding: 0 4px;
-  justify-content: flex-start;
-  border: 0;
-  border-bottom: 1px solid var(--atelier-border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--folio-muted);
-}
-
-.folio-discover-filter-row > .folio-filter-toggle::before {
-  display: none;
-}
-
-.folio-discover-filter-row > .folio-filter-toggle:hover:not(:disabled) {
-  border-bottom-color: var(--folio-red);
-  background: transparent;
-  color: var(--folio-ink);
-  transform: none;
-}
-
-.folio-discover-filter-row > .folio-filter-toggle.is-active {
-  border-bottom-color: var(--folio-red);
-  box-shadow: inset 0 -1px 0 var(--folio-red);
-  background: transparent;
-  color: var(--folio-red);
-}
-
-.folio .folio-discover-filter-row > .folio-filter-toggle.is-active:focus-visible {
-  outline: 2px solid var(--folio-red);
-  outline-offset: 2px;
-  box-shadow: inset 0 -1px 0 var(--folio-red);
-}
-
-.folio-discover-active-filters {
-  grid-column: 1 / -1;
-  margin-top: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.folio-discover-filter-chip {
-  height: 24px;
-  padding: 0 3px 0 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid color-mix(in oklab, var(--folio-red) 55%, transparent);
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--folio-red) 5%, transparent);
-  color: var(--folio-red);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.folio-discover-filter-chip small {
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--atelier-ink-soft);
-}
-
-.folio-discover-filter-chip button {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: inherit;
-}
-
-.folio-discover-filter-chip button:hover {
-  background: color-mix(in oklab, var(--folio-red) 14%, transparent);
-}
-
-.folio .folio-discover-filter-chip button:focus-visible {
-  outline: 2px solid var(--folio-red);
-  outline-offset: 1px;
-  box-shadow: none;
+  min-height: 48px;
 }
 
 .folio-discover-feed {
@@ -871,21 +750,35 @@
     gap: 6px;
   }
 
+  .folio-discover-popular-media > b {
+    top: 6px;
+    left: 6px;
+    min-width: 24px;
+    min-height: 24px;
+    font-size: 12px;
+  }
+
+  .folio-discover-popular-card:first-of-type .folio-discover-popular-media > b {
+    min-width: 30px;
+    min-height: 30px;
+    font-size: 18px;
+  }
+
   .folio-discover-popular-import {
-    width: 30px;
-    height: 30px;
-    right: 8px;
-    bottom: 94px;
-    border-color: rgba(255, 255, 255, 0.24);
-    background: rgba(12, 14, 18, 0.74);
-    backdrop-filter: blur(10px);
-    color: #fff;
+    width: 28px;
+    height: 28px;
+    top: 6px;
+    right: 6px;
+    bottom: auto;
+    border-color: var(--atelier-border-strong);
+    background: var(--folio-paper-bright);
+    color: var(--folio-ink);
   }
 
   .folio-discover-popular-import.is-imported {
-    border-color: rgba(255, 255, 255, 0.24);
-    background: color-mix(in oklab, var(--atelier-green) 88%, black);
-    color: #fff;
+    border-color: color-mix(in oklab, var(--atelier-green) 48%, transparent);
+    background: var(--folio-paper-bright);
+    color: var(--atelier-green);
   }
 }
 
@@ -1042,8 +935,7 @@
 .folio-discover-tabs {
   display: flex;
   margin-bottom: 0;
-  gap: 4px;
-  border-bottom: 1px solid var(--atelier-border);
+  gap: 6px;
 }
 
 .folio-discover-tabs button {
@@ -1054,10 +946,10 @@
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  min-width: 96px;
-  padding: 0 16px;
+  min-width: 112px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--atelier-radius-sm);
   color: var(--folio-muted);
   background: transparent;
   overflow: visible;
@@ -1071,12 +963,8 @@
 }
 
 .folio-discover-tabs button[aria-current] {
-  color: var(--folio-ink);
+  color: var(--atelier-accent);
   font-weight: 600;
-}
-
-.folio-discover-tabs button[aria-current] > svg {
-  color: var(--folio-red);
 }
 
 .folio-discover-tabs button > svg,
@@ -1086,11 +974,8 @@
 }
 
 .folio-discover-tabs .folio-slide-indicator {
-  inset: auto 10px -1px 10px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--folio-red);
-  z-index: 1;
+  border-radius: inherit;
+  background: var(--folio-red-soft);
 }
 
 .folio-discover-stage { min-width: 0; }
@@ -1109,7 +994,7 @@
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--folio-line);
-  border-radius: var(--folio-radius-control, 8px);
+  border-radius: var(--atelier-radius-sm);
   background: var(--atelier-canvas-subtle);
 }
 
@@ -1123,7 +1008,7 @@
   min-height: 36px;
   padding: 0 14px;
   border: 0;
-  border-radius: calc(var(--folio-radius-control, 8px) - 2px);
+  border-radius: calc(var(--atelier-radius-sm) - 2px);
   background: transparent;
   color: var(--folio-muted);
   font-size: 13px;
@@ -1163,7 +1048,7 @@
 .folio-discover-source-switch .folio-slide-indicator {
   border-radius: inherit;
   background: var(--atelier-surface-elevated);
-  box-shadow: 0 1px 4px rgba(16, 17, 22, 0.14), inset 0 0 0 1px var(--atelier-border-strong);
+  box-shadow: var(--atelier-shadow-sm), inset 0 0 0 1px var(--atelier-border-strong);
 }
 
 .folio-discover-card-action.is-queued {
@@ -1200,7 +1085,7 @@
   gap: 10px;
   padding: 9px 12px;
   border: 0;
-  border-radius: var(--folio-radius-control, 8px);
+  border-radius: var(--atelier-radius-sm);
   background: var(--folio-red-soft);
   color: var(--folio-ink);
   text-align: left;

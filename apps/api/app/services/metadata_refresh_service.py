@@ -13,6 +13,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from app.database import Database
 from app.services import comicinfo
 from app.services.cover_similarity_service import CoverSimilarityService, compare_fingerprints, fingerprint
@@ -524,11 +526,17 @@ class MetadataRefreshService:
             _mt, _cl, iterator = self.ehentai_client.open_media(url)
             chunks: list[bytes] = []
             total = 0
-            for chunk in iterator:
-                chunks.append(chunk)
-                total += len(chunk)
-                if total > 8 * 1024 * 1024:
-                    break
+            try:
+                for chunk in iterator:
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total > 8 * 1024 * 1024:
+                        break
+            except httpx.HTTPError as exc:
+                raise NhentaiApiError(502, "remote_unreachable", "读取远端封面失败") from exc
+            finally:
+                if hasattr(iterator, "close"):
+                    iterator.close()
             return b"".join(chunks)
 
         return self.covers.compare_url(snapshot["work"].get("cover_path"), thumb_url, fetch_bytes)

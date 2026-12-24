@@ -80,8 +80,10 @@ export function HistoryPage({ blurCovers }: { blurCovers: boolean }) {
                   const cover = remote ? entry.thumbnail_url : entry.cover_path && `/api/works/${entry.id}/cover?w=240`;
                   const progress = progressLabel(entry);
                   const percent = Math.max(0, Math.min(100, entry.progress_percent));
-                  const rowHref = isEh && entry.remote_token
-                    ? pageHref({ name: "readerRemote", galleryId: entry.id, remote: "ehentai", token: entry.remote_token })
+                  const rowHref = isEh
+                    ? (entry.remote_token
+                      ? pageHref({ name: "readerRemote", galleryId: entry.id, remote: "ehentai", token: entry.remote_token })
+                      : pageHref({ name: "history" }))
                     : remote
                       ? pageHref({ name: "readerRemote", galleryId: entry.id, remote: "nhentai" })
                       : pageHref({ name: "reader", workId: entry.id });

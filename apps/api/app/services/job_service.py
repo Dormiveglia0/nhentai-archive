@@ -55,9 +55,21 @@ class JobService:
         rows = self.db.fetchall("SELECT * FROM jobs ORDER BY updated_at DESC LIMIT 100")
         jobs = [self._map(row, include_meta=False) for row in rows]
         work_ids = sorted({value for job in jobs if (value := _as_int(job["target"].get("work_id"))) is not None})
-        gallery_ids = sorted({value for job in jobs if (value := _as_int(job["target"].get("gallery_id"))) is not None})
+        nh_gallery_ids = sorted({
+            value
+            for job in jobs
+            if job["target"].get("remote") != "ehentai"
+            and (value := _as_int(job["target"].get("gallery_id"))) is not None
+        })
+        eh_gallery_ids = sorted({
+            value
+            for job in jobs
+            if job["target"].get("remote") == "ehentai"
+            and (value := _as_int(job["target"].get("gallery_id"))) is not None
+        })
         works: dict[int, dict[str, Any]] = {}
         galleries: dict[int, dict[str, Any]] = {}
+        eh_galleries: dict[int, dict[str, Any]] = {}
         if work_ids:
             placeholders = ",".join("?" for _ in work_ids)
             works = {
@@ -67,17 +79,26 @@ class JobService:
                     work_ids,
                 )
             }
-        if gallery_ids:
-            placeholders = ",".join("?" for _ in gallery_ids)
+        if nh_gallery_ids:
+            placeholders = ",".join("?" for _ in nh_gallery_ids)
             galleries = {
                 int(row["gallery_id"]): row
                 for row in self.db.fetchall(
                     f"SELECT gallery_id, payload_json FROM remote_galleries WHERE gallery_id IN ({placeholders})",
-                    gallery_ids,
+                    nh_gallery_ids,
+                )
+            }
+        if eh_gallery_ids:
+            placeholders = ",".join("?" for _ in eh_gallery_ids)
+            eh_galleries = {
+                int(row["gid"]): row
+                for row in self.db.fetchall(
+                    f"SELECT gid, payload_json FROM ehentai_galleries WHERE gid IN ({placeholders})",
+                    eh_gallery_ids,
                 )
             }
         for job in jobs:
-            job["meta"] = self._resolve_meta(job["target"], works, galleries)
+            job["meta"] = self._resolve_meta(job["target"], works, galleries, eh_galleries)
         return jobs
 
     def recover_interrupted(self) -> int:
@@ -218,15 +239,16 @@ class JobService:
         if next_status not in {"queued", "running"}:
             next_status = "running"
         with self.db.connect() as conn:
-            conn.execute(
+            updated = conn.execute(
                 """
                 UPDATE jobs
                 SET status = ?, target_json = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
+                WHERE id = ? AND status = 'paused'
                 """,
                 (next_status, json.dumps(target, ensure_ascii=False), job_id),
             )
-            self._log_with_conn(conn, job_id, "info", "任务已恢复")
+            if updated.rowcount:
+                self._log_with_conn(conn, job_id, "info", "任务已恢复")
         return self.get(job_id)
 
     def cancel(self, job_id: int) -> dict[str, Any]:
@@ -350,6 +372,7 @@ class JobService:
         target: dict[str, Any],
         works: dict[int, dict[str, Any]] | None = None,
         galleries: dict[int, dict[str, Any]] | None = None,
+        eh_galleries: dict[int, dict[str, Any]] | None = None,
     ) -> dict[str, Any] | None:
         """Attach real cover/title metadata from local tables only (no network).
 
@@ -370,8 +393,12 @@ class JobService:
 
         gallery_id = _as_int(target.get("gallery_id"))
         if gallery_id is not None and target.get("remote") == "ehentai":
-            cached_eh = self.db.fetchone(
-                "SELECT payload_json FROM ehentai_galleries WHERE gid = ?", (gallery_id,)
+            cached_eh = (
+                eh_galleries.get(gallery_id)
+                if eh_galleries is not None
+                else self.db.fetchone(
+                    "SELECT payload_json FROM ehentai_galleries WHERE gid = ?", (gallery_id,)
+                )
             )
             if cached_eh:
                 try:

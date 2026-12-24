@@ -752,3 +752,147 @@ def test_reading_statistics_exposes_ehentai_remote_token(tmp_path):
     assert stats["top_by_time"][0]["remote_token"] == "a1b2c3d4e5"
     assert stats["recent_sessions"][0]["source"] == "ehentai"
     assert stats["recent_sessions"][0]["remote_token"] == "a1b2c3d4e5"
+
+
+def test_ehentai_cookies_do_not_leak_to_spoofed_domain_suffix():
+    client = EhentaiClient("test-ua")
+    client.configure(
+        use_exhentai=True,
+        ipb_member_id="12345",
+        ipb_pass_hash="secret-hash",
+        igneous="secret-ig",
+    )
+    spoofed = client._cookies_for_host("https://evil-exhentai.org/img.jpg")
+    assert spoofed == {"nw": "1"}
+    spoofed_eh = client._cookies_for_host("https://not-e-hentai.org/img.jpg")
+    assert spoofed_eh == {"nw": "1"}
+    ex = client._cookies_for_host("https://exhentai.org/g/1/abc/")
+    assert ex["ipb_member_id"] == "12345"
+    assert ex["igneous"] == "secret-ig"
+    eh = client._cookies_for_host("https://s.e-hentai.org/t/1.jpg")
+    assert eh["ipb_member_id"] == "12345"
+    assert "igneous" not in eh
+
+
+def test_ehentai_media_redirect_blocks_private_target():
+    client = EhentaiClient("test-ua")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "http://127.0.0.1:8080/internal"})
+
+    client._http = httpx.Client(transport=httpx.MockTransport(handler))
+    with patch("app.services.ehentai_client._check_resolved_host_public"):
+        with pytest.raises(NhentaiApiError) as exc_info:
+            client._stream_url(
+                "https://public.example/img.jpg",
+                referer="https://e-hentai.org/",
+                allow_any_public_host=True,
+            )
+    assert exc_info.value.status_code == 400
+
+
+def test_ehentai_configure_defers_close_while_stream_is_active():
+    import gzip
+
+    client = EhentaiClient("test-ua")
+    compressed = gzip.compress(b"hello-world")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={
+                "Content-Type": "image/jpeg",
+                "Content-Encoding": "gzip",
+                "Content-Length": str(len(compressed)),
+            },
+            content=compressed,
+        )
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    client._http = mock_http
+    with patch("app.services.ehentai_client._check_resolved_host_public"):
+        media_type, content_length, iterator = client._stream_url(
+            "https://s.ehgt.org/t/a.jpg",
+            referer="https://e-hentai.org/",
+            allow_any_public_host=False,
+        )
+    assert media_type == "image/jpeg"
+    assert content_length is None
+    # Reconfiguring while the stream is still open must NOT close the borrowed client yet.
+    client.configure(use_exhentai=True)
+    assert not mock_http.is_closed
+    assert b"".join(iterator) == b"hello-world"
+    assert mock_http.is_closed
+
+
+def test_ehentai_catalog_singleflight_and_ignores_foreign_comment_links():
+    import concurrent.futures
+    import time
+
+    client = EhentaiClient("test-ua")
+    calls = 0
+
+    def fake_request_html(_url: str) -> str:
+        nonlocal calls
+        calls += 1
+        time.sleep(0.05)
+        return """
+        <div id="gdt">
+          <a href="https://e-hentai.org/s/aaaaaaaaaa/1001-1"><img src="https://s.ehgt.org/t/1.jpg" /></a>
+          <a href="https://e-hentai.org/s/bbbbbbbbbb/9999-2"><img src="https://s.ehgt.org/t/2.jpg" /></a>
+        </div>
+        <div id="cdiv">
+          <a href="https://e-hentai.org/s/cccccccccc/1001-3">comment link</a>
+        </div>
+        """
+
+    client._request_html = fake_request_html  # type: ignore[method-assign]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda _: client.gallery_catalog_page(1001, "0123456789", 0), range(6)))
+
+    assert calls == 1
+    assert [p["index"] for p in results[0]["pages"]] == [1]
+
+
+def test_ehentai_corrupt_sprite_raises_api_error_and_evicts_cache():
+    import time
+
+    client = EhentaiClient("test-ua")
+    sprite_url = "https://s.ehgt.org/m/corrupt.jpg"
+    client.get_page_entry = lambda _gid, _tok, _idx: {  # type: ignore[method-assign]
+        "index": 1,
+        "thumb_url": sprite_url,
+        "thumb_x": 0,
+        "thumb_y": 0,
+        "thumb_w": 100,
+        "thumb_h": 140,
+        "is_sprite": True,
+    }
+    client._sprite_cache[sprite_url] = (time.monotonic() + 600, b"not-a-valid-image", "image/jpeg")
+
+    with pytest.raises(NhentaiApiError) as exc_info:
+        client.get_page_thumbnail(1001, "0123456789", 1)
+    assert exc_info.value.status_code == 502
+    assert sprite_url not in client._sprite_cache
+
+
+def test_job_service_list_batches_ehentai_gallery_meta(tmp_path):
+    import json
+    from app.services.job_service import JobService
+
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    jobs = JobService(db)
+
+    for gid in (41001, 41002):
+        db.execute(
+            "INSERT INTO ehentai_galleries (gid, token, payload_json) VALUES (?, ?, ?)",
+            (gid, "abcdef1234", json.dumps({"gid": gid, "title": f"EH {gid}", "filecount": "12", "thumb": "https://s.ehgt.org/t/1.jpg"})),
+        )
+        jobs.create("ehentai_import", {"remote": "ehentai", "gallery_id": gid, "remote_token": "abcdef1234"})
+
+    with patch.object(db, "fetchone", side_effect=AssertionError("JobService.list() must not run N+1 fetchone")):
+        listed = jobs.list()
+    assert len(listed) == 2
+    assert {item["meta"]["title"] for item in listed} == {"EH 41001", "EH 41002"}

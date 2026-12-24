@@ -14,6 +14,8 @@ type ReaderInfoPanelProps = {
   isRemote: boolean;
   isEhentai?: boolean;
   remoteToken?: string | null;
+  detailIsEhentai?: boolean;
+  detailRemoteToken?: string | null;
   externalUrl?: string | null;
   importing: boolean;
   queued: boolean;
@@ -37,6 +39,8 @@ export function ReaderInfoPanel({
   isRemote,
   isEhentai = false,
   remoteToken,
+  detailIsEhentai,
+  detailRemoteToken,
   externalUrl,
   importing,
   queued,
@@ -116,8 +120,8 @@ export function ReaderInfoPanel({
           </button>
         )}
         {galleryId != null ? (
-          <a href={pageHref(isEhentai && remoteToken
-            ? { name: "gallery", galleryId, remote: "ehentai", token: remoteToken, returnTo }
+          <a href={pageHref((detailIsEhentai ?? isEhentai) && (detailRemoteToken ?? remoteToken)
+            ? { name: "gallery", galleryId, remote: "ehentai", token: (detailRemoteToken ?? remoteToken)!, returnTo }
             : { name: "gallery", galleryId, returnTo })}>
             <span>详情</span><ArrowUpRight size={14} />
           </a>
