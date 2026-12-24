@@ -77,7 +77,7 @@ export function GovernanceQueueRail({ queue, loadedQuery, filters, onChange, loa
     const bottom = pager ? Math.min(box.bottom, pager.getBoundingClientRect().top) : box.bottom;
     if (row.top < box.top) rows.current.scrollTop += row.top - box.top;
     else if (bottom > box.top && row.bottom > bottom) rows.current.scrollTop += row.bottom - bottom;
-  }, [selectedId, bulkMode, overview]);
+  }, [selectedId, bulkMode, overview, loadedQuery]);
 
   return <aside className="folio-review-list folio-governance-queue" aria-label="整理作品清单" aria-busy={loading}>
     <header><h2>{categories[filters.status]}</h2>

@@ -63,6 +63,81 @@
 .folio-governance-workspace[data-focused=true] { grid-template-columns: minmax(0, 1fr); }
 [data-focused=true] .folio-governance-queue { display:none; }
 [data-focused=true] .folio-governance-editor { padding-inline: 0; }
+
+@media (min-width: 861px) {
+  .folio-governance-workspace {
+    align-items: start;
+  }
+
+  .folio-governance-workspace:not([data-focused=true]) > .folio-governance-queue {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--atelier-topbar-h, 74px) - 16px);
+    max-height: calc(100dvh - var(--atelier-topbar-h, 74px) - 16px);
+    min-height: 0;
+    overflow: hidden;
+    background: var(--folio-paper);
+  }
+
+  .folio-governance-queue > header {
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--folio-line);
+    background: var(--folio-paper);
+  }
+
+  .folio-governance-queue-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    contain: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--folio-line-strong) transparent;
+  }
+
+  .folio-governance-queue-list > button:first-child {
+    border-top: 0;
+  }
+
+  .folio-governance-queue-list::-webkit-scrollbar {
+    width: 8px;
+    height: 0;
+  }
+
+  .folio-governance-queue-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .folio-governance-queue-list::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--folio-line-strong);
+    background-clip: padding-box;
+  }
+
+  .folio-governance-queue-list::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--folio-muted) 55%, transparent);
+    background-clip: padding-box;
+  }
+
+  .folio-governance-queue > .folio-governance-pager {
+    flex: 0 0 auto;
+    position: static;
+    background: var(--folio-paper);
+  }
+}
+
+@media (min-width: 861px) and (max-width: 980px) {
+  .folio-governance-workspace:not([data-focused=true]):not(:has(.folio-governance-actions)) > .folio-governance-queue {
+    height: calc(100dvh - var(--atelier-topbar-h, 58px) - 96px);
+    max-height: calc(100dvh - var(--atelier-topbar-h, 58px) - 96px);
+  }
+}
 .governance-check {
   justify-self: end;
   display: grid;
@@ -1010,9 +1085,16 @@
   .folio-governance-page:has([data-overview=true]) { height: 100%; min-height: 510px; }
   .folio-governance-stage:has([data-overview=true]),
   .folio-governance-workspace[data-overview=true] { flex: 1; min-height: 0; }
+  .folio-governance-queue {
+    position: static;
+    top: auto;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+  }
   [data-overview=true] .folio-governance-queue { height: 100%; }
   .folio-governance-workspace[data-overview=false]:not(.is-bulk) .folio-governance-queue { display:none; }
-  .folio-governance-queue { border: 0; }
   .is-bulk .folio-governance-queue { height: clamp(240px, 42dvh, 500px); }
   .folio-governance-queue-list { min-height: 0; overscroll-behavior: contain; }
   .governance-filters { margin-bottom: 12px; gap: 8px; }

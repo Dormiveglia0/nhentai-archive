@@ -406,9 +406,9 @@
 }
 
 .folio-settings-feedback.is-error {
-  border-color: var(--atelier-accent-fill);
-  background: var(--atelier-accent-fill);
-  color: var(--atelier-on-accent-fill);
+  border-color: var(--atelier-accent);
+  background: var(--atelier-accent);
+  color: var(--atelier-on-accent);
 }
 
 .folio-settings-actions {
@@ -515,16 +515,16 @@
 
 .folio-settings-action.is-primary {
   min-width: 142px;
-  border-color: var(--atelier-accent-fill);
-  background: var(--atelier-accent-fill);
-  color: var(--atelier-on-accent-fill);
+  border-color: var(--atelier-accent);
+  background: var(--atelier-accent);
+  color: var(--atelier-on-accent);
   box-shadow: 0 6px 18px var(--atelier-accent-soft);
 }
 
 .folio-settings-action.is-primary:hover:not(:disabled) {
-  border-color: var(--atelier-accent-fill-strong);
-  background: var(--atelier-accent-fill-strong);
-  color: var(--atelier-on-accent-fill);
+  border-color: var(--atelier-accent-strong);
+  background: var(--atelier-accent-strong);
+  color: var(--atelier-on-accent);
   box-shadow: 0 10px 24px var(--atelier-accent-glow);
 }
 
@@ -991,14 +991,14 @@
   justify-content: flex-end;
 }
 .connection-eh-guide-dialog-foot .is-primary {
-  border-color: var(--atelier-accent-fill);
-  background: var(--atelier-accent-fill);
-  color: var(--atelier-on-accent-fill);
+  border-color: var(--atelier-accent);
+  background: var(--atelier-accent);
+  color: var(--atelier-on-accent);
 }
 .connection-eh-guide-dialog-foot .is-primary:hover {
-  border-color: var(--atelier-accent-fill-strong);
-  background: var(--atelier-accent-fill-strong);
-  color: var(--atelier-on-accent-fill);
+  border-color: var(--atelier-accent-strong);
+  background: var(--atelier-accent-strong);
+  color: var(--atelier-on-accent);
 }
 @media(max-width:1100px) {
   .connection-provider-grid { grid-template-columns: 100%; gap: 22px; }

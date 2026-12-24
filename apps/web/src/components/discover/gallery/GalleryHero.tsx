@@ -1,4 +1,4 @@
-import { BookOpen, Download, ExternalLink, LoaderCircle, PenTool } from "lucide-react";
+import { BookOpen, CalendarDays, Download, ExternalLink, Hash, Heart, Images, LoaderCircle, PenTool, Star } from "lucide-react";
 import { m } from "motion/react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
@@ -68,39 +68,30 @@ export function GalleryHero({
           animate={{ opacity: 1, x: 0, rotate: 0 }}
           transition={{ duration: duration.slow, ease: ease.standard }}
         >
+          <span className="folio-gallery-cover-register" aria-hidden="true"><i /><i /><i /><i /></span>
           <div
             ref={coverTilt.ref}
             onPointerMove={coverTilt.onPointerMove}
             onPointerLeave={coverTilt.onPointerLeave}
-            className="folio-gallery-cover-slot folio-mat atelier-kinetic atelier-kinetic-tilt atelier-spotlight"
+            className="folio-gallery-cover-slot atelier-kinetic atelier-kinetic-tilt atelier-spotlight"
           >
-            <div className="folio-mat-window folio-gallery-cover-window">
-              {src ? (
-                <AmbientCover
-                  className="folio-gallery-cover-artwork"
-                  src={src}
-                  alt="作品封面"
-                  privateBlur={blurCovers}
-                  onLoad={(event) => {
-                    const { naturalWidth, naturalHeight } = event.currentTarget;
-                    if (naturalWidth > 0 && naturalHeight > 0 && !knownRatio) {
-                      setMeasuredRatio({ src, ratio: naturalWidth / naturalHeight });
-                    }
-                  }}
-                  onError={onError}
-                />
-              ) : (
-                <span className="folio-gallery-cover-empty">暂无封面</span>
-              )}
-            </div>
-            <div className="folio-mat-footer folio-gallery-cover-mat-foot" aria-hidden="true">
-              <span className="folio-gallery-cover-folio">
-                {isEh ? `EH · ${detail.gallery_id}` : `NH · ${detail.gallery_id}`}
-              </span>
-              <span className="folio-mat-seal">
-                {detail.imported ? "藏" : (isEh ? "EH" : "NH")}
-              </span>
-            </div>
+            {src ? (
+              <AmbientCover
+                className="folio-gallery-cover-artwork"
+                src={src}
+                alt="作品封面"
+                privateBlur={blurCovers}
+                onLoad={(event) => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  if (naturalWidth > 0 && naturalHeight > 0 && !knownRatio) {
+                    setMeasuredRatio({ src, ratio: naturalWidth / naturalHeight });
+                  }
+                }}
+                onError={onError}
+              />
+            ) : (
+              <span className="folio-gallery-cover-empty">暂无封面</span>
+            )}
           </div>
         </m.div>
 
@@ -118,21 +109,15 @@ export function GalleryHero({
           <h1 title={title}>{title}</h1>
           {detail.title.english && detail.title.english !== title ? <p>{detail.title.english}</p> : null}
 
-          <dl className="folio-gallery-facts" aria-label="作品奥付信息">
-            <div><dt>编号</dt><dd>{detail.gallery_id}</dd></div>
-            <div><dt>页数</dt><dd>{detail.page_count.toLocaleString()}<small> 页</small></dd></div>
+          <dl className="folio-gallery-facts">
+            <div><dt><Hash size={14} />编号</dt><dd>{detail.gallery_id}</dd></div>
+            <div><dt><Images size={14} />页数</dt><dd>{detail.page_count.toLocaleString()}</dd></div>
             {isEh ? (
-              <div>
-                <dt>评分</dt>
-                <dd>
-                  {(detail.rating ?? 0).toFixed(2)}
-                  {detail.favorites ? <small> · {detail.favorites.toLocaleString()} 收藏</small> : null}
-                </dd>
-              </div>
+              <div><dt><Star size={14} />评分</dt><dd>{(detail.rating ?? 0).toFixed(2)}{detail.favorites ? ` · ${detail.favorites.toLocaleString()} 收藏` : ""}</dd></div>
             ) : (
-              <div><dt>收藏</dt><dd>{detail.favorites.toLocaleString()}</dd></div>
+              <div><dt><Heart size={14} />收藏</dt><dd>{detail.favorites.toLocaleString()}</dd></div>
             )}
-            <div><dt>上传</dt><dd>{formatUploadDate(detail.upload_date)}</dd></div>
+            <div><dt><CalendarDays size={14} />上传</dt><dd>{formatUploadDate(detail.upload_date)}</dd></div>
           </dl>
 
           <div className="folio-gallery-actions">
