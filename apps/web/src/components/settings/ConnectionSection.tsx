@@ -166,6 +166,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       <article className="connection-provider-band" aria-label="nhentai 数据源">
         <div className="connection-provider-head">
           <div className="connection-provider-title">
+            <span className="connection-provider-index" aria-hidden="true">01</span>
             <h3>nhentai</h3>
             <span className={`connection-provider-pill${nh?.api_key_configured ? " is-ready" : ""}`}>
               <StatusDot ok={Boolean(nh?.api_key_configured)} />
@@ -240,6 +241,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
       <article className="connection-provider-band" aria-label="E-Hentai 与 ExHentai 数据源">
         <div className="connection-provider-head">
           <div className="connection-provider-title">
+            <span className="connection-provider-index" aria-hidden="true">02</span>
             <h3>E-Hentai / ExHentai</h3>
             <span className="connection-provider-pill is-ready">
               <StatusDot ok={true} />
@@ -258,7 +260,7 @@ export function ConnectionSection({ vm }: { vm: SettingsVM }) {
 
         <div className="connection-provider-grid">
           <div className="connection-provider-form">
-            <div className="folio-toggle-list folio-settings-toggle-list">
+            <div className="folio-toggle-list folio-settings-toggle-list connection-exhentai-toggle">
               <FolioToggleRow
                 label="启用 ExHentai（里站）"
                 copy="需要同时配置 ipb_member_id、ipb_pass_hash 与 igneous Cookie；未配置完整时自动使用 e-hentai.org 表站。"

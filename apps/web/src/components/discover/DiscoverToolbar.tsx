@@ -1,4 +1,4 @@
-import { Shuffle, SlidersHorizontal } from "lucide-react";
+import { Shuffle, SlidersHorizontal, X } from "lucide-react";
 
 import type { RemoteSource } from "../../lib/api";
 import { SearchComposer } from "../folio/ui/SearchComposer";
@@ -70,11 +70,57 @@ const EH_RATING_OPTIONS = [
   { value: "5", label: "5 星" },
 ];
 
+function optionLabel(options: readonly { value: string; label: string }[], value: string): string {
+  return options.find((item) => item.value === value)?.label ?? value;
+}
+
 export function DiscoverToolbar(props: Props) {
   const isEh = props.remoteSource === "ehentai";
-  const filtersActive = isEh
-    ? props.language !== "all" || props.kind !== "all" || props.minRating >= 2
-    : props.language !== "all" || props.kind !== "all" || props.sort !== "date" || props.unimportedOnly;
+  const kindOptions = isEh ? EH_KIND_OPTIONS : NH_KIND_OPTIONS;
+
+  const activeChips: Array<{ key: string; label: string; value: string; onClear: () => void }> = [];
+  if (props.language !== "all") {
+    activeChips.push({
+      key: "language",
+      label: "语言",
+      value: optionLabel(LANGUAGE_OPTIONS, props.language),
+      onClear: () => props.onLanguage("all"),
+    });
+  }
+  if (props.kind !== "all") {
+    activeChips.push({
+      key: "kind",
+      label: isEh ? "分类" : "类型",
+      value: optionLabel(kindOptions, props.kind),
+      onClear: () => props.onKind("all"),
+    });
+  }
+  if (isEh && props.minRating >= 2) {
+    activeChips.push({
+      key: "rating",
+      label: "评分",
+      value: optionLabel(EH_RATING_OPTIONS, String(props.minRating)),
+      onClear: () => props.onMinRating(0),
+    });
+  }
+  if (!isEh && props.sort !== "date") {
+    activeChips.push({
+      key: "sort",
+      label: "排序",
+      value: optionLabel(SORT_OPTIONS, props.sort),
+      onClear: () => props.onSort("date"),
+    });
+  }
+  if (!isEh && props.unimportedOnly) {
+    activeChips.push({
+      key: "unimported",
+      label: "状态",
+      value: "仅未入库",
+      onClear: () => props.onUnimportedOnly(false),
+    });
+  }
+
+  const filtersActive = activeChips.length > 0;
 
   return (
     <section className="folio-discover-toolbar" aria-label="远端检索条件">
@@ -107,7 +153,7 @@ export function DiscoverToolbar(props: Props) {
           <FolioSelect
             label={isEh ? "分类" : "类型"}
             value={props.kind}
-            options={isEh ? EH_KIND_OPTIONS : NH_KIND_OPTIONS}
+            options={kindOptions}
             onChange={props.onKind}
           />
           {isEh ? (
@@ -126,11 +172,29 @@ export function DiscoverToolbar(props: Props) {
                 aria-pressed={props.unimportedOnly}
                 onClick={() => props.onUnimportedOnly(!props.unimportedOnly)}
               >
-                <SlidersHorizontal size={16} />仅未入库
+                <SlidersHorizontal size={15} />仅未入库
               </button>
             </>
           )}
         </div>
+
+        {activeChips.length > 0 ? (
+          <div className="folio-discover-active-filters" role="list" aria-label="已选筛选条件">
+            {activeChips.map((chip) => (
+              <span key={chip.key} className="folio-discover-filter-chip" role="listitem">
+                <small>{chip.label}</small>
+                <span>{chip.value}</span>
+                <button
+                  type="button"
+                  onClick={chip.onClear}
+                  aria-label={`清除${chip.label}筛选`}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
       </FilterDisclosure>
     </section>
   );

@@ -28,11 +28,14 @@
   --atelier-border-strong: light-dark(#26261f2b, #f3f0e82e);
   --atelier-specular: light-dark(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.09));
 
-  --atelier-accent: light-dark(#ba3019, #ff795e);
-  --atelier-accent-strong: light-dark(#992410, #ff645b);
+  --atelier-accent: light-dark(#ba3019, #f47e68);
+  --atelier-accent-strong: light-dark(#992410, #e66b55);
   --atelier-on-accent: light-dark(#ffffff, #1b1c1a);
+  --atelier-accent-fill: light-dark(#ba3019, #c9493b);
+  --atelier-accent-fill-strong: light-dark(#992410, #b53b2e);
+  --atelier-on-accent-fill: light-dark(#ffffff, #ffffff);
   --atelier-accent-soft: light-dark(#e5e0cf, #363630);
-  --atelier-accent-glow: light-dark(rgba(186, 48, 25, 0.26), rgba(240, 78, 69, 0.38));
+  --atelier-accent-glow: light-dark(rgba(186, 48, 25, 0.26), rgba(201, 73, 59, 0.34));
   --atelier-green: light-dark(#455c55, #a5beb5);
   --atelier-green-soft: light-dark(rgba(69, 92, 85, 0.09), rgba(165, 190, 181, 0.12));
   --atelier-amber: light-dark(#8f5900, #f0b44c);
@@ -171,4 +174,88 @@ input:disabled {
 
 :root[data-theme-wave]::view-transition-new(root) {
   z-index: 9999;
+}
+
+/* Shared passe-partout ("卡纸装裱") framing primitive */
+.folio-mat {
+  --folio-mat-pad-top: clamp(12px, 4.5%, 18px);
+  --folio-mat-pad-x: clamp(12px, 4.5%, 18px);
+  --folio-mat-pad-bottom: clamp(14px, 5%, 20px);
+  --folio-mat-paper: var(--atelier-surface-solid);
+  --folio-mat-bevel: light-dark(rgba(35, 30, 21, 0.11), rgba(255, 255, 255, 0.08));
+  --folio-mat-fold: light-dark(rgba(28, 25, 20, 0.06), rgba(0, 0, 0, 0.32));
+  --folio-mat-shadow-color: light-dark(rgba(40, 30, 20, 0.12), rgba(0, 0, 0, 0.48));
+  --folio-mat-art-shadow-color: light-dark(rgba(40, 30, 20, 0.16), rgba(0, 0, 0, 0.42));
+  position: relative;
+  padding: var(--folio-mat-pad-top) var(--folio-mat-pad-x) var(--folio-mat-pad-bottom);
+  border: 1px solid var(--atelier-border-strong);
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, transparent 58%, var(--folio-mat-fold)),
+    var(--folio-mat-paper);
+  box-shadow:
+    inset 0 1px 0 var(--atelier-specular),
+    0 16px 32px var(--folio-mat-shadow-color);
+}
+
+.folio-mat-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--atelier-canvas-subtle);
+  box-shadow: inset 0 0 0 1px var(--folio-mat-bevel);
+}
+
+.folio-mat-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px var(--folio-mat-bevel),
+    inset 0 1px 3px light-dark(rgba(40, 30, 20, 0.08), rgba(0, 0, 0, 0.32));
+}
+
+.folio-mat-window img {
+  filter: drop-shadow(0 6px 12px var(--folio-mat-art-shadow-color));
+}
+
+.folio-mat-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.folio-mat-seal {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1.5px solid var(--atelier-accent);
+  border-radius: 2px;
+  color: var(--atelier-accent);
+  font-family: var(--number-face);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  transform: rotate(-3.5deg);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  user-select: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .folio-mat-seal {
+  mix-blend-mode: normal;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .folio-mat-seal {
+    mix-blend-mode: normal;
+  }
 }

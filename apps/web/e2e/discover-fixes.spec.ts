@@ -307,31 +307,35 @@ test.describe("界面与封面回归", () => {
   test("移动端热门作品保留名称与原生横向滚动，库卡只展示内容 Tag", async ({ page }) => {
     await page.goto("/#discover");
     await expect(page.locator(".folio-discover-random")).toHaveCSS("border-left-width", "1px");
-    const popular = page.locator(".folio-discover-popular-card");
+    const popular = page.locator(".popular-strip:not(.is-loading) .popular-leaf");
     await expect(popular).toHaveCount(5, { timeout: 15_000 });
     await page.waitForTimeout(1_200);
 
-    const geometry = await page.locator(".folio-discover-popular-track").evaluate((track) => ({
-      clientWidth: track.clientWidth,
-      scrollWidth: track.scrollWidth,
-      cards: Array.from(track.querySelectorAll<HTMLElement>(".folio-discover-popular-card")).map((card) => {
-        const box = card.getBoundingClientRect();
+    const geometry = await page.locator(".popular-strip:not(.is-loading)").evaluate((strip) => ({
+      clientWidth: strip.clientWidth,
+      scrollWidth: strip.scrollWidth,
+      scrollLeft: strip.scrollLeft,
+      cards: Array.from(strip.querySelectorAll<HTMLElement>(".popular-leaf")).map((leaf) => {
+        const box = leaf.getBoundingClientRect();
         const center = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-        return { left: box.left, right: box.right, centerVisible: Boolean(center && card.contains(center)) };
+        return { left: box.left, right: box.right, width: box.width, centerVisible: Boolean(center && leaf.contains(center)) };
       }),
       viewportWidth: window.innerWidth,
     }));
     expect(geometry.scrollWidth).toBeGreaterThan(geometry.clientWidth);
+    expect(geometry.scrollLeft).toBeLessThanOrEqual(1);
     expect(geometry.cards[0].centerVisible).toBe(true);
-    expect(Math.min(...geometry.cards.map((card) => card.right - card.left))).toBeGreaterThanOrEqual(140);
-    await expect(popular.first().locator(".folio-discover-popular-copy")).toBeVisible();
-    await expect(popular.first().locator("strong")).not.toHaveText("");
-    await page.locator(".folio-discover-popular-track").evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(Math.min(...geometry.cards.map((card) => card.width))).toBeGreaterThanOrEqual(148);
+    expect(Math.max(...geometry.cards.map((card) => card.width))).toBeLessThanOrEqual(156);
+    await expect(popular.first().locator(".popular-caption")).toBeVisible();
+    await expect(popular.first().locator(".popular-caption strong")).not.toHaveText("");
+    await page.locator(".popular-strip:not(.is-loading)").evaluate(node => { node.scrollLeft = node.scrollWidth; });
     await expect(popular.last()).toBeInViewport();
-    await expect(page.locator(".folio-discover-popular-media")).toHaveCount(5);
-    await expectConfiguredPopularRatios(page.locator(".folio-discover-popular-media"));
+    const panels = page.locator(".popular-strip:not(.is-loading) .popular-panel");
+    await expect(panels).toHaveCount(5);
+    await expectOrihonPanels(panels);
     await page.locator(".folio-discover-popular").screenshot({ path: "/tmp/nh-archive-popular-mobile.png" });
-    await popular.last().locator("a").press("Enter");
+    await popular.last().locator("a.popular-panel").press("Enter");
     await expect(page).toHaveURL(/#gallery\/\d+/);
 
     await page.goto("/#library");
@@ -344,19 +348,24 @@ test.describe("界面与封面回归", () => {
     await page.locator(".folio-library-card:has(.folio-library-card-tags a)").first().screenshot({ path: "/tmp/nh-archive-library-card-mobile.png" });
   });
 
-  test("桌面热门榜单按真实比例组成等高动态封面墙", async ({ page }) => {
+  test("桌面热门榜单按折本等宽卡纸装裱展示且无裁切", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#discover");
-    const popular = page.locator(".folio-discover-popular-card");
+    const popular = page.locator(".popular-strip:not(.is-loading) .popular-leaf");
     await expect(popular).toHaveCount(5, { timeout: 15_000 });
     await page.waitForTimeout(1_200);
-    const boxes = await page.locator(".folio-discover-popular-media").evaluateAll((media) => media.map((item) => {
+    const sectionBox = (await page.locator(".folio-discover-popular").boundingBox())!;
+    const panels = page.locator(".popular-strip:not(.is-loading) .popular-panel");
+    const boxes = await panels.evaluateAll((items) => items.map((item) => {
       const box = item.getBoundingClientRect();
       return { left: box.left, right: box.right, width: box.width, height: box.height };
     }));
-    expect(boxes.every((box) => box.width > 120 && box.height > 100)).toBeTruthy();
-    expect(Math.max(...boxes.map((box) => box.height)) - Math.min(...boxes.map((box) => box.height))).toBeLessThanOrEqual(6);
-    await expectConfiguredPopularRatios(page.locator(".folio-discover-popular-media"));
+    expect(boxes.every((box) => box.width > 120 && box.width <= 232.5 && box.height > 160)).toBeTruthy();
+    expect(Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width))).toBeLessThanOrEqual(1);
+    expect(Math.max(...boxes.map((box) => box.height)) - Math.min(...boxes.map((box) => box.height))).toBeLessThanOrEqual(1);
+    expect(boxes[0].left).toBeGreaterThanOrEqual(sectionBox.x - 1);
+    expect(boxes.at(-1)!.right).toBeLessThanOrEqual(sectionBox.x + sectionBox.width + 1);
+    await expectOrihonPanels(panels);
     await expect(popular.first()).not.toHaveCSS("animation-name", "none");
     await page.locator(".folio-discover-popular").screenshot({ path: "/tmp/nh-archive-popular-desktop.png" });
   });
@@ -619,21 +628,44 @@ async function expectCenteredTag(tag: Locator) {
   await expect(tag).toHaveCSS("justify-content", "center");
 }
 
-async function expectConfiguredPopularRatios(frames: Locator) {
-  const metrics = await frames.evaluateAll((nodes) => nodes.map((node) => {
-    const card = node.closest<HTMLElement>(".folio-discover-popular-card")!;
+async function expectOrihonPanels(panels: Locator) {
+  const metrics = await panels.evaluateAll((nodes) => nodes.map((node, index) => {
+    const leaf = node.closest<HTMLElement>(".popular-leaf")!;
+    const panelBox = node.getBoundingClientRect();
+    const windowEl = node.querySelector<HTMLElement>(".popular-window")!;
+    const windowBox = windowEl.getBoundingClientRect();
     const image = node.querySelector<HTMLImageElement>(".folio-ambient-cover-artwork")!;
+    const imageBox = image.getBoundingClientRect();
     const imageStyle = getComputedStyle(image);
+    const sealBox = node.querySelector<HTMLElement>(".popular-seal")!.getBoundingClientRect();
+    const actionEl = leaf.querySelector<HTMLElement>(".popular-action");
+    const actionBox = actionEl?.getBoundingClientRect();
+    const titleBox = leaf.querySelector<HTMLElement>(".popular-caption strong")!.getBoundingClientRect();
+    const ribbonStyle = index === 0 ? getComputedStyle(node, "::after") : null;
+    const ribbonRight = ribbonStyle
+      ? panelBox.left + Number.parseFloat(ribbonStyle.left) + Number.parseFloat(ribbonStyle.width)
+      : null;
+    const ribbonBottom = ribbonStyle
+      ? panelBox.top + Number.parseFloat(ribbonStyle.top) + Number.parseFloat(ribbonStyle.height)
+      : null;
     return {
-      frame: node.clientWidth / node.clientHeight,
-      configured: Number.parseFloat(getComputedStyle(card).getPropertyValue("--popular-ratio")),
-      image: image.naturalWidth > 0 ? image.naturalWidth / image.naturalHeight : null,
+      panelRatio: node.clientWidth / node.clientHeight,
+      objectFit: imageStyle.objectFit,
       source: image.getAttribute("src"),
-      padding: [imageStyle.paddingTop, imageStyle.paddingRight, imageStyle.paddingBottom, imageStyle.paddingLeft],
+      insideWindow:
+        imageBox.left >= windowBox.left - 1
+        && imageBox.right <= windowBox.right + 1
+        && imageBox.top >= windowBox.top - 1
+        && imageBox.bottom <= windowBox.bottom + 1,
+      sealClearOfWindow: sealBox.bottom <= windowBox.top + 0.5,
+      actionClearOfWindow: !actionBox || actionBox.top >= windowBox.bottom - 0.5,
+      ribbonClearOfWindow: ribbonRight === null || ribbonRight <= windowBox.left - 0.5,
+      ribbonClearOfCaption: ribbonBottom === null || ribbonBottom <= titleBox.top - 0.5,
     };
   }));
   expect(metrics.length).toBeGreaterThan(0);
-  expect(metrics.every((item) => Boolean(item.source) && Math.abs(item.frame - item.configured) <= 0.015)).toBeTruthy();
-  expect(metrics.every((item) => item.image === null || Math.abs(item.image - item.configured) <= 0.015)).toBeTruthy();
-  expect(metrics.every((item) => item.padding.every((value) => Number.parseFloat(value) === 0))).toBeTruthy();
+  expect(metrics.every((item) => Boolean(item.source) && Math.abs(item.panelRatio - 0.75) <= 0.02)).toBeTruthy();
+  expect(metrics.every((item) => item.objectFit === "contain" && item.insideWindow)).toBeTruthy();
+  expect(metrics.every((item) => item.sealClearOfWindow && item.actionClearOfWindow)).toBeTruthy();
+  expect(metrics.every((item) => item.ribbonClearOfWindow && item.ribbonClearOfCaption)).toBeTruthy();
 }

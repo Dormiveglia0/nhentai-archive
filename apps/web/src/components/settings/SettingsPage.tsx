@@ -37,12 +37,18 @@ export function SettingsPage({
   const [footerRaised, setFooterRaised] = useState(false);
   const matching = SETTINGS_SECTIONS.filter(item =>
     [item.label, item.description, searchTerms[item.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const current = SETTINGS_SECTIONS.find(section => section.id === vm.section)!;
+  const currentIndex = Math.max(0, SETTINGS_SECTIONS.findIndex(section => section.id === vm.section));
+  const current = SETTINGS_SECTIONS[currentIndex]!;
+  const sectionNumber = String(currentIndex + 1).padStart(2, "0");
   const formRef = useRef<HTMLFormElement>(null);
   const sentinelRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    formRef.current?.querySelector<HTMLElement>(".folio-settings-nav [aria-current='page']")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const nav = formRef.current?.querySelector<HTMLElement>(".folio-settings-nav");
+    const active = nav?.querySelector<HTMLElement>("[aria-current='page']");
+    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: "auto" });
   }, [vm.section]);
 
   const showActions = vm.dirty || !["data", "storage", "notifications"].includes(vm.section);
@@ -106,7 +112,13 @@ export function SettingsPage({
   return (
     <form ref={formRef} className={`folio-page-body folio-settings-body folio-settings-page${showActions ? "" : " is-readonly"}`} onSubmit={onSubmit}>
       <div className="settings-finder">
-        <div><h2>{current.label}</h2><span>{current.description}</span></div>
+        <div className="settings-finder-heading">
+          <div className="settings-finder-title-row">
+            <span className="settings-section-kicker" aria-hidden="true">{sectionNumber}</span>
+            <h2>{current.label}</h2>
+          </div>
+          <span className="settings-finder-desc">{current.description}</span>
+        </div>
         <label>
           <Search size={16} />
           <input type="search" placeholder="查找设置（如 E-Hentai、Cookie、代理）" aria-label="查找设置" value={query}

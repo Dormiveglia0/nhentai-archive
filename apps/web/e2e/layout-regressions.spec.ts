@@ -51,20 +51,39 @@ test("稀疏馆藏保留正常列宽，书架悬停明确，热门作品铺满�
   await expect(shelf.locator('.folio-shelf-cover')).toHaveCSS('border-color', 'rgb(173, 56, 46)');
   await expect(shelf.locator('.folio-shelf-cover')).not.toHaveCSS('box-shadow', 'none');
   await page.goto('/#discover');
-  const covers = page.locator('.folio-discover-popular-media');
-  await expect(covers).toHaveCount(5, { timeout: 20_000 });
-  await expect.poll(() => covers.evaluateAll(nodes => nodes.every(n => (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight > 0))).toBe(true);
-  const ratios = await covers.evaluateAll(nodes => nodes.map(n => ({
-    actual: parseFloat(getComputedStyle(n).width) / parseFloat(getComputedStyle(n).height),
-    expected: (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalWidth / (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight,
-  })));
-  for (const ratio of ratios) expect(Math.abs(ratio.actual - ratio.expected)).toBeLessThan(.003);
-  const track = await page.locator('.folio-discover-popular-track').boundingBox();
-  await expect.poll(async () => {
-    const first = await covers.first().boundingBox();
-    const last = await covers.last().boundingBox();
-    return (last!.x + last!.width - first!.x) / track!.width;
-  }).toBeGreaterThan(.95);
+  const panels = page.locator('.popular-strip:not(.is-loading) .popular-panel');
+  await expect(panels).toHaveCount(5, { timeout: 20_000 });
+  await expect.poll(() => panels.evaluateAll(nodes => nodes.every(n => (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight > 0))).toBe(true);
+  const metrics = await panels.evaluateAll(nodes => nodes.map(n => {
+    const leaf = n.closest('.popular-leaf')!;
+    const box = n.getBoundingClientRect();
+    const win = n.querySelector('.popular-window')!.getBoundingClientRect();
+    const seal = n.querySelector('.popular-seal')!.getBoundingClientRect();
+    const action = leaf.querySelector('.popular-action')?.getBoundingClientRect();
+    const img = n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement;
+    return {
+      width: box.width,
+      height: box.height,
+      ratio: box.width / box.height,
+      objectFit: getComputedStyle(img).objectFit,
+      sealClear: seal.bottom <= win.top + 0.5,
+      actionClear: !action || action.top >= win.bottom - 0.5,
+    };
+  }));
+  expect(Math.max(...metrics.map(m => m.width)) - Math.min(...metrics.map(m => m.width))).toBeLessThanOrEqual(1);
+  for (const m of metrics) {
+    expect(m.width).toBeLessThanOrEqual(232.5);
+    expect(m.width).toBeGreaterThanOrEqual(220);
+    expect(Math.abs(m.ratio - 0.75)).toBeLessThan(0.02);
+    expect(m.objectFit).toBe('contain');
+    expect(m.sealClear).toBe(true);
+    expect(m.actionClear).toBe(true);
+  }
+  const strip = (await page.locator('.popular-strip:not(.is-loading)').boundingBox())!;
+  const first = (await panels.first().boundingBox())!;
+  const last = (await panels.last().boundingBox())!;
+  expect(first.x).toBeGreaterThanOrEqual(strip.x);
+  expect(last.x + last.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
 });
 
 
