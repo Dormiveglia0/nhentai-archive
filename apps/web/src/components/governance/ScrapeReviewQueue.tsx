@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type GovernanceAggregate, type MediaLibrary, type ScrapeQueue, type ScrapeQueueItem } from "../../lib/api";
 import { FolioSelect, FolioToggleRow } from "../folio/ui/FolioPrimitives";
 import { useCompactWorkspace } from "../folio/useCompactWorkspace";
+import { SlidingIndicator } from "../../lib/motion";
 import { IconPager } from "../folio/ui/IconPager";
 import { MetadataScrapePanel } from "../library/MetadataScrapePanel";
 import { GovernanceWorkHeader } from "./GovernanceWorkHeader";
@@ -150,6 +151,7 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
     {!compact && <div className="folio-review-counts folio-scrape-review-counts" role="group" aria-label="刮削统计">
       {states.map(({ value, label, count }) => <button key={value} type="button" aria-pressed={filters.status === value}
         disabled={busy} onClick={() => change({ status: value })}>
+        {filters.status === value && <SlidingIndicator layoutId="scrape-review-filter" />}
         <span>{label}</span><strong>{count}</strong>
       </button>)}
     </div>}

@@ -49,13 +49,19 @@
   padding: 14px 6px;
   border: 0;
   position: relative;
+  overflow: visible;
+  isolation: isolate;
   background: transparent;
   color: var(--folio-muted);
   font-size: 13px;
 }
 .folio-review-counts button:hover { color: var(--folio-ink); }
 .folio-review-counts button[aria-pressed=true] { color: var(--folio-red); }
-.folio-review-counts button[aria-pressed=true]::after { content: ""; position: absolute; inset: auto 8px 0; height: 2px; background: currentColor; }
+.folio-review-counts .folio-slide-indicator {
+  inset: auto 8px 0;
+  height: 2px;
+  background: var(--folio-red);
+}
 .folio-review-counts strong { font: 600 15px var(--number-face); }
 .folio-review-layout {
   flex: 1 0 auto;
@@ -127,4 +133,22 @@
 
 @supports not (scrollbar-gutter: stable) {
   .folio-scroll:has(.folio-governance-page), .folio-review-rows { overflow-y: scroll; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .folio-review-counts button { transition: color 180ms ease; }
+  .folio-review-rows > button { transition: background-color 180ms ease, box-shadow 180ms ease; }
+  /* Stagger the text without changing row measurements or delaying long pages. */
+  .folio-review-rows > button > span {
+    animation: review-row-enter 280ms cubic-bezier(.22, 1, .36, 1) var(--row-delay, 120ms) backwards;
+  }
+  .folio-review-rows > button:nth-child(1) { --row-delay: 0ms; }
+  .folio-review-rows > button:nth-child(2) { --row-delay: 24ms; }
+  .folio-review-rows > button:nth-child(3) { --row-delay: 48ms; }
+  .folio-review-rows > button:nth-child(4) { --row-delay: 72ms; }
+  .folio-review-rows > button:nth-child(5) { --row-delay: 96ms; }
+}
+@keyframes review-row-enter {
+  from { opacity: .35; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }

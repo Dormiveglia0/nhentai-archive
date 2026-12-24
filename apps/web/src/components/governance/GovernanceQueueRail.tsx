@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GovernanceQueue, GovernanceQueueFilter } from "../../lib/api";
 import { workTitle } from "../../lib/format";
+import { SlidingIndicator } from "../../lib/motion";
 import { IconPager } from "../folio/ui/IconPager";
 import { FolioSelect } from "../folio/ui/FolioPrimitives";
 
@@ -44,6 +45,7 @@ export function GovernanceFilters({ queue, filters, onChange, loading, compact, 
     {!compact && <div className="folio-review-counts folio-governance-queue-filters" role="group" aria-label="按问题类型筛选整理队列">
       {options.map(({ value, label, count }) => (
         <button key={value} type="button" aria-pressed={filters.status === value} disabled={loading} onClick={() => onChange({ status: value })}>
+          {filters.status === value && <SlidingIndicator layoutId="governance-queue-filter" />}
           <span>{label}</span><strong>{count}</strong>
         </button>
       ))}
@@ -51,8 +53,9 @@ export function GovernanceFilters({ queue, filters, onChange, loading, compact, 
   </>;
 }
 
-export function GovernanceQueueRail({ queue, filters, onChange, loading, selectedId, onSelect, bulkMode, selectedIds, overview, blurCovers }: Props & {
+export function GovernanceQueueRail({ queue, loadedQuery, filters, onChange, loading, selectedId, onSelect, bulkMode, selectedIds, overview, blurCovers }: Props & {
   queue: GovernanceQueue;
+  loadedQuery: string;
   selectedId: number | null;
   onSelect: (id: number) => void;
   selectedIds: Set<number>;
@@ -63,7 +66,7 @@ export function GovernanceQueueRail({ queue, filters, onChange, loading, selecte
   const rows = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (rows.current) rows.current.scrollTop = 0;
-  }, [queue.page, filters.q, filters.status]);
+  }, [loadedQuery]);
   useEffect(() => {
     if (bulkMode || !rows.current) return;
     const active = rows.current.querySelector<HTMLElement>('[aria-pressed=true]');
@@ -86,7 +89,7 @@ export function GovernanceQueueRail({ queue, filters, onChange, loading, selecte
         const status = review.state === "approved" ? "已人工核对" : review.state === "stale" ? "内容变化" : "待人工核对";
         const issues = reasons.map(reason => reason.label).join(" · ");
         const checked = selectedIds.has(work.id);
-        return <button key={work.id} type="button" className="folio-governance-queue-card-body"
+        return <button key={`${loadedQuery}:${work.id}`} type="button" className="folio-governance-queue-card-body"
           aria-pressed={bulkMode ? checked : selectedId === work.id} disabled={loading} onClick={() => onSelect(work.id)}>
           {bulkMode ? <span className="governance-check" aria-hidden="true">{checked && <CheckCircle2 size={18} />}</span>
             : overview && work.cover_path ? <img alt="" loading="lazy" className={blurCovers ? "folio-media-blurred" : ""} src={`/api/works/${work.id}/cover?w=160`} />

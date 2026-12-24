@@ -118,7 +118,7 @@ function GovernanceWorkspace({ initialWorkId, blurCovers, snapshot, remember }: 
             ref={node => { if (node) node.inert = gov.loading; }} aria-busy={gov.loading}
             data-overview={overview} data-focused={!compact && focused && !gov.bulkMode && Boolean(gov.selectedId)}>
           <GovernanceQueueRail {...queueProps} overview={overview} blurCovers={blurCovers}
-            queue={gov.queue} selectedId={gov.selectedId} onSelect={selectWork} selectedIds={gov.selectedIds} />
+            queue={gov.queue} loadedQuery={gov.loadedQuery} selectedId={gov.selectedId} onSelect={selectWork} selectedIds={gov.selectedIds} />
 
           {!overview && <section className="folio-governance-editor" aria-label={gov.bulkMode ? "批量编辑区" : "单部编辑区"}>
             <header className="folio-governance-modebar">

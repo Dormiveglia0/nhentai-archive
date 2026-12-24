@@ -4,7 +4,7 @@
 
 自托管的漫画收藏与阅读应用。把本地归档和挂载网盘整理成自己的媒体库，在浏览器中搜索、阅读和管理。
 
-[查看 v0.4.5 发布说明](https://github.com/Dormiveglia0/nhentai-archive/releases/tag/v0.4.5) · [安装](#安装) · [添加作品](#添加作品) · [更新与备份](#更新与备份)
+[查看 v0.4.6 发布说明](https://github.com/Dormiveglia0/nhentai-archive/releases/tag/v0.4.6) · [安装](#安装) · [添加作品](#添加作品) · [更新与备份](#更新与备份)
 
 ## 从收藏到阅读
 
@@ -29,7 +29,7 @@ docker compose up -d --wait
 
 如果拉取镜像提示需要授权，先运行 `docker login ghcr.io`，使用具有包读取权限的 GitHub 账号和 token 登录。
 
-要固定使用本次发布的版本，将 `compose.yaml` 中的 `image` 改为 `ghcr.io/dormiveglia0/nhentai-archive:0.4.5`，再执行拉取和启动命令。
+要固定使用本次发布的版本，将 `compose.yaml` 中的 `image` 改为 `ghcr.io/dormiveglia0/nhentai-archive:0.4.6`，再执行拉取和启动命令。
 
 ### 用 Nginx 提供 HTTPS
 

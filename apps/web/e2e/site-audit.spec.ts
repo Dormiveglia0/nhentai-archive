@@ -82,9 +82,7 @@ test("全站同类控件的指示条连续滑动，跨项不加载中间页面",
   await slide(page, '.reader-mode-choice', 1);
   await page.goto('/#governance');
   await expect(page.locator('.folio-governance-queue-filters')).toBeVisible();
-  const approved = page.locator('.folio-governance-queue-filters button').nth(4);
-  await approved.click();
-  await expect(approved).toHaveAttribute("aria-pressed", "true");
+  await slide(page, '.folio-governance-queue-filters', 4);
 });
 
 for (const width of [1440, 390]) test(`${width}px 库详情完整显示真实横向封面，读取失败可重新加载`, async ({ page, request }) => {
@@ -164,4 +162,39 @@ test("词典关联作品沿用网站的封面模糊设置", async ({ page, reque
     await page.unroute('**/api/settings');
     await page.goto('/#workbench');
   }
+});
+
+test("整理和审批分类指示条滑动，翻页逐行入场并遵循减少动态效果", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/#governance");
+  const rows = page.locator(".folio-governance-queue-list");
+  await expect(rows).toBeVisible();
+  await slide(page, ".folio-governance-queue-filters", 5);
+  await expect(page.locator(".folio-governance-workspace")).not.toHaveAttribute("inert", "");
+  const pager = page.locator(".folio-governance-pager");
+  await expect(pager).toBeVisible();
+  await rows.evaluate(node => {
+    const starts: number[] = [];
+    Object.assign(node, { starts });
+    node.addEventListener("animationstart", event => {
+      if (event.animationName === "review-row-enter" && (event.target as Element).matches(".review-copy")) {
+        starts.push(performance.now());
+      }
+    });
+  });
+  await pager.getByLabel("下一页").click();
+  const starts = () => rows.evaluate(node => (node as HTMLElement & { starts: number[] }).starts);
+  await expect.poll(async () => (await starts()).length).toBeGreaterThan(4);
+  const times = await starts();
+  expect(times[4] - times[0]).toBeGreaterThan(20);
+  await slide(page, ".folio-governance-tabs", 1);
+  await expect(page.locator(".folio-scrape-review-counts button").last()).toBeEnabled();
+  await slide(page, ".folio-scrape-review-counts", 6);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator(".folio-governance-tabs").getByText("作品整理").click();
+  await expect(rows).toBeVisible();
+  await page.locator(".folio-governance-queue-filters button").first().click();
+  await expect(page.locator(".folio-governance-workspace")).not.toHaveAttribute("inert", "");
+  expect(await page.locator(".folio-review-counts .folio-slide-indicator, .review-copy")
+    .evaluateAll(nodes => nodes.flatMap(node => node.getAnimations()).length)).toBe(0);
 });
