@@ -45,6 +45,11 @@ export function useGalleryDetail(
     setError(null);
     setNotice(null);
     setQueued(false);
+    if (remote === "ehentai" && !token) {
+      setError("缺少 E-Hentai 作品访问凭证（token），无法读取详情。");
+      setLoading(false);
+      return;
+    }
     const fetcher = remote === "ehentai" && token
       ? api.ehentaiGallery(galleryId, token)
       : api.gallery(galleryId);

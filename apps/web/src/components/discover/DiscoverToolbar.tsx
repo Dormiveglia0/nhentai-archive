@@ -82,7 +82,7 @@ export function DiscoverToolbar(props: Props) {
         scope="discover"
         keyword={props.query}
         label={isEh ? "检索 E-Hentai 关键词或链接" : "检索关键字或 Gallery ID"}
-        placeholder={isEh ? "关键字、作者、标签，或粘贴 E-Hentai 链接 / gid/token" : "关键字、标题、社团、角色或 Gallery ID"}
+        placeholder={isEh ? "搜索作品、作者、标签或粘贴 E-Hentai 链接" : "关键字、标题、社团、角色或 Gallery ID"}
         onChange={props.onQuery}
         onClear={props.onClearQuery}
         onSubmit={props.onSubmit}
@@ -102,7 +102,7 @@ export function DiscoverToolbar(props: Props) {
       </SearchComposer>
 
       <FilterDisclosure active={filtersActive}>
-        <div className="folio-discover-filter-row">
+        <div className="folio-discover-filter-row" data-source={props.remoteSource}>
           <FolioSelect label="语言" value={props.language} options={LANGUAGE_OPTIONS} onChange={props.onLanguage} />
           <FolioSelect
             label={isEh ? "分类" : "类型"}

@@ -13,7 +13,7 @@ export function EhentaiCookieGuideDialog({ onClose }: { onClose: () => void }) {
       <header className="connection-eh-guide-dialog-head">
         <div>
           <h3><BookOpen size={17} />E-Hentai / ExHentai Cookie 获取教程</h3>
-          <p>配置账号 Cookie 后，每日图片浏览与下载配额可从几百提升至约 5,000 点。</p>
+          <p>配置个人账号 Cookie 后可按账号等级获得更高的每日浏览与下载配额，保存后点击验证可查看实际额度。</p>
         </div>
         <button type="button" aria-label="关闭教程窗口" onClick={dismiss}>
           <X size={18} />
@@ -42,17 +42,17 @@ export function EhentaiCookieGuideDialog({ onClose }: { onClose: () => void }) {
             </ul>
           </li>
           <li>
-            <strong>保存并验证</strong>：关闭本窗口后点击页面底部「保存设置」，再点击「验证 E-Hentai」即可查看连接状态与当前剩余图片配额。
+            <strong>保存并验证</strong>：关闭本窗口后点击页面底部「保存设置」，再点击「验证 E-Hentai」即可查看连接状态与当前账号的实时图片配额。
           </li>
         </ol>
 
         <div className="connection-eh-guide-tip">
-          <strong>快捷查看：</strong>在已登录页面的 Console（控制台）输入 <code>document.cookie</code> 也可直接查看上述字段。Cookie 等同于登录凭证，请勿外泄。
+          <strong>安全提示：</strong>Cookie 等同于账号登录凭证，仅保存在本机 SQLite 配置中且接口不会回传明文，请勿随意截图或泄露给他人。
         </div>
       </div>
 
       <footer className="connection-eh-guide-dialog-foot">
-        <button type="button" className="folio-line-button is-primary" onClick={dismiss}>
+        <button type="button" className="folio-line-button is-primary" data-dialog-focus="" onClick={dismiss}>
           我知道了
         </button>
       </footer>

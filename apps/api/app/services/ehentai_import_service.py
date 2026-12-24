@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -8,6 +9,10 @@ import time
 import zipfile
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
+
+import httpx
+from PIL import Image
 
 from app.config import Settings
 from app.services import comicinfo
@@ -180,12 +185,25 @@ class EhentaiImportService:
         return None
 
     def retry_job(self, job_id: int) -> dict[str, Any]:
-        existing = self.jobs.get(job_id)
-        if existing["status"] != "failed" or existing["type"] != "ehentai_import":
-            raise ValueError("仅失败的 E-Hentai 下载任务可以重试")
-        job = self.jobs.retry(job_id)
-        self._start_worker(job_id)
-        return job
+        with self._enqueue_lock:
+            existing = self.jobs.get(job_id)
+            if existing["status"] != "failed" or existing["type"] != "ehentai_import":
+                raise ValueError("仅失败的 E-Hentai 下载任务可以重试")
+            target = existing.get("target") or {}
+            gid = target.get("gallery_id")
+            if isinstance(gid, int) and gid > 0:
+                bound = self.archive.db.fetchone(
+                    "SELECT id FROM works WHERE ehentai_gid = ?",
+                    (gid,),
+                )
+                if bound:
+                    raise ValueError("该 E-Hentai 作品已在本地库中，无需重复下载")
+                active = self._active_job(gid)
+                if active and int(active["id"]) != int(job_id):
+                    raise ValueError(f"该作品已有进行中的下载任务（#{active['id']}）")
+            job = self.jobs.retry(job_id)
+            self._start_worker(job_id)
+            return job
 
     def resume_job(self, job_id: int) -> dict[str, Any]:
         existing = self.jobs.get(job_id)
@@ -230,8 +248,8 @@ class EhentaiImportService:
         token = str(target["remote_token"])
         library_id = target.get("library_id")
 
-        stage_dir = self.settings.tmp_dir / f"eh-direct-{gid}-{job_id}"
-        local_cbz = self.settings.tmp_dir / f"eh-direct-{gid}-{job_id}.cbz"
+        stage_dir = self.settings.tmp_dir / f"eh-direct-{gid}-{job_id}-{uuid4().hex[:6]}"
+        local_cbz = stage_dir.with_suffix(".cbz")
         try:
             self.jobs.checkpoint(job_id)
             self.archive.libraries.download_write_root(library_id)
@@ -268,6 +286,8 @@ class EhentaiImportService:
             )
 
             self.jobs.checkpoint(job_id)
+            if packed_pages != total_pages:
+                raise ValueError(f"打包页数不符：应为 {total_pages} 页，实际 {packed_pages} 页")
             self.jobs.update_progress(job_id, "running", "ingesting", packed_pages, total_pages, 93)
             work_id = self._ingest_and_bind(local_cbz, meta, tags, library_id, job_id)
 
@@ -285,22 +305,19 @@ class EhentaiImportService:
             local_cbz.unlink(missing_ok=True)
 
     def _download_single_page_with_retry(self, gid: int, token: str, page_index: int) -> tuple[bytes, str]:
-        last_exc: Exception | None = None
         for attempt in range(3):
             try:
-                media_type, _cl, iterator = self.ehentai_client.open_page_image(gid, token, page_index, retry=attempt)
+                _, _, iterator = self.ehentai_client.open_page_image(gid, token, page_index, retry=attempt)
                 body = b"".join(iterator)
-                if not body:
-                    raise NhentaiApiError(502, "remote_error", f"第 {page_index} 页返回空图片")
-                ext = _ext_for_media_type(media_type)
-                return body, ext
-            except NhentaiApiError as exc:
-                if exc.code == "quota_exceeded" or exc.status_code == 429:
+                return body, _verified_extension(body, page_index)
+            except (NhentaiApiError, httpx.HTTPError, OSError) as exc:
+                if attempt == 2:
                     raise
-                last_exc = exc
-                if attempt < 2:
-                    time.sleep(1.5)
-        raise last_exc or NhentaiApiError(502, "remote_error", f"第 {page_index} 页下载失败")
+                if isinstance(exc, NhentaiApiError) and (exc.code == "quota_exceeded" or exc.status_code == 429):
+                    raise
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+                    raise
+                time.sleep(1.5)
 
     def _ingest_and_bind(
         self,
@@ -371,12 +388,17 @@ class EhentaiImportService:
         return work_id
 
 
-def _ext_for_media_type(media_type: str) -> str:
-    mt = (media_type or "").lower()
-    if "png" in mt:
-        return ".png"
-    if "webp" in mt:
-        return ".webp"
-    if "gif" in mt:
-        return ".gif"
-    return ".jpg"
+def _verified_extension(body: bytes, page_index: int) -> str:
+    extensions = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}
+    try:
+        with Image.open(io.BytesIO(body)) as image:
+            ext = extensions.get(image.format)
+            image.verify()
+        if not ext:
+            raise ValueError("不支持的图片格式")
+        # Some decoders (notably JPEG) only detect truncation while decoding.
+        with Image.open(io.BytesIO(body)) as image:
+            image.load()
+        return ext
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+        raise NhentaiApiError(502, "invalid_image", f"第 {page_index} 页返回无效图片") from exc

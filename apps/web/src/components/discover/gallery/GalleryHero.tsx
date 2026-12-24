@@ -51,7 +51,10 @@ export function GalleryHero({
   const coverTilt = usePointerKinetic<HTMLDivElement>({ maxTilt: 7 });
   const { src, onError } = useCoverSource(detail);
   const coverSize = detail.cover?.width && detail.cover.height ? detail.cover : detail.thumbnail;
-  const coverRatio = coverSize?.width && coverSize.height ? coverSize.width / coverSize.height : 3 / 4;
+  const knownRatio = coverSize?.width && coverSize.height ? coverSize.width / coverSize.height : null;
+  const [measuredRatio, setMeasuredRatio] = useState<{ src: string; ratio: number } | null>(null);
+  const rawRatio = knownRatio ?? (measuredRatio?.src === src ? measuredRatio.ratio : 3 / 4);
+  const coverRatio = Math.max(0.62, Math.min(1.65, rawRatio));
 
   return (
     <section className={`folio-gallery-hero${blurCovers ? " is-private" : ""}`}>
@@ -78,12 +81,17 @@ export function GalleryHero({
                 src={src}
                 alt="作品封面"
                 privateBlur={blurCovers}
+                onLoad={(event) => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  if (naturalWidth > 0 && naturalHeight > 0 && !knownRatio) {
+                    setMeasuredRatio({ src, ratio: naturalWidth / naturalHeight });
+                  }
+                }}
                 onError={onError}
               />
             ) : (
               <span className="folio-gallery-cover-empty">暂无封面</span>
             )}
-            <span className="folio-gallery-cover-scan" aria-hidden="true" />
           </div>
         </m.div>
 

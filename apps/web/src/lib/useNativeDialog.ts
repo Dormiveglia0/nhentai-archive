@@ -11,10 +11,10 @@ export function useNativeDialog(ref: RefObject<HTMLDialogElement>, onClose: () =
     closing.current = true;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const finish = () => {
+      closing.current = false;
       if (!dialog.isConnected) return;
       dialog.close();
       state.current.onClose();
-      closing.current = false;
     };
     if (reduced) finish();
     else void dialog.animate(
@@ -23,7 +23,9 @@ export function useNativeDialog(ref: RefObject<HTMLDialogElement>, onClose: () =
         { opacity: 0, transform: "translateY(14px) scale(0.97)" },
       ],
       { duration: 170, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-    ).finished.then(finish, () => undefined);
+    ).finished.then(finish, () => {
+      closing.current = false;
+    });
   }, [ref]);
 
   useEffect(() => {

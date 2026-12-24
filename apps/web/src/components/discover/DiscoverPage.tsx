@@ -1,6 +1,6 @@
 import type { RemoteSource, RemoteTag } from "../../lib/api";
 import { useEffect, useState } from "react";
-import { Bell, Compass, Globe2, Users } from "lucide-react";
+import { Bell, Compass, Users } from "lucide-react";
 import { SlidingIndicator, transitionTabs } from "../../lib/motion";
 import { SubscriptionsPanel } from "../subscriptions/SubscriptionsPanel";
 import { SubscriptionUpdates } from "../subscriptions/SubscriptionUpdates";
@@ -28,7 +28,7 @@ export function DiscoverPage({
   const [view, setView] = useState(readView);
   const { updates } = useSubscriptionUpdates();
   const [gridRef, gridColumns] = useGridColumns();
-  const discover = useDiscoverState(initialSource, initialTag, view === "works" ? gridColumns * 4 : 0);
+  const discover = useDiscoverState(initialSource, initialTag, gridColumns * 4, view === "works");
   const gridRows = balanceGridRows(discover.items.length, gridColumns);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export function DiscoverPage({
               aria-current={view === tab.id ? "page" : undefined}
               onClick={() => transitionTabs(["works", "updates", "subscriptions"] as const, view, tab.id, value => {
                 setView(value);
-                window.history.replaceState(null, "", value === "works" ? "#discover" : "#discover?view=" + value);
+                window.history.replaceState(null, "", value === "works" ? discover.currentHash() : "#discover?view=" + value);
               }, "discover")}
             >
               {view === tab.id ? <SlidingIndicator className="folio-control-active" layoutId="discover-views" /> : null}
@@ -65,20 +65,15 @@ export function DiscoverPage({
 
         {view === "works" ? (
           <div className="folio-discover-source-bar" role="group" aria-label="远端数据源">
-            {discover.remoteSource === "ehentai" ? (
-              <span className="folio-discover-source-meta" title={`当前站点：${discover.ehHost}`}>
-                <Globe2 size={13} />
-                <span>{discover.ehHost}</span>
-              </span>
-            ) : null}
             <div className="folio-discover-source-switch">
               {([
-                { id: "nhentai", label: "nhentai" },
-                { id: "ehentai", label: discover.ehHost === "exhentai.org" ? "ExHentai" : "E-Hentai" },
+                { id: "nhentai", label: "nhentai", title: "nhentai 数据源" },
+                { id: "ehentai", label: discover.ehHost === "exhentai.org" ? "ExHentai" : "E-Hentai", title: `当前站点：${discover.ehHost}` },
               ] as const).map((option) => (
                 <button
                   key={option.id}
                   type="button"
+                  title={option.title}
                   aria-pressed={discover.remoteSource === option.id}
                   className={discover.remoteSource === option.id ? "is-active" : undefined}
                   onClick={() => discover.setRemoteSource(option.id)}
@@ -126,7 +121,9 @@ export function DiscoverPage({
                 blurCovers={blurCovers}
                 onOpen={discover.openDetail}
                 hrefFor={discover.detailHref}
-                onImport={discover.enqueueGalleryId}
+                onImport={discover.enqueueGallery}
+                isImporting={discover.isImporting}
+                isQueued={discover.isQueued}
               />
             )}
 
@@ -147,7 +144,9 @@ export function DiscoverPage({
               blurCovers={blurCovers}
               onOpen={discover.openDetail}
               hrefFor={discover.detailHref}
-              onImport={discover.enqueueGalleryId}
+              onImport={discover.enqueueGallery}
+              isImporting={discover.isImporting}
+              isQueued={discover.isQueued}
               onPickTag={discover.pickTag}
               onPage={discover.loadPage}
               onEhCursor={discover.navigateEhCursor}

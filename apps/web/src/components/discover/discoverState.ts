@@ -76,7 +76,7 @@ export function readDiscoverStateFrom(hash: string, rawSession: string | null): 
 
 export function serializeDiscoverHash(state: PersistedDiscoverState): string {
   const params = new URLSearchParams();
-  if (state.remoteSource === "ehentai") params.set("source", "ehentai");
+  params.set("source", state.remoteSource);
   params.set("page", String(Math.max(1, state.page)));
   if (state.surface !== "feed") params.set("surface", state.surface);
   if (state.submittedQuery) params.set("q", state.submittedQuery);
@@ -99,6 +99,16 @@ export function serializeDiscoverHash(state: PersistedDiscoverState): string {
     if (tag.slug) params.set("tag_slug", tag.slug);
     if (tag.display) params.set("tag_display", tag.display);
     if (tag.excluded) params.set("tag_excluded", "true");
+  } else if (state.selectedTags.length > 1) {
+    params.set("tags", JSON.stringify(state.selectedTags.map((tag) => ({
+      id: tag.id,
+      type: tag.type,
+      namespace: tag.namespace,
+      name: tag.name,
+      slug: tag.slug,
+      display: tag.display,
+      excluded: Boolean(tag.excluded),
+    }))));
   }
   return `#discover?${params.toString()}`;
 }
@@ -153,40 +163,45 @@ function readDiscoverHashState(base: PersistedDiscoverState, hash: string): Pers
 
   const params = new URLSearchParams(rawQuery);
   const hashSource = params.get("source");
+  const hasAnyParam = rawQuery.length > 0;
+  const tagId = Number(params.get("tag_id"));
+  const hasTag = Number.isFinite(tagId) && tagId > 0;
+  const rawTags = params.get("tags");
+  let parsedMultiTags: TagFilter[] | null = null;
+  if (rawTags) {
+    try {
+      const candidate = JSON.parse(rawTags);
+      if (Array.isArray(candidate) && candidate.length > 0) {
+        parsedMultiTags = candidate.filter((item): item is TagFilter => Boolean(item && typeof item === "object" && typeof item.id === "number"));
+      }
+    } catch {
+      parsedMultiTags = null;
+    }
+  }
+  const hasPage = params.has("page");
+  const page = Number(params.get("page"));
+  // An explicit URL with parameters (page/tag/q/source) is authoritative; bare #discover restores session.
   const remoteSource: RemoteSource = hashSource === "ehentai"
     ? "ehentai"
     : hashSource === "nhentai"
       ? "nhentai"
-      : base.remoteSource;
-  const hasPage = params.has("page");
-  const page = Number(params.get("page"));
-  const tagId = Number(params.get("tag_id"));
-  const hasTag = Number.isFinite(tagId) && tagId > 0;
-  const standaloneSearch = !hasPage && (hasTag || params.has("q") || Boolean(hashSource && hashSource !== base.remoteSource));
-  const source = standaloneSearch ? defaultDiscoverState(remoteSource) : { ...base, remoteSource };
+      : (hasTag || hasPage || params.has("q"))
+        ? "nhentai"
+        : base.remoteSource;
+  const authoritativeUrl = hasAnyParam;
+  const source = authoritativeUrl ? defaultDiscoverState(remoteSource) : { ...base, remoteSource };
 
   const minRatingRaw = Number(params.get("min_rating"));
   const ehNext = params.get("eh_next") || "";
   const ehPrev = params.get("eh_prev") || "";
-  const ehCursor = ehNext || ehPrev || (hasPage ? "" : source.ehCursor);
-  const ehCursorDir: "next" | "prev" | "" = ehNext ? "next" : ehPrev ? "prev" : (hasPage ? "" : source.ehCursorDir);
+  const ehCursor = ehNext || ehPrev || (authoritativeUrl ? "" : source.ehCursor);
+  const ehCursorDir: "next" | "prev" | "" = ehNext ? "next" : ehPrev ? "prev" : (authoritativeUrl ? "" : source.ehCursorDir);
 
-  return {
-    ...source,
-    remoteSource,
-    page: hasPage && Number.isFinite(page) && page > 0 ? page : standaloneSearch ? 1 : source.page,
-    ehCursor: standaloneSearch ? "" : ehCursor,
-    ehCursorDir: standaloneSearch ? "" : ehCursorDir,
-    scrollY: standaloneSearch ? 0 : source.scrollY,
-    surface: isDiscoverSurface(params.get("surface")) ? (params.get("surface") as DiscoverSurface) : source.surface,
-    query: params.get("q") ?? source.query,
-    submittedQuery: params.get("q") ?? source.submittedQuery,
-    language: params.get("language") ?? source.language,
-    kind: params.get("kind") ?? source.kind,
-    sort: params.get("sort") ?? source.sort,
-    minRating: Number.isFinite(minRatingRaw) && minRatingRaw >= 2 && minRatingRaw <= 5 ? minRatingRaw : source.minRating,
-    unimportedOnly: params.get("unimported") === "true" ? true : source.unimportedOnly,
-    selectedTags: hasTag
+  const nextPage = hasPage && Number.isFinite(page) && page > 0 ? page : authoritativeUrl ? 1 : source.page;
+  const nextQuery = params.get("q") ?? source.query;
+  const nextTags = parsedMultiTags
+    ? parsedMultiTags
+    : hasTag
       ? [{
           id: tagId,
           type: params.get("tag_type") || undefined,
@@ -196,7 +211,30 @@ function readDiscoverHashState(base: PersistedDiscoverState, hash: string): Pers
           display: params.get("tag_display") || undefined,
           excluded: params.get("tag_excluded") === "true",
         }]
-      : source.selectedTags,
+      : source.selectedTags;
+  const sameContextAsBase = remoteSource === base.remoteSource
+    && nextPage === base.page
+    && nextQuery === base.submittedQuery
+    && ehCursor === base.ehCursor
+    && ehCursorDir === base.ehCursorDir
+    && JSON.stringify(nextTags.map((t) => [t.id, Boolean(t.excluded)])) === JSON.stringify(base.selectedTags.map((t) => [t.id, Boolean(t.excluded)]));
+
+  return {
+    ...source,
+    remoteSource,
+    page: nextPage,
+    ehCursor,
+    ehCursorDir,
+    scrollY: sameContextAsBase ? base.scrollY : 0,
+    surface: isDiscoverSurface(params.get("surface")) ? (params.get("surface") as DiscoverSurface) : source.surface,
+    query: nextQuery,
+    submittedQuery: nextQuery,
+    language: params.get("language") ?? source.language,
+    kind: params.get("kind") ?? source.kind,
+    sort: params.get("sort") ?? source.sort,
+    minRating: Number.isFinite(minRatingRaw) && minRatingRaw >= 2 && minRatingRaw <= 5 ? minRatingRaw : source.minRating,
+    unimportedOnly: params.get("unimported") === "true" ? true : source.unimportedOnly,
+    selectedTags: nextTags,
   };
 }
 

@@ -33,6 +33,7 @@ const TAG_GROUPS = [
 
 export function WorkInspector({ work, blurCovers, onClose, onPickTag, onToggleFavorite, onDeleted }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const outsideDownRef = useRef(false);
   const titleId = useId();
   const reduced = usePrefersReducedMotion();
   const [detail, setDetail] = useState<LibraryWork | null>(null);
@@ -40,6 +41,11 @@ export function WorkInspector({ work, blurCovers, onClose, onPickTag, onToggleFa
   const [retry, setRetry] = useState(0);
   const [coverRatio, setCoverRatio] = useState(.75);
   const [coverFailed, setCoverFailed] = useState(false);
+
+  useEffect(() => {
+    setCoverRatio(0.75);
+    setCoverFailed(false);
+  }, [work.id]);
   const title = workTitle(work);
   const progress = work.completed ? 100 : work.progress_percent ?? 0;
   const tags = detail?.id === work.id ? detail.tags ?? [] : work.tags ?? [];
@@ -79,8 +85,18 @@ export function WorkInspector({ work, blurCovers, onClose, onPickTag, onToggleFa
       animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: reduced ? 0 : 12, scale: reduced ? 1 : .98 }}
       transition={{ duration: reduced ? 0 : .25, ease: [.22, 1, .36, 1] }}
       onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}
+      onPointerDown={event => {
+        if (event.target !== event.currentTarget) {
+          outsideDownRef.current = false;
+          return;
+        }
+        const rect = event.currentTarget.getBoundingClientRect();
+        outsideDownRef.current = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+      }}
       onClick={event => {
-        if (event.target !== event.currentTarget) return;
+        const wasOutside = outsideDownRef.current;
+        outsideDownRef.current = false;
+        if (!wasOutside || event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       }}>

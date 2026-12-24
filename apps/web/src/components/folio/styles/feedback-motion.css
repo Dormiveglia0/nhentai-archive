@@ -144,8 +144,11 @@
   overflow-wrap:anywhere;
 }
 .folio .folio-notice { background:var(--atelier-surface-elevated); box-shadow:var(--atelier-shadow-md); }
-.folio .folio-settings-feedback > i { background:var(--atelier-muted); }
-.folio :is(.folio-page-body,.folio-settings-body) :is(.is-error,[role=alert]) > svg { color:var(--atelier-accent); flex-shrink:0; }
+.folio .folio-settings-feedback { background:var(--folio-ink); border-color:var(--folio-ink); color:var(--folio-paper-bright); box-shadow:var(--atelier-shadow-md); }
+.folio .folio-settings-feedback > i { background:var(--folio-paper-bright); }
+.folio .folio-settings-feedback.is-error { background:var(--folio-red); border-color:var(--folio-red); color:var(--atelier-on-accent); }
+.folio :is(.folio-page-body,.folio-settings-body) :is(.is-error,[role=alert]):not(.folio-settings-feedback) > svg { color:var(--atelier-accent); flex-shrink:0; }
+.folio .folio-settings-feedback.is-error > svg { color:var(--atelier-on-accent); flex-shrink:0; }
 .folio :is(.folio-page-body,dialog,.folio-settings-body) button:disabled:not([aria-pressed=true]) {
   color:var(--atelier-faint);
   background:var(--atelier-surface-hover);

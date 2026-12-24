@@ -1,5 +1,5 @@
 import { Expand, Images } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { m } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { type GalleryDetail } from "../../../lib/api";
@@ -14,7 +14,7 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
   useEffect(() => {
     setVisibleCount(INITIAL_PREVIEW_COUNT);
     setActiveIndex(null);
-  }, [detail.gallery_id]);
+  }, [detail.remote, detail.gallery_id]);
   const pages = useMemo<PreviewPageItem[]>(() => (detail.pages ?? []).filter(page => Boolean(page.url)).map((page, index) => ({
     key: `remote-${page.index ?? index + 1}`,
     pageIndex: page.index ?? index + 1,
@@ -61,18 +61,15 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
         </>
       ) : null}
 
-      <AnimatePresence>
-        {activeIndex !== null ? (
-          <GalleryLightbox
-            key="gallery-lightbox"
-            pages={pages}
-            activeIndex={activeIndex}
-            blurCovers={blurCovers}
-            onClose={() => setActiveIndex(null)}
-            onSelect={setActiveIndex}
-          />
-        ) : null}
-      </AnimatePresence>
+      {activeIndex !== null ? (
+        <GalleryLightbox
+          pages={pages}
+          activeIndex={activeIndex}
+          blurCovers={blurCovers}
+          onClose={() => setActiveIndex(null)}
+          onSelect={setActiveIndex}
+        />
+      ) : null}
     </section>
   );
 }

@@ -29,10 +29,22 @@ export function GalleryDetailPage({ galleryId, remote = "nhentai", token, return
         ? "返回搜索结果"
         : "返回发现";
 
+  function handleBack() {
+    if (!returnTo) {
+      window.location.hash = pageHref({ name: "discover", source: remote }).slice(1);
+      return;
+    }
+    if (window.history.length > 1) {
+      goBack();
+      return;
+    }
+    window.location.hash = returnTo.replace(/^#/, "");
+  }
+
   return (
     <section className="folio-page-body folio-gallery-page">
       <header className="folio-gallery-context">
-        <button type="button" onClick={goBack}>
+        <button type="button" onClick={handleBack}>
           <ArrowLeft size={15} />
           {backLabel}
         </button>

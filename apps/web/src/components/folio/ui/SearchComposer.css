@@ -141,7 +141,7 @@
 
 :is(.folio-discover-tag-chips, .folio-library-tag-chips) > span.is-excluded {
   border-color: var(--folio-line-strong);
-  background: rgba(23, 24, 21, 0.06);
+  background: var(--atelier-surface-hover);
   color: var(--folio-ink);
 }
 
@@ -301,7 +301,7 @@
 
 :is(.folio-discover-tag-options, .folio-library-tag-options) > a.is-excluded {
   box-shadow: inset 3px 0 0 var(--folio-red);
-  background: rgba(23, 24, 21, 0.06);
+  background: var(--atelier-surface-hover);
 }
 
 :is(.folio-discover-tag-options, .folio-library-tag-options) a > span {

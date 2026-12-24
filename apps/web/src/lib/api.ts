@@ -270,9 +270,10 @@ export type ReadingSession = {
 };
 
 export type ReadingWorkRank = Pick<LibraryWork, "id" | "title" | "title_japanese" | "pretty_title" | "cover_path" | "favorite"> & {
-  source: "local" | "remote";
+  source: "local" | "remote" | "ehentai";
   work_id?: number | null;
   remote_gallery_id?: number | null;
+  remote_token?: string | null;
   reading_seconds: number;
   reading_sessions: number;
 };
@@ -289,9 +290,10 @@ export type ReadingTagRank = {
 
 export type ReadingSessionRank = {
   id: number;
-  source: "local" | "remote";
+  source: "local" | "remote" | "ehentai";
   work_id?: number | null;
   remote_gallery_id?: number | null;
+  remote_token?: string | null;
   title: string;
   title_japanese?: string | null;
   pretty_title?: string | null;
@@ -1321,15 +1323,24 @@ export async function request<T>(url: string, options?: RequestInit): Promise<T>
     throw error;
   });
   if (!response.ok) {
-    if (response.status === 401 && url !== "/api/auth/login") {
-      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
-    }
     let message = `${response.status} ${response.statusText}`;
+    let detailPayload: unknown = null;
     try {
       const payload = await response.json();
+      detailPayload = payload?.detail ?? null;
       message = payload.detail?.message || payload.detail || message;
     } catch {
       // Keep the HTTP status text.
+    }
+    const isLocalAuth401 = response.status === 401
+      && url !== "/api/auth/login"
+      && (
+        response.headers.get("X-NH-Auth-Required") === "1"
+        || typeof detailPayload === "string"
+        || detailPayload === null
+      );
+    if (isLocalAuth401) {
+      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
     }
     throw new Error(String(message));
   }
@@ -1353,14 +1364,22 @@ function filenameFromDisposition(header: string | null, fallback: string): strin
 async function downloadFile(url: string, options: RequestInit, fallbackName: string): Promise<string> {
   const response = await fetch(url, options);
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
     let message = `${response.status} ${response.statusText}`;
+    let detailPayload: unknown = null;
     try {
       const payload = await response.json();
+      detailPayload = payload?.detail ?? null;
       message = payload.detail?.message || payload.detail || message;
     } catch {
       // Keep the HTTP status text.
     }
+    const isLocalAuth401 = response.status === 401
+      && (
+        response.headers.get("X-NH-Auth-Required") === "1"
+        || typeof detailPayload === "string"
+        || detailPayload === null
+      );
+    if (isLocalAuth401) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
     throw new Error(String(message));
   }
   const blob = await response.blob();
@@ -1406,7 +1425,7 @@ async function jobsWithCacheCoherence(): Promise<{ result: Job[] }> {
     .filter(
       (job) =>
         job.status === "completed" &&
-        (job.type === "remote_import" || job.type === "library_scan"),
+        (job.type === "remote_import" || job.type === "ehentai_import" || job.type === "library_scan"),
     )
     .map((job) => job.id)
     .sort((left, right) => left - right)
@@ -1875,6 +1894,9 @@ export const api = {
       method: "PATCH",
       headers: JSON_HEADERS,
       body: JSON.stringify(payload)
+    }).then(clearDiscoverCache).then((value) => {
+      window.dispatchEvent(new Event("nh-settings-changed"));
+      return value;
     }),
   verifyNhentaiSettings: () =>
     request<{ configured: boolean; ok: boolean; source: string; status_code: number | null; message: string }>(
@@ -1889,7 +1911,12 @@ export const api = {
   verifyEhentaiSettings: () =>
     request<EhentaiVerifyResult>("/api/settings/ehentai/verify", { method: "POST", headers: JSON_HEADERS }),
   clearEhentaiCache: () =>
-    request<{ ok: boolean; message: string }>("/api/settings/ehentai/clear-cache", { method: "POST", headers: JSON_HEADERS }).then(clearDiscoverCache),
+    request<{ ok: boolean; message: string }>("/api/settings/ehentai/clear-cache", { method: "POST", headers: JSON_HEADERS })
+      .then(clearDiscoverCache)
+      .then((value) => {
+        window.dispatchEvent(new Event("nh-settings-changed"));
+        return value;
+      }),
   ehentaiRuntime: () => request<EhentaiRuntimeStats>("/api/settings/ehentai/runtime"),
   scanLibraryPreview: () =>
     request<LibraryScanPreview>("/api/library/scan/preview", { method: "POST", headers: JSON_HEADERS }),

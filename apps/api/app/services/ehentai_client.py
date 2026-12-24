@@ -680,6 +680,19 @@ class EhentaiClient:
                         self._cache.pop(k, None)
             self._cache[key] = (time.monotonic() + ttl, value)
 
+    @staticmethod
+    def _safe_transport_error(exc: Exception) -> str:
+        """Return a user-facing error message without leaking Cookie headers or proxy credentials."""
+        if isinstance(exc, httpx.TimeoutException):
+            return "连接 E-Hentai 超时，请稍后重试或检查代理设置"
+        if isinstance(exc, httpx.ProxyError):
+            return "无法通过代理连接 E-Hentai，请检查代理地址与运行状态"
+        if isinstance(exc, httpx.ConnectError):
+            return "无法连接到 E-Hentai，请检查网络或代理设置"
+        if isinstance(exc, (UnicodeEncodeError, ValueError, httpx.LocalProtocolError)):
+            return "请求参数或 E-Hentai Cookie 格式无效，请检查是否包含非法字符"
+        return "连接 E-Hentai 失败，请检查网络、代理或 Cookie 配置"
+
     def _request_html(self, url: str) -> str:
         self._wait_slot(is_api=False)
         client = self._client()
@@ -689,24 +702,14 @@ class EhentaiClient:
                 cookies=self._cookies_for_host(url),
                 headers={"Referer": f"{self.base_url}/"},
             )
-        except httpx.HTTPError as exc:
-            raise NhentaiApiError(502, "remote_unreachable", f"无法连接 E-Hentai：{exc}") from exc
+        except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+            raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
 
-        content_type = (response.headers.get("content-type") or "").lower()
-        if "exhentai.org" in url and (response.status_code == 403 or "image/gif" in content_type or len(response.content) < 200):
-            raise NhentaiApiError(
-                401,
-                "unauthorized",
-                "ExHentai 返回受限页面（Sad Panda）。请检查 ipb_member_id、ipb_pass_hash 与 igneous Cookie。",
-            )
         if response.status_code == 404:
             raise NhentaiApiError(404, "not_found", "E-Hentai 作品不存在或已被移除")
         if response.status_code == 429:
             self._set_cooldown(180)
             raise NhentaiApiError(429, "rate_limited", "E-Hentai 请求过于频繁，请稍后重试", 180)
-        if response.status_code >= 400:
-            raise NhentaiApiError(response.status_code, "remote_error", f"E-Hentai 返回 HTTP {response.status_code}")
-
         text = response.text
         ban_match = IP_BAN_RE.search(text)
         if ban_match:
@@ -718,6 +721,20 @@ class EhentaiClient:
                 f"当前 IP 被 E-Hentai 临时限流，请约 {cooldown} 秒后重试",
                 cooldown,
             )
+        content_type = (response.headers.get("content-type") or "").lower()
+        if urllib.parse.urlparse(url).hostname == "exhentai.org" and (
+            response.status_code == 403
+            or "image/gif" in content_type
+            or (response.status_code == 200 and len(response.content) < 200)
+        ):
+            raise NhentaiApiError(
+                403,
+                "remote_unauthorized",
+                "ExHentai 返回受限页面（Sad Panda）。请检查 ipb_member_id、ipb_pass_hash 与 igneous Cookie。",
+            )
+        if response.status_code >= 400:
+            raise NhentaiApiError(response.status_code, "remote_error", f"E-Hentai 返回 HTTP {response.status_code}")
+
         if "Key missing, or incorrect key provided." in text or "Gallery not available" in text:
             raise NhentaiApiError(404, "not_found", "E-Hentai 作品链接 Token 无效或作品不可用")
         return text
@@ -750,8 +767,8 @@ class EhentaiClient:
                     },
                     headers={"Content-Type": "application/json"},
                 )
-            except httpx.HTTPError as exc:
-                raise NhentaiApiError(502, "remote_unreachable", f"无法连接 E-Hentai API：{exc}") from exc
+            except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+                raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
             if response.status_code == 429 or response.status_code == 403:
                 self._set_cooldown(180)
                 raise NhentaiApiError(429, "rate_limited", "E-Hentai API 触发频率限制，请稍后再试", 180)
@@ -947,8 +964,8 @@ class EhentaiClient:
         client = self._client()
         try:
             response = client.get(url, cookies=self._cookies_for_host(url), headers={"Referer": f"{self.base_url}/"})
-        except httpx.HTTPError as exc:
-            raise NhentaiApiError(502, "remote_unreachable", f"无法读取 E-Hentai 缩略图：{exc}") from exc
+        except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+            raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
         if response.status_code >= 400:
             raise NhentaiApiError(response.status_code, "remote_error", f"缩略图返回 HTTP {response.status_code}")
         data = response.content
@@ -976,8 +993,8 @@ class EhentaiClient:
                 headers={"Referer": referer},
             )
             response = client.send(req, stream=True)
-        except httpx.HTTPError as exc:
-            raise NhentaiApiError(502, "remote_unreachable", f"无法读取 E-Hentai 图片：{exc}") from exc
+        except (httpx.HTTPError, UnicodeEncodeError, ValueError) as exc:
+            raise NhentaiApiError(502, "remote_unreachable", self._safe_transport_error(exc)) from exc
         if response.status_code >= 400:
             status = response.status_code
             response.close()
@@ -1001,6 +1018,10 @@ class EhentaiClient:
             html = self._request_html(f"{self.base_url}/?inline_set=dm_l")
             parsed = parse_ehentai_list_html(html)
             count = len(parsed["galleries"])
+            if not count and not re.search(
+                r"""(?:class|id)\s*=\s*["'][^"']*\b(?:itg|gltc|searchbox)\b|No hits found""", html, re.I
+            ):
+                raise NhentaiApiError(502, "invalid_index", "无法识别 E-Hentai 首页内容")
             limits: dict[str, int] | None = None
             if self.has_cookies:
                 try:
@@ -1032,5 +1053,5 @@ class EhentaiClient:
                 "host": host,
                 "gallery_count": 0,
                 "image_limits": None,
-                "message": str(exc),
+                "message": self._safe_transport_error(exc),
             }

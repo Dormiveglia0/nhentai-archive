@@ -26,10 +26,15 @@ function parseEhentaiTarget(value: string): { gid: number; token: string } | nul
   return null;
 }
 
+function galleryKey(item: Pick<GallerySummary, "remote" | "gallery_id">): string {
+  return `${item.remote}:${item.gallery_id}`;
+}
+
 export function useDiscoverState(
   initialSource: RemoteSource | undefined,
   initialTag: RemoteTag | undefined,
   perPage: number,
+  active = true,
 ) {
   const restored = useMemo(readDiscoverState, []);
   const [remoteSource, setRemoteSourceState] = useState<RemoteSource>(() => initialSource ?? restored.remoteSource);
@@ -54,6 +59,8 @@ export function useDiscoverState(
   const [popularBySource, setPopularBySource] = useState<Partial<Record<RemoteSource, GallerySummary[]>>>({});
   const [popularLoading, setPopularLoading] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [importingKeys, setImportingKeys] = useState<Set<string>>(() => new Set());
+  const [queuedKeys, setQueuedKeys] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -70,6 +77,10 @@ export function useDiscoverState(
   const restoreScrollRef = useRef(restored.scrollY);
   const initialTagSeenRef = useRef(initialTagKey);
   const feedRequestRef = useRef(0);
+  const randomRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+  const activeSourceRef = useRef(remoteSource);
+  activeSourceRef.current = remoteSource;
 
   const filterKey = useMemo(
     () => discoverFilterKey({
@@ -112,6 +123,14 @@ export function useDiscoverState(
         });
         if (feedRequestRef.current !== request) return;
         setItems(payload.result);
+        setQueuedKeys((prev) => {
+          if (!prev.size) return prev;
+          const imported = new Set(payload.result.filter((item) => item.imported).map(galleryKey));
+          if (!imported.size) return prev;
+          const next = new Set(prev);
+          imported.forEach((k) => next.delete(k));
+          return next.size === prev.size ? prev : next;
+        });
         setTotal(typeof payload.total === "number" ? payload.total : null);
         setTotalApprox(Boolean(payload.total_approx));
         setTotalPages(1);
@@ -166,7 +185,7 @@ export function useDiscoverState(
   }, [activeQuery, kind, language, minRating, perPage, remoteSource, selectedTags, sort, unimportedOnly]);
 
   useEffect(() => {
-    if (perPage < 1) return;
+    if (!active || perPage < 1) return;
     const previousKey = lastFilterKeyRef.current;
     const filterChanged = previousKey !== null && previousKey !== filterKey;
     const historyEntry = historyPageRef.current;
@@ -185,10 +204,30 @@ export function useDiscoverState(
     }
     void loadFeed(nextPage, { cursor: nextCursor, cursorDir: nextCursorDir });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey, loadFeed, perPage]);
+  }, [active, filterKey, loadFeed, perPage]);
 
-  useEffect(() => () => {
-    feedRequestRef.current += 1;
+  useEffect(() => {
+    mountedRef.current = true;
+    const refreshRuntime = () => {
+      void api.ehentaiRuntime()
+        .then((runtime) => {
+          if (mountedRef.current && runtime.host) setEhHost(runtime.host);
+        })
+        .catch(() => undefined);
+    };
+    const handleSettingsChanged = () => {
+      setPopularBySource({});
+      setQueuedKeys(new Set());
+      refreshRuntime();
+    };
+    refreshRuntime();
+    window.addEventListener("nh-settings-changed", handleSettingsChanged);
+    return () => {
+      mountedRef.current = false;
+      feedRequestRef.current += 1;
+      randomRequestRef.current += 1;
+      window.removeEventListener("nh-settings-changed", handleSettingsChanged);
+    };
   }, []);
 
   useEffect(() => {
@@ -245,6 +284,7 @@ export function useDiscoverState(
   }, [filterKey, loadFeed]);
 
   useEffect(() => {
+    if (!active) return;
     persistDiscoverState(currentDiscoverState({
       remoteSource,
       surface: SURFACE,
@@ -260,7 +300,7 @@ export function useDiscoverState(
       ehCursor,
       ehCursorDir,
     }), true);
-  }, [ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
+  }, [active, ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
 
   useEffect(() => {
     let timer = 0;
@@ -323,7 +363,7 @@ export function useDiscoverState(
   const popularItems = popularBySource[remoteSource] ?? [];
   const showPopular = !activeQuery && !selectedTags.length && page === 1 && !ehCursor && kind === "all" && language === "all" && minRating === 0;
   useEffect(() => {
-    if (!showPopular || popularItems.length) {
+    if (!active || !showPopular || popularItems.length) {
       setPopularLoading(false);
       return;
     }
@@ -345,7 +385,7 @@ export function useDiscoverState(
     return () => {
       cancelled = true;
     };
-  }, [showPopular, popularItems.length, remoteSource]);
+  }, [active, showPopular, popularItems.length, remoteSource]);
 
   function setRemoteSource(nextSource: RemoteSource) {
     if (nextSource === remoteSource) return;
@@ -389,20 +429,29 @@ export function useDiscoverState(
   }
 
   async function openRandom() {
+    const requestId = ++randomRequestRef.current;
+    const requestedSource = remoteSource;
+    const returnTo = serializeDiscoverHash(snapshot()).replace(/^#/, "");
     setLoading(true);
     setError(null);
     try {
-      if (remoteSource === "ehentai") {
+      if (requestedSource === "ehentai") {
         const detail = await api.ehentaiRandom();
-        navigate({ name: "gallery", galleryId: detail.gallery_id, remote: "ehentai", token: detail.remote_token });
+        if (!mountedRef.current || randomRequestRef.current !== requestId || activeSourceRef.current !== requestedSource) return;
+        navigate({ name: "gallery", galleryId: detail.gallery_id, remote: "ehentai", token: detail.remote_token, returnTo });
       } else {
         const detail = await api.random();
-        navigate({ name: "gallery", galleryId: detail.gallery_id, remote: "nhentai" });
+        if (!mountedRef.current || randomRequestRef.current !== requestId || activeSourceRef.current !== requestedSource) return;
+        navigate({ name: "gallery", galleryId: detail.gallery_id, remote: "nhentai", returnTo });
       }
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : String(exception));
+      if (mountedRef.current && randomRequestRef.current === requestId) {
+        setError(exception instanceof Error ? exception.message : String(exception));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && randomRequestRef.current === requestId) {
+        setLoading(false);
+      }
     }
   }
 
@@ -440,25 +489,42 @@ export function useDiscoverState(
     setSubmittedQuery("");
   }
 
-  async function enqueueGalleryId(galleryId: number) {
-    setLoading(true);
+  const isImporting = useCallback((item: GallerySummary) => importingKeys.has(galleryKey(item)), [importingKeys]);
+  const isQueued = useCallback((item: GallerySummary) => queuedKeys.has(galleryKey(item)), [queuedKeys]);
+
+  async function enqueueGallery(item: GallerySummary) {
+    const key = galleryKey(item);
+    if (importingKeys.has(key) || queuedKeys.has(key)) return;
     setError(null);
+    if (item.remote === "ehentai" && !item.remote_token) {
+      setError(`EH #${item.gallery_id} 缺少访问凭证（token），无法加入下载队列。`);
+      return;
+    }
+    setImportingKeys((prev) => new Set(prev).add(key));
     try {
-      const ehItem = remoteSource === "ehentai"
-        ? items.find((item) => item.gallery_id === galleryId && item.remote === "ehentai")
-          ?? popularItems.find((item) => item.gallery_id === galleryId && item.remote === "ehentai")
-        : null;
-      if (ehItem?.remote_token) {
-        const job = await api.importEhentaiGallery(galleryId, ehItem.remote_token);
-        setNotice(`EH #${galleryId} 已加入下载队列（任务 #${job.id}），完成后自动迁入默认媒体库。`);
+      if (item.remote === "ehentai" && item.remote_token) {
+        const job = await api.importEhentaiGallery(item.gallery_id, item.remote_token);
+        if (!mountedRef.current) return;
+        setQueuedKeys((prev) => new Set(prev).add(key));
+        setNotice(`EH #${item.gallery_id} 已加入下载队列（任务 #${job.id}），完成后自动迁入默认媒体库。`);
       } else {
-        await api.importGallery(galleryId);
-        setNotice(`Gallery ${galleryId} 已加入真实导入队列。`);
+        await api.importGallery(item.gallery_id);
+        if (!mountedRef.current) return;
+        setQueuedKeys((prev) => new Set(prev).add(key));
+        setNotice(`Gallery ${item.gallery_id} 已加入真实导入队列。`);
       }
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : String(exception));
+      if (mountedRef.current) {
+        setError(exception instanceof Error ? exception.message : String(exception));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setImportingKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
     }
   }
 
@@ -483,6 +549,7 @@ export function useDiscoverState(
     const current = snapshot();
     persistDiscoverState(current, false);
     currentPageRef.current = boundedPage;
+    setPage(boundedPage);
     persistDiscoverState({ ...current, page: boundedPage, scrollY: 0 }, true, "push");
     scrollDiscoverFeedToTop();
     void loadFeed(boundedPage).then(scrollDiscoverFeedToTop);
@@ -507,6 +574,7 @@ export function useDiscoverState(
       return;
     }
     currentPageRef.current = nextPage;
+    setPage(nextPage);
     setEhCursor(cursor);
     setEhCursorDir(cursorDir);
     persistDiscoverState(
@@ -516,6 +584,10 @@ export function useDiscoverState(
     );
     scrollDiscoverFeedToTop();
     void loadFeed(nextPage, { cursor, cursorDir }).then(scrollDiscoverFeedToTop);
+  }
+
+  function currentHash() {
+    return serializeDiscoverHash(snapshot());
   }
 
   function snapshot(): PersistedDiscoverState {
@@ -563,8 +635,11 @@ export function useDiscoverState(
     popularItems,
     openDetail,
     detailHref,
+    currentHash,
     openRandom,
-    enqueueGalleryId,
+    enqueueGallery,
+    isImporting,
+    isQueued,
     submitToolbar,
     clearQuery,
     pickTag,

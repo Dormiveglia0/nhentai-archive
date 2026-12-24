@@ -238,16 +238,31 @@ CREATE INDEX IF NOT EXISTS idx_ehentai_reading_sessions_gid ON ehentai_reading_s
 CREATE VIEW IF NOT EXISTS reading_session_events AS
 SELECT
   'local' AS source, id, client_key, work_id, NULL AS remote_gallery_id,
+  NULL AS remote_token,
   NULL AS remote_title, NULL AS remote_title_japanese, NULL AS remote_pretty_title,
-  started_at, updated_at, ended_at, duration_seconds, last_page_index
-FROM reading_sessions
+  started_at, updated_at, ended_at, duration_seconds, last_page_index,
+  (SELECT w.page_count FROM works w WHERE w.id = s.work_id) AS page_count
+FROM reading_sessions s
 UNION ALL
 SELECT
   'remote' AS source, r.id, r.client_key, w.id AS work_id, r.gallery_id AS remote_gallery_id,
+  NULL AS remote_token,
   r.title AS remote_title, r.title_japanese AS remote_title_japanese, r.pretty_title AS remote_pretty_title,
-  r.started_at, r.updated_at, r.ended_at, r.duration_seconds, r.last_page_index
+  r.started_at, r.updated_at, r.ended_at, r.duration_seconds, r.last_page_index, r.page_count
 FROM remote_reading_sessions r
-LEFT JOIN works w ON w.remote_gallery_id = r.gallery_id;
+LEFT JOIN works w ON w.remote_gallery_id = r.gallery_id
+UNION ALL
+SELECT
+  'ehentai', e.id, e.client_key, w.id, e.gid,
+  e.token,
+  COALESCE(NULLIF(e.title, ''), json_extract(g.payload_json, '$.title')),
+  COALESCE(e.title_japanese, json_extract(g.payload_json, '$.title_jpn')), e.pretty_title,
+  e.started_at, e.updated_at, e.ended_at, e.duration_seconds, e.last_page_index,
+  COALESCE(NULLIF(w.page_count, 0), NULLIF(e.page_count, 0),
+           CAST(json_extract(g.payload_json, '$.filecount') AS INTEGER), 0)
+FROM ehentai_reading_sessions e
+LEFT JOIN works w ON w.ehentai_gid = e.gid
+LEFT JOIN ehentai_galleries g ON g.gid = e.gid AND json_valid(g.payload_json);
 
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

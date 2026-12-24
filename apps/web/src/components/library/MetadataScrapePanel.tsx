@@ -9,7 +9,7 @@ import "./MetadataScrapePanel.css";
 type Props = { workId: number; itemId?: number; title: string; blurCovers: boolean; onApplied: () => void; onClose: () => void; embedded?: boolean; showBridge?: boolean; autoSearch?: boolean; bind?: boolean; onBusyChange?: (busy: boolean) => void; initialPreview?: MetadataRefreshPreview["result"][number] };
 
 export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onApplied, onClose, embedded = false, showBridge = !embedded, autoSearch = false, bind, onBusyChange, initialPreview }: Props) {
-  const [provider, setProvider] = useState<RemoteSource>("nhentai");
+  const [provider, setProvider] = useState<RemoteSource>(() => initialPreview?.match?.remote === "ehentai" ? "ehentai" : "nhentai");
   const [query, setQuery] = useState(title);
   const [preview, setPreview] = useState<MetadataRefreshPreview["result"][number] | null>(initialPreview ?? null);
   const [chosen, setChosen] = useState<MetadataRefreshMatch | null>(initialPreview?.match ?? null);
@@ -18,6 +18,7 @@ export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onAppli
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [bridgeRevision, setBridgeRevision] = useState(0);
   const revision = useRef(0);
   const busyCallback = useRef(onBusyChange);
   busyCallback.current = onBusyChange;
@@ -76,6 +77,7 @@ export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onAppli
       const row = result.result[0];
       if (row?.status !== "updated") throw new Error(row?.reason || "更新失败，请重新搜索");
       setNotice(chosen.remote === "ehentai" ? "E-Hentai 元数据已更新" : "元数据已更新");
+      setBridgeRevision((value) => value + 1);
       setPreview(null); setChosen(null); onApplied();
     } catch (exception) {
       if (current === revision.current) setError(exception instanceof Error ? exception.message : String(exception));
@@ -169,7 +171,7 @@ export function MetadataScrapePanel({ workId, itemId, title, blurCovers, onAppli
         </section> : null}
       </div> : <div className="folio-scrape-empty" role="status"><SearchX size={25} /><div><strong>没有匹配的作品</strong><p>{preview.reason || (isEh ? "尝试缩短标题、调整关键词，或直接粘贴 E-Hentai 作品链接。" : "尝试缩短标题、调整关键词，或直接输入远端 ID。")}</p></div></div>}
     </> : null}
-    {showBridge && !isEh ? <ReaderBridgeControl key={notice} workId={workId} /> : null}
+    {showBridge && !isEh ? <ReaderBridgeControl key={bridgeRevision} workId={workId} /> : null}
   </>;
   return embedded ? <section className="folio-scrape folio-scrape-embedded" aria-busy={busy}>{content}</section> : createPortal(<dialog ref={dialog} className="folio-scrape" aria-label="刮削元数据" aria-busy={busy}>{content}</dialog>, document.querySelector(".folio") ?? document.body);
 }

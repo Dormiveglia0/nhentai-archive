@@ -26,7 +26,9 @@ type Props = {
   blurCovers: boolean;
   onOpen: (item: GallerySummary) => void;
   hrefFor: (item: GallerySummary) => string;
-  onImport: (id: number) => void;
+  onImport: (item: GallerySummary) => void;
+  isImporting?: (item: GallerySummary) => boolean;
+  isQueued?: (item: GallerySummary) => boolean;
   onPickTag: (tag: TagFilter) => void;
   onPage: (page: number) => void;
   onEhCursor: (action: "first" | "prev" | "next") => void;
@@ -77,7 +79,9 @@ export function DiscoverFeed(props: Props) {
                   blurCovers={props.blurCovers}
                   onOpen={() => props.onOpen(item)}
                   href={props.hrefFor(item)}
-                  onImport={() => props.onImport(item.gallery_id)}
+                  onImport={() => props.onImport(item)}
+                  importing={props.isImporting?.(item)}
+                  queued={props.isQueued?.(item)}
                   onPickTag={props.onPickTag}
                 />
               </StaggerItem>

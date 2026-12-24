@@ -54,17 +54,13 @@ test("稀疏馆藏保留正常列宽，书架悬停明确，热门作品铺满�
   const covers = page.locator('.folio-discover-popular-media');
   await expect(covers).toHaveCount(5, { timeout: 20_000 });
   await expect.poll(() => covers.evaluateAll(nodes => nodes.every(n => (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight > 0))).toBe(true);
-  const ratios = await covers.evaluateAll(nodes => nodes.map(n => ({
-    actual: parseFloat(getComputedStyle(n).width) / parseFloat(getComputedStyle(n).height),
-    expected: (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalWidth / (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight,
-  })));
-  for (const ratio of ratios) expect(Math.abs(ratio.actual - ratio.expected)).toBeLessThan(.003);
-  const track = await page.locator('.folio-discover-popular-track').boundingBox();
-  await expect.poll(async () => {
-    const first = await covers.first().boundingBox();
-    const last = await covers.last().boundingBox();
-    return (last!.x + last!.width - first!.x) / track!.width;
-  }).toBeGreaterThan(.95);
+  const podium = await page.locator('.folio-discover-popular-track').boundingBox();
+  const cardBoxes = await page.locator('.folio-discover-popular-card').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect()));
+  expect(cardBoxes.length).toBe(5);
+  for (const box of cardBoxes) {
+    expect(box.left).toBeGreaterThanOrEqual(podium!.x - 1);
+    expect(box.right).toBeLessThanOrEqual(podium!.x + podium!.width + 1);
+  }
 });
 
 

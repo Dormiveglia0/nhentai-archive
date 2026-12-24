@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import io
+import sqlite3
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
+from app.api.shared import remote
 from app.config import Settings
 from app.database import Database
 from app.main import create_app
@@ -511,15 +515,27 @@ def test_ehentai_direct_download_packs_cbz_migrates_and_cleans_tmp(tmp_path: Pat
         {"remote": "ehentai", "gallery_id": 3008888, "remote_token": "fedcba9876"},
     )
 
+    attempts = []
+
+    def interrupted_stream():
+        yield b"partial"
+        raise httpx.ReadError("connection dropped")
+
     def fake_open_page(_gid, _tok, page_idx, retry=0):
+        attempts.append((page_idx, retry))
+        if page_idx == 1 and retry == 0:
+            return "image/jpeg", None, interrupted_stream()
+        if page_idx == 1 and retry == 1:
+            return "image/jpeg", None, iter([b"<html>error</html>"])
         body = _make_sample_png_bytes((page_idx * 80, 90, 120))
-        return "image/png", str(len(body)), iter([body])
+        return "image/jpeg", str(len(body)), iter([body])
 
     with patch.object(eh_client, "gallery_metadata", return_value=meta), patch.object(
         eh_client, "open_page_image", side_effect=fake_open_page
-    ):
+    ), patch("app.services.ehentai_import_service.time.sleep"):
         importer._run_direct_import(job["id"])
 
+    assert attempts == [(1, 0), (1, 1), (1, 2), (2, 0)]
     finished = jobs.get(job["id"])
     assert finished["status"] == "completed", finished["error"]
     work = db.fetchone("SELECT * FROM works WHERE ehentai_gid = 3008888")
@@ -528,5 +544,211 @@ def test_ehentai_direct_download_packs_cbz_migrates_and_cleans_tmp(tmp_path: Pat
     cbz_files = [p for p in settings.library_dir.glob("*.cbz") if "[eh-3008888].cbz" in p.name]
     assert len(cbz_files) == 1
     with zipfile.ZipFile(cbz_files[0]) as zf:
-        assert "ComicInfo.xml" in zf.namelist()
+        assert {"ComicInfo.xml", "0001.png", "0002.png"} <= set(zf.namelist())
     assert list(settings.tmp_dir.glob("eh-direct-*")) == []
+
+
+@pytest.mark.parametrize("code,status", [("unauthorized", 403), ("remote_unauthorized", 403), ("remote_error", 502)])
+def test_remote_401_does_not_request_local_login(code, status):
+    def fail():
+        raise NhentaiApiError(401, code, "remote")
+
+    with pytest.raises(HTTPException) as error:
+        remote(fail)
+    assert error.value.status_code == status
+    assert not error.value.headers
+
+
+@pytest.mark.parametrize("status,body,expected,code", [
+    (200, "Sad Panda", 403, "remote_unauthorized"),
+    (404, "missing", 404, "not_found"),
+    (429, "slow down", 429, "rate_limited"),
+    (403, "Your IP address has been temporarily banned", 429, "rate_limited"),
+])
+def test_exhentai_short_response_classification(status, body, expected, code):
+    client = EhentaiClient("test-ua")
+    with patch.object(client, "_client") as transport:
+        transport.return_value.get.return_value = httpx.Response(status, text=body)
+        with pytest.raises(NhentaiApiError) as error:
+            client._request_html("https://exhentai.org/")
+    assert (error.value.status_code, error.value.code) == (expected, code)
+
+
+@pytest.mark.parametrize("html,ok", [("", False), ("<html>blocked</html>", False), ('<table class="itg gltc"></table>', True)])
+def test_verify_requires_recognizable_index(html, ok):
+    client = EhentaiClient("test-ua")
+    with patch.object(client, "_request_html", return_value=html):
+        assert client.verify()["ok"] is ok
+
+
+def test_rejected_settings_patch_is_atomic_and_cookie_change_invalidates_verify(tmp_path):
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    svc = SettingsService(db, settings, NhentaiClient(settings.nhentai_base_url, "test-ua"))
+    svc.patch({"ehentai": {"igneous": "old"}})
+    db.execute("INSERT INTO settings(key, value) VALUES ('ehentai.last_verify', ?)", ('{"ok":true}',))
+    before = db.fetchall("SELECT * FROM settings ORDER BY key")
+    payload = {"nhentai_api_key": "new", "ehentai": {"igneous": "new"}}
+    with pytest.raises(ValueError):
+        svc.patch({**payload, "ehentai": {"igneous": "new", "proxy_url": "ftp://invalid"}})
+    with pytest.raises(ValueError):
+        svc.patch({**payload, "downloads": {"default_library_id": -1}})
+    with patch("importlib.util.find_spec", return_value=None), pytest.raises(ValueError, match="SOCKS"):
+        svc.patch({"ehentai": {"proxy_url": "socks5://localhost:1080"}})
+    assert db.fetchall("SELECT * FROM settings ORDER BY key") == before
+
+    db.execute("""CREATE TRIGGER reject_credential BEFORE UPDATE ON settings
+                  WHEN NEW.key = 'ehentai.igneous' BEGIN SELECT RAISE(ABORT, 'failed'); END""")
+    with pytest.raises(sqlite3.IntegrityError):
+        svc.patch(payload)
+    assert db.fetchall("SELECT * FROM settings ORDER BY key") == before
+    db.execute("DROP TRIGGER reject_credential")
+    assert svc.patch(payload)["ehentai"]["last_verify"] is None
+
+
+def test_ehentai_statistics_distinguish_sources_and_follow_library_binding(tmp_path):
+    db = Database(_make_settings(tmp_path).database_path)
+    db.init_schema()
+    meta = _sample_gdata()
+    EhentaiDiscoverService(db, EhentaiClient("test-ua")).cache_gallery(meta)
+    db.execute("""INSERT INTO ehentai_reading_sessions(client_key, gid, token, title, duration_seconds)
+                  VALUES ('eh', ?, ?, '', 45)""", (meta["gid"], meta["token"]))
+    db.execute("""INSERT INTO remote_reading_sessions(client_key, gallery_id, title, duration_seconds)
+                  VALUES ('nh', ?, 'Other', 10)""", (meta["gid"],))
+    db.init_schema()
+    library = LibraryService(db)
+    stats = library.statistics()
+    assert stats["overview"]["works_read"] == 2
+    assert stats["overview"]["total_seconds"] == 55
+    assert [(r["source"], r["title"]) for r in stats["top_by_time"]] == [
+        ("ehentai", meta["title"]), ("remote", "Other")
+    ]
+    assert db.fetchone("SELECT page_count FROM reading_session_events WHERE source = 'ehentai'")["page_count"] == 24
+
+    work_id = db.execute("""INSERT INTO works(title, source, ehentai_gid, ehentai_token)
+                            VALUES ('Bound', 'local', ?, ?)""", (meta["gid"], meta["token"])).lastrowid
+    for work in (library.work(work_id), library.search()["result"][0]):
+        assert (work["ehentai_gid"], work["ehentai_token"]) == (meta["gid"], meta["token"])
+    assert library.statistics()["top_by_time"][0]["work_id"] == work_id
+
+
+def test_ehentai_verify_sanitizes_malformed_cookie_transport_error():
+    """Malformed cookies must never leak plaintext credentials into verify messages."""
+    client = EhentaiClient("test-ua")
+    secret_cookie = "super_secret_hash_value\nmalformed"
+    client.configure(
+        use_exhentai=False,
+        ipb_member_id="123456",
+        ipb_pass_hash=secret_cookie,
+        igneous=None,
+        proxy_url=None,
+    )
+    result = client.verify()
+    assert result["ok"] is False
+    assert secret_cookie not in result["message"]
+    assert "super_secret_hash_value" not in result["message"]
+
+
+def test_settings_patch_rejects_malformed_cookie_values(tmp_path):
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    service = SettingsService(
+        db,
+        settings,
+        NhentaiClient(settings.nhentai_base_url, "test-ua"),
+        ehentai_client=EhentaiClient("test-ua"),
+    )
+
+    with pytest.raises(ValueError, match="非法字符"):
+        service.patch({"ehentai": {"ipb_pass_hash": "bad value\nwith newline"}})
+    assert db.fetchone("SELECT value FROM settings WHERE key = 'ehentai.ipb_pass_hash'") is None
+
+
+def test_verify_ehentai_does_not_overwrite_newer_config_revision(tmp_path):
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    eh_client = EhentaiClient("test-ua")
+    service = SettingsService(
+        db,
+        settings,
+        NhentaiClient(settings.nhentai_base_url, "test-ua"),
+        ehentai_client=eh_client,
+    )
+
+    def racing_verify():
+        # Simulate user saving new ExHentai config while verify() is in-flight
+        service.patch({"ehentai": {"use_exhentai": True}})
+        return {
+            "ok": True,
+            "status_code": 200,
+            "host": "e-hentai.org",
+            "gallery_count": 25,
+            "image_limits": None,
+            "message": "stale ok",
+        }
+
+    eh_client.verify = racing_verify  # type: ignore[method-assign]
+    service.verify_ehentai()
+    assert service.get()["ehentai"]["last_verify"] is None
+
+
+def test_ehentai_import_retry_rejects_when_active_job_or_bound_work_exists(tmp_path):
+    from app.services.archive_service import ArchiveService
+    from app.services.dictionary_service import DictionaryService
+    from app.services.ehentai_import_service import EhentaiImportService
+    from app.services.job_service import JobService
+
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    nh_client = NhentaiClient("https://nhentai.net", "test-ua")
+    eh_client = EhentaiClient("test-ua")
+    archive = ArchiveService(db, settings)
+    jobs = JobService(db)
+    dictionary = DictionaryService(db, nh_client)
+    eh_discover = EhentaiDiscoverService(db, eh_client)
+    importer = EhentaiImportService(settings, eh_client, eh_discover, jobs, archive, dictionary)
+
+    failed = jobs.create(
+        "ehentai_import",
+        {"remote": "ehentai", "gallery_id": 555001, "remote_token": "abcdef1234", "library_id": 1},
+    )
+    jobs.fail(failed["id"], "network error")
+
+    active = jobs.create(
+        "ehentai_import",
+        {"remote": "ehentai", "gallery_id": 555001, "remote_token": "abcdef1234", "library_id": 1},
+    )
+    with pytest.raises(ValueError, match="进行中"):
+        importer.retry_job(failed["id"])
+
+    jobs.fail(active["id"], "cancelled")
+    db.execute(
+        "INSERT INTO works (title, source, page_count, ehentai_gid, ehentai_token) VALUES (?, 'ehentai_import', 10, ?, ?)",
+        ("Existing EH Work", 555001, "abcdef1234"),
+    )
+    with pytest.raises(ValueError, match="已在本地库"):
+        importer.retry_job(failed["id"])
+
+
+def test_reading_statistics_exposes_ehentai_remote_token(tmp_path):
+    settings = _make_settings(tmp_path)
+    db = Database(settings.database_path)
+    db.init_schema()
+    library = LibraryService(db)
+
+    db.execute(
+        """
+        INSERT INTO ehentai_reading_sessions (client_key, gid, token, title, page_count, duration_seconds, last_page_index)
+        VALUES ('eh-stat-1', 777888, 'a1b2c3d4e5', 'Unbound EH Work', 24, 180, 12)
+        """
+    )
+    stats = library.statistics(days=30)
+    assert stats["top_by_time"][0]["source"] == "ehentai"
+    assert stats["top_by_time"][0]["remote_gallery_id"] == 777888
+    assert stats["top_by_time"][0]["remote_token"] == "a1b2c3d4e5"
+    assert stats["recent_sessions"][0]["source"] == "ehentai"
+    assert stats["recent_sessions"][0]["remote_token"] == "a1b2c3d4e5"

@@ -119,7 +119,7 @@ export function tagSearchHref(tag: {
   }
   const query = tag.name || tag.slug || tag.display;
   const params = new URLSearchParams();
-  if (source === "ehentai") params.set("source", "ehentai");
+  if (source) params.set("source", source);
   if (query) params.set("q", query);
   return `#discover${params.size ? `?${params.toString()}` : ""}`;
 }
@@ -159,7 +159,7 @@ export function libraryTagKey(tag: { id?: number | null; key?: string; type?: st
 
 function discoverPageQuery(source: RemoteSource | undefined, tag?: RemoteTag & { excluded?: boolean }) {
   const query = new URLSearchParams();
-  if (source === "ehentai") query.set("source", "ehentai");
+  if (source) query.set("source", source);
   if (tag) {
     query.set("tag_id", String(tag.id));
     if (tag.type) query.set("tag_type", tag.type);

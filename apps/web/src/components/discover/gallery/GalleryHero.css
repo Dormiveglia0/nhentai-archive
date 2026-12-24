@@ -88,22 +88,6 @@
   font-size: 13px;
 }
 
-.folio-gallery-cover-scan {
-  height: 2px;
-  display: block;
-  background: linear-gradient(90deg, transparent, var(--atelier-accent) 20% 80%, transparent);
-  box-shadow: 0 0 14px var(--atelier-accent-glow);
-  position: absolute;
-  z-index: 3;
-  right: 8px;
-  left: 8px;
-  top: 10%;
-  opacity: 0;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: folio-gallery-cover-scan 5.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  }
-}
-
 .folio-gallery-cover-register {
   position: absolute;
   z-index: 2;
@@ -271,27 +255,44 @@
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, transform 200ms var(--atelier-ease-spring), box-shadow 220ms ease;
 }
 
 .folio-gallery-read-actions > .is-primary {
   border-color: var(--atelier-accent);
   background: var(--atelier-accent);
-  color: #fff;
+  color: var(--atelier-on-accent);
   box-shadow: 0 8px 24px var(--atelier-accent-soft);
 }
 
 .folio-gallery-actions button.folio-work-delete-trigger {
-  border-color: color-mix(in oklab, var(--atelier-accent) 52%, transparent);
+  border-color: color-mix(in oklab, var(--atelier-accent) 44%, var(--atelier-border));
   color: var(--atelier-accent);
 }
 
 :is(.folio-gallery-read-actions, .folio-gallery-manage-actions) > :is(button, a):hover:not(:disabled) {
+  border-color: var(--atelier-border-strong);
+  background: var(--atelier-surface-elevated);
+  color: var(--folio-ink);
+  transform: translateY(-1px);
+  box-shadow: var(--atelier-shadow-sm);
+}
+
+.folio-gallery-read-actions > .is-primary:hover:not(:disabled) {
   border-color: var(--atelier-accent-strong);
   background: var(--atelier-accent-strong);
-  color: #fff;
+  color: var(--atelier-on-accent);
   transform: translateY(-2px);
   box-shadow: 0 10px 24px var(--atelier-accent-glow);
+}
+
+.folio-gallery-actions button.folio-work-delete-trigger:hover:not(:disabled) {
+  border-color: var(--atelier-accent-strong);
+  background: var(--atelier-accent-strong);
+  color: var(--atelier-on-accent);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px var(--atelier-accent-glow);
 }
 
 .folio-gallery-actions button:disabled {
@@ -305,12 +306,6 @@
 @keyframes folio-gallery-atmosphere {
   0% { transform: scale(1.16) translate3d(0, 0, 0); }
   100% { transform: scale(1.24) translate3d(-2%, 2%, 0); }
-}
-
-@keyframes folio-gallery-cover-scan {
-  0%, 18%, 74%, 100% { opacity: 0; transform: translateY(0); }
-  26% { opacity: 0.9; }
-  62% { opacity: 0.4; transform: translateY(280px); }
 }
 
 @keyframes folio-gallery-spin {

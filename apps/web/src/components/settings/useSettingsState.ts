@@ -4,9 +4,14 @@ import { api, type SettingsSummary } from "../../lib/api";
 import { SETTINGS_SECTIONS, type SettingsSection } from "../folio/config";
 
 function sectionFromLocation() {
-  const selected = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("section");
+  const hash = window.location.hash;
+  if (!hash.startsWith("#settings")) return undefined;
+  const selected = new URLSearchParams(hash.split("?")[1] ?? "").get("section");
+  if (!selected) return "connection" as SettingsSection;
   return SETTINGS_SECTIONS.find(item => item.id === selected)?.id;
 }
+
+export type SettingsOpState = "idle" | "loading" | "saving" | "verifying" | "clearing";
 
 export function useSettingsState(
   onBlurCoversChange: (value: boolean) => void,
@@ -26,6 +31,7 @@ export function useSettingsState(
   const [ehPassHash, setEhPassHash] = useState("");
   const [ehIgneous, setEhIgneous] = useState("");
   const [ehProxyUrl, setEhProxyUrl] = useState("");
+  const [ehClearProxy, setEhClearProxy] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
@@ -39,7 +45,8 @@ export function useSettingsState(
   const [mtBatchLimit, setMtBatchLimit] = useState(20);
   const [exportDefaults, setExportDefaults] = useState({ write_comicinfo: true, keep_json: true, compress: true });
 
-  const [loading, setLoading] = useState(false);
+  const [opState, setOpState] = useState<SettingsOpState>("idle");
+  const loading = opState !== "idle";
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(false);
@@ -49,7 +56,9 @@ export function useSettingsState(
     const mt = payload.machine_translation;
     setSettings(payload);
     setEhUseExhentai(Boolean(payload.ehentai?.use_exhentai));
-    setEhProxyUrl(payload.ehentai?.proxy_url ?? "");
+    const savedProxy = payload.ehentai?.proxy_url ?? "";
+    setEhProxyUrl(savedProxy.includes("***") ? "" : savedProxy);
+    setEhClearProxy(false);
     setBlurDefault(payload.privacy.blur_covers_default);
     onBlurCoversChange(payload.privacy.blur_covers_default);
     setReaderMode(payload.reader.default_mode);
@@ -60,10 +69,14 @@ export function useSettingsState(
     setExportDefaults(payload.export.default_options);
   }, [onBlurCoversChange]);
 
-  const execute = useCallback(async <T,>(action: () => Promise<T>, onSuccess: (result: T) => void) => {
+  const execute = useCallback(async <T,>(
+    kind: Exclude<SettingsOpState, "idle">,
+    action: () => Promise<T>,
+    onSuccess: (result: T) => void,
+  ) => {
     const requestId = ++requestRef.current;
     if (mountedRef.current) {
-      setLoading(true);
+      setOpState(kind);
       setError(null);
       setMessage(null);
     }
@@ -75,12 +88,13 @@ export function useSettingsState(
       if (!mountedRef.current || requestId !== requestRef.current) return;
       setError(exc instanceof Error ? exc.message : String(exc));
     } finally {
-      if (mountedRef.current && requestId === requestRef.current) setLoading(false);
+      if (mountedRef.current && requestId === requestRef.current) setOpState("idle");
     }
   }, []);
 
   const load = useCallback(async () => {
     await execute(
+      "loading",
       () => api.settings(),
       (payload) => {
         hydrate(payload);
@@ -107,6 +121,7 @@ export function useSettingsState(
 
   const save = useCallback(async () => {
     const savedProxy = settings?.ehentai?.proxy_url ?? "";
+    const proxyMasked = savedProxy.includes("***");
     const nextProxy = ehProxyUrl.trim();
     const ehPatch: Record<string, unknown> = {
       use_exhentai: ehUseExhentai,
@@ -114,11 +129,16 @@ export function useSettingsState(
     if (ehMemberId.trim()) ehPatch.ipb_member_id = ehMemberId.trim();
     if (ehPassHash.trim()) ehPatch.ipb_pass_hash = ehPassHash.trim();
     if (ehIgneous.trim()) ehPatch.igneous = ehIgneous.trim();
-    if (nextProxy !== savedProxy) {
+    if (ehClearProxy) {
+      ehPatch.clear_proxy = true;
+    } else if (proxyMasked) {
+      if (nextProxy) ehPatch.proxy_url = nextProxy;
+    } else if (nextProxy !== savedProxy) {
       if (nextProxy) ehPatch.proxy_url = nextProxy;
       else ehPatch.clear_proxy = true;
     }
     await execute(
+      "saving",
       () => api.updateSettings({
         nhentai_api_key: apiKey.trim() || undefined,
         ehentai: ehPatch,
@@ -143,10 +163,11 @@ export function useSettingsState(
         setMessage("设置已保存，运行态配置已更新。");
       },
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings?.ehentai?.proxy_url]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehClearProxy, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, execute, exportDefaults, hydrate, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings?.ehentai?.proxy_url]);
 
   const clearKey = useCallback(async () => {
     await execute(
+      "clearing",
       () => api.updateSettings({ clear_nhentai_api_key: true }),
       (payload) => {
         hydrate(payload);
@@ -168,6 +189,7 @@ export function useSettingsState(
       return;
     }
     await execute(
+      "saving",
       () => api.authChangePassword(currentPassword, newPassword),
       () => {
         setCurrentPassword("");
@@ -180,6 +202,7 @@ export function useSettingsState(
 
   const clearDeeplKey = useCallback(async () => {
     await execute(
+      "clearing",
       () => api.updateSettings({ machine_translation: { clear_deepl_api_key: true } }),
       (payload) => {
         hydrate(payload);
@@ -191,6 +214,7 @@ export function useSettingsState(
 
   const verify = useCallback(async () => {
     await execute(
+      "verifying",
       async () => {
         const result = await api.verifyNhentaiSettings();
         const payload = await api.settings();
@@ -205,6 +229,7 @@ export function useSettingsState(
 
   const clearCache = useCallback(async () => {
     await execute(
+      "clearing",
       () => api.clearNhentaiCache(),
       (result) => setMessage(result.message),
     );
@@ -212,6 +237,7 @@ export function useSettingsState(
 
   const verifyEhentai = useCallback(async () => {
     await execute(
+      "verifying",
       async () => {
         const result = await api.verifyEhentaiSettings();
         const payload = await api.settings();
@@ -226,6 +252,7 @@ export function useSettingsState(
 
   const clearEhentaiCache = useCallback(async () => {
     await execute(
+      "clearing",
       () => api.clearEhentaiCache(),
       (result) => setMessage(result.message),
     );
@@ -233,6 +260,7 @@ export function useSettingsState(
 
   const clearEhentaiCookies = useCallback(async () => {
     await execute(
+      "clearing",
       () => api.updateSettings({ ehentai: { clear_cookies: true } }),
       (payload) => {
         hydrate(payload);
@@ -246,6 +274,7 @@ export function useSettingsState(
 
   const verifyTranslation = useCallback(async () => {
     await execute(
+      "verifying",
       async () => {
         const result = await api.verifyTranslationSettings();
         const payload = await api.settings();
@@ -263,6 +292,8 @@ export function useSettingsState(
     const mt = settings.machine_translation;
     const defaults = settings.export.default_options;
     const eh = settings.ehentai;
+    const savedProxy = eh?.proxy_url ?? "";
+    const proxyDirty = ehClearProxy || (savedProxy.includes("***") ? Boolean(ehProxyUrl.trim()) : ehProxyUrl.trim() !== savedProxy);
     return Boolean(
       apiKey.trim()
       || deeplKey.trim()
@@ -270,7 +301,7 @@ export function useSettingsState(
       || ehPassHash.trim()
       || ehIgneous.trim()
       || ehUseExhentai !== Boolean(eh?.use_exhentai)
-      || ehProxyUrl.trim() !== (eh?.proxy_url ?? "")
+      || proxyDirty
       || blurDefault !== settings.privacy.blur_covers_default
       || readerMode !== settings.reader.default_mode
       || mtProvider !== (mt?.provider ?? "google_free")
@@ -281,7 +312,7 @@ export function useSettingsState(
       || exportDefaults.keep_json !== defaults.keep_json
       || exportDefaults.compress !== defaults.compress
     );
-  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings]);
+  }, [apiKey, blurDefault, deeplKey, deeplPlan, ehClearProxy, ehIgneous, ehMemberId, ehPassHash, ehProxyUrl, ehUseExhentai, exportDefaults, mtBatchLimit, mtProvider, mtTargetLang, readerMode, settings]);
 
   return {
     settings,
@@ -298,7 +329,12 @@ export function useSettingsState(
     ehIgneous,
     setEhIgneous,
     ehProxyUrl,
-    setEhProxyUrl,
+    setEhProxyUrl: (value: string) => {
+      setEhProxyUrl(value);
+      if (value.trim()) setEhClearProxy(false);
+    },
+    ehClearProxy,
+    setEhClearProxy,
     currentPassword,
     setCurrentPassword,
     newPassword,
@@ -321,6 +357,7 @@ export function useSettingsState(
     setMtBatchLimit,
     exportDefaults,
     setExportDefaults,
+    opState,
     loading,
     message,
     error,

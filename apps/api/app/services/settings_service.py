@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
+import re
 from typing import Any
 import urllib.parse
+
+import httpx
+
+_COOKIE_VALUE_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z:=/?@\[\]]+$")
 
 from app.config import Settings
 from app.database import Database
@@ -80,43 +86,57 @@ class SettingsService:
         }
 
     def patch(self, payload: dict[str, Any]) -> dict[str, Any]:
+        changes: dict[str, str | None] = {}
         if payload.get("clear_nhentai_api_key"):
-            self._delete("nhentai.api_key")
+            changes["nhentai.api_key"] = None
         api_key = payload.get("nhentai_api_key")
         if isinstance(api_key, str) and api_key.strip():
-            self._set("nhentai.api_key", api_key.strip())
+            changes["nhentai.api_key"] = api_key.strip()
 
         ehentai = payload.get("ehentai") or {}
         if ehentai:
             if ehentai.get("clear_cookies"):
-                self._delete("ehentai.ipb_member_id")
-                self._delete("ehentai.ipb_pass_hash")
-                self._delete("ehentai.igneous")
+                changes["ehentai.ipb_member_id"] = None
+                changes["ehentai.ipb_pass_hash"] = None
+                changes["ehentai.igneous"] = None
             for field in ("ipb_member_id", "ipb_pass_hash", "igneous"):
                 value = ehentai.get(field)
                 if isinstance(value, str) and value.strip():
-                    self._set(f"ehentai.{field}", value.strip())
+                    cleaned = value.strip()
+                    if not _COOKIE_VALUE_RE.match(cleaned):
+                        raise ValueError(f"E-Hentai Cookie 字段 {field} 包含非法字符，请仅填写纯值")
+                    changes[f"ehentai.{field}"] = cleaned
             if "use_exhentai" in ehentai:
-                self._set_bool("ehentai.use_exhentai", bool(ehentai["use_exhentai"]))
+                changes["ehentai.use_exhentai"] = "true" if ehentai["use_exhentai"] else "false"
             if ehentai.get("clear_proxy"):
-                self._delete("ehentai.proxy_url")
+                changes["ehentai.proxy_url"] = None
             elif "proxy_url" in ehentai:
                 raw_proxy = str(ehentai.get("proxy_url") or "").strip()
                 if not raw_proxy:
-                    self._delete("ehentai.proxy_url")
+                    changes["ehentai.proxy_url"] = None
                 else:
                     parsed_proxy = urllib.parse.urlparse(raw_proxy)
-                    if parsed_proxy.scheme not in {"http", "https", "socks5", "socks5h"} or not parsed_proxy.hostname:
+                    if (parsed_proxy.scheme not in {"http", "https", "socks5", "socks5h"}
+                            or not parsed_proxy.hostname or parsed_proxy.port == 0):
                         raise ValueError("E-Hentai 代理地址无效，需以 http://、https:// 或 socks5:// 开头")
-                    self._set("ehentai.proxy_url", raw_proxy)
+                    if parsed_proxy.scheme in {"socks5", "socks5h"} and (
+                        importlib.util.find_spec("socksio") is None
+                        or (parsed_proxy.scheme == "socks5h" and httpx.__version__.startswith("0.27."))
+                    ):
+                        raise ValueError("当前环境未安装 SOCKS 代理依赖，请使用 http:// 或 https:// 代理地址")
+                    try:
+                        httpx.Proxy(raw_proxy)
+                    except (httpx.InvalidURL, ValueError) as exc:
+                        raise ValueError("E-Hentai 代理地址无效") from exc
+                    changes["ehentai.proxy_url"] = raw_proxy
 
         privacy = payload.get("privacy") or {}
         if "blur_covers_default" in privacy:
-            self._set_bool("ui.blur_covers_default", bool(privacy["blur_covers_default"]))
+            changes["ui.blur_covers_default"] = "true" if privacy["blur_covers_default"] else "false"
 
         reader = payload.get("reader") or {}
         if reader.get("default_mode") in {"single", "scroll"}:
-            self._set("reader.default_mode", reader["default_mode"])
+            changes["reader.default_mode"] = reader["default_mode"]
 
         downloads = payload.get("downloads") or {}
         if set(downloads) - {"default_library_id"}:
@@ -128,30 +148,30 @@ class SettingsService:
             library = self.libraries.get(library_id)
             if not library["enabled"] or library["read_only"]:
                 raise ValueError("默认下载媒体库必须已启用且可写")
-            self._set("downloads.default_library_id", str(library_id))
+            changes["downloads.default_library_id"] = str(library_id)
 
         mt = payload.get("machine_translation") or {}
         if mt.get("clear_deepl_api_key"):
-            self._delete("mt.deepl_api_key")
+            changes["mt.deepl_api_key"] = None
         deepl_key = mt.get("deepl_api_key")
         if isinstance(deepl_key, str) and deepl_key.strip():
-            self._set("mt.deepl_api_key", deepl_key.strip())
+            changes["mt.deepl_api_key"] = deepl_key.strip()
         if mt.get("provider") in {"google_free", "deepl"}:
-            self._set("mt.provider", mt["provider"])
+            changes["mt.provider"] = mt["provider"]
         if mt.get("deepl_plan") in {"free", "pro"}:
-            self._set("mt.deepl_plan", mt["deepl_plan"])
+            changes["mt.deepl_plan"] = mt["deepl_plan"]
         if mt.get("target_lang") in {"zh-CN", "zh-TW"}:
-            self._set("mt.target_lang", mt["target_lang"])
+            changes["mt.target_lang"] = mt["target_lang"]
         batch_limit = mt.get("batch_limit")
         if isinstance(batch_limit, int) and 1 <= batch_limit <= 50:
-            self._set("mt.batch_limit", str(batch_limit))
+            changes["mt.batch_limit"] = str(batch_limit)
 
         storage = payload.get("storage") or {}
         export_dir = storage.get("export_dir")
         if isinstance(export_dir, str) and export_dir.strip():
             path = Path(export_dir.strip()).expanduser()
             path.mkdir(parents=True, exist_ok=True)
-            self._set("storage.export_dir", str(path))
+            changes["storage.export_dir"] = str(path)
 
         export = payload.get("export") or {}
         if export:
@@ -161,14 +181,15 @@ class SettingsService:
             if isinstance(presets, list):
                 cleaned = [preset for preset in presets if isinstance(preset, dict) and preset.get("id") and preset.get("name")]
                 if cleaned:
-                    self._set("export.presets", json.dumps(cleaned, ensure_ascii=False))
+                    changes["export.presets"] = json.dumps(cleaned, ensure_ascii=False)
             if isinstance(active_preset_id, str) and active_preset_id.strip():
-                self._set("export.active_preset_id", active_preset_id.strip())
+                changes["export.active_preset_id"] = active_preset_id.strip()
             if isinstance(default_options, dict):
                 current = self._export_default_options()
                 merged = {key: bool(default_options.get(key, current[key])) for key in current}
-                self._set("export.default_options", json.dumps(merged, ensure_ascii=False))
+                changes["export.default_options"] = json.dumps(merged, ensure_ascii=False)
 
+        self._save_changes(changes)
         self.apply_runtime_settings()
         return self.get()
 
@@ -182,7 +203,7 @@ class SettingsService:
                 "status_code": None,
                 "message": "NH API Key 未配置",
             }
-            self._set("nhentai.last_verify", json.dumps(result, ensure_ascii=False))
+            self._save_changes({"nhentai.last_verify": json.dumps(result, ensure_ascii=False)})
             return result
 
         self.apply_runtime_settings()
@@ -211,11 +232,12 @@ class SettingsService:
                 "status_code": None,
                 "message": str(exc),
             }
-        self._set("nhentai.last_verify", json.dumps(result, ensure_ascii=False))
+        self._save_changes({"nhentai.last_verify": json.dumps(result, ensure_ascii=False)})
         return result
 
     def verify_ehentai(self) -> dict[str, Any]:
         self.apply_runtime_settings()
+        expected_rev = self._get("ehentai.config_revision", "0") or "0"
         if not self.ehentai_client:
             result = {
                 "ok": False,
@@ -225,11 +247,29 @@ class SettingsService:
                 "image_limits": None,
                 "message": "E-Hentai 客户端未初始化",
             }
-            self._set("ehentai.last_verify", json.dumps(result, ensure_ascii=False))
+            self._save_ehentai_last_verify(result, expected_rev)
             return result
         result = self.ehentai_client.verify()
-        self._set("ehentai.last_verify", json.dumps(result, ensure_ascii=False))
+        self._save_ehentai_last_verify(result, expected_rev)
         return result
+
+    def _save_ehentai_last_verify(self, result: dict[str, Any], expected_rev: str) -> None:
+        encoded = json.dumps(result, ensure_ascii=False)
+        with self.db.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT value FROM settings WHERE key = 'ehentai.config_revision'").fetchone()
+            current_rev = (row["value"] if row else "0") or "0"
+            if current_rev != expected_rev:
+                return
+            conn.execute(
+                """
+                INSERT INTO settings (key, value, updated_at)
+                VALUES ('ehentai.last_verify', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET
+                  value = excluded.value, updated_at = CURRENT_TIMESTAMP
+                """,
+                (encoded,),
+            )
 
     def apply_runtime_settings(self) -> None:
         api_key, _source = self._effective_api_key()
@@ -314,23 +354,44 @@ class SettingsService:
             active = str(presets[0]["id"])
         return {"active_preset_id": active, "presets": presets}
 
-    def _set(self, key: str, value: str) -> None:
-        self.db.execute(
-            """
-            INSERT INTO settings (key, value, updated_at)
-            VALUES (?, ?, CURRENT_TIMESTAMP)
-            ON CONFLICT(key) DO UPDATE SET
-              value = excluded.value,
-              updated_at = CURRENT_TIMESTAMP
-            """,
-            (key, value),
-        )
-
-    def _set_bool(self, key: str, value: bool) -> None:
-        self._set(key, "true" if value else "false")
-
-    def _delete(self, key: str) -> None:
-        self.db.execute("DELETE FROM settings WHERE key = ?", (key,))
+    def _save_changes(self, changes: dict[str, str | None]) -> None:
+        with self.db.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            eh_changed = False
+            for key, value in changes.items():
+                if key.startswith("ehentai.") and key not in {"ehentai.last_verify", "ehentai.config_revision"}:
+                    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+                    default = "false" if key == "ehentai.use_exhentai" else None
+                    if (row["value"] if row else default) != value:
+                        eh_changed = True
+                if value is None:
+                    conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO settings (key, value, updated_at)
+                        VALUES (?, ?, CURRENT_TIMESTAMP)
+                        ON CONFLICT(key) DO UPDATE SET
+                          value = excluded.value, updated_at = CURRENT_TIMESTAMP
+                        """,
+                        (key, value),
+                    )
+            if eh_changed:
+                conn.execute("DELETE FROM settings WHERE key = 'ehentai.last_verify'")
+                rev_row = conn.execute("SELECT value FROM settings WHERE key = 'ehentai.config_revision'").fetchone()
+                try:
+                    next_rev = str(int(rev_row["value"]) + 1) if rev_row else "1"
+                except (TypeError, ValueError):
+                    next_rev = "1"
+                conn.execute(
+                    """
+                    INSERT INTO settings (key, value, updated_at)
+                    VALUES ('ehentai.config_revision', ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(key) DO UPDATE SET
+                      value = excluded.value, updated_at = CURRENT_TIMESTAMP
+                    """,
+                    (next_rev,),
+                )
 
 
 def _mask_proxy_url(url: str | None) -> str:

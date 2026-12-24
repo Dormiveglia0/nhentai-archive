@@ -1,8 +1,8 @@
-import { BookOpen, Download, Library } from "lucide-react";
+import { BookOpen, Check, Download, Library, LoaderCircle, Star } from "lucide-react";
 
 import type { GallerySummary, RemoteTag } from "../../lib/api";
 import { usePointerKinetic } from "../../lib/motion";
-import { pageHref } from "../../lib/navigation";
+import { pageHref, tagSearchHref } from "../../lib/navigation";
 import { AmbientCover } from "../folio/ui/AmbientCover";
 import type { TagFilter } from "./discoverTypes";
 import { defaultDisplayTag, TagScroller } from "../folio/ui/TagScroller";
@@ -13,10 +13,12 @@ type Props = {
   href: string;
   onOpen: () => void;
   onImport: () => void;
+  importing?: boolean;
+  queued?: boolean;
   onPickTag: (tag: TagFilter) => void;
 };
 
-export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickTag }: Props) {
+export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, importing = false, queued = false, onPickTag }: Props) {
   const isEh = item.remote === "ehentai";
   const tags = item.tags ?? [];
   const artist = tagName(tags, "artist");
@@ -60,8 +62,8 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
         ) : (
           <span className="folio-cover-fallback">暂无封面</span>
         )}
-        <span className={item.imported ? "folio-discover-status is-imported" : "folio-discover-status"}>
-          {item.imported ? "已入库" : isEh ? (item.rating ? `★ ${item.rating.toFixed(1)}` : "E-Hentai") : "未入库"}
+        <span className={item.imported || queued ? "folio-discover-status is-imported" : "folio-discover-status"}>
+          {item.imported ? "已入库" : queued ? "已入队" : "未入库"}
         </span>
       </a>
 
@@ -73,9 +75,18 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
         <a href={href} className="folio-discover-card-title" title={title} onClick={openCurrent}>{title}</a>
         <p title={author}>{author}</p>
         <small>
-          {item.page_count} 页 · {isEh ? `EH ${item.gallery_id}` : `Gallery ${item.gallery_id}`}
+          {item.page_count} 页
+          {isEh && item.rating ? (
+            <> · <span className="folio-discover-card-rating"><Star size={11} />{item.rating.toFixed(2)}</span></>
+          ) : null}
+          {" · "}{isEh ? `EH ${item.gallery_id}` : `Gallery ${item.gallery_id}`}
         </small>
-        <TagScroller className="folio-discover-card-tags" tags={contentTags} onPickTag={(tag) => onPickTag(tag)} />
+        <TagScroller
+          className="folio-discover-card-tags"
+          tags={contentTags}
+          hrefForTag={(tag) => tagSearchHref(tag, item.remote)}
+          onPickTag={(tag) => onPickTag(tag)}
+        />
 
         <div className="folio-discover-card-actions">
           <a
@@ -90,8 +101,16 @@ export function DiscoverCard({ item, blurCovers, href, onOpen, onImport, onPickT
               <Library size={15} />本地
             </a>
           ) : (
-            <button type="button" className="folio-discover-card-action" onClick={onImport} aria-label={`加入导入队列：${title}`}>
-              <Download size={15} />入库
+            <button
+              type="button"
+              className={`folio-discover-card-action${queued ? " is-queued" : ""}`}
+              disabled={importing || queued}
+              aria-busy={importing}
+              onClick={onImport}
+              aria-label={queued ? `已加入队列：${title}` : `加入导入队列：${title}`}
+            >
+              {importing ? <LoaderCircle size={15} className="spin" /> : queued ? <Check size={15} /> : <Download size={15} />}
+              {importing ? "加入中" : queued ? "已入队" : "入库"}
             </button>
           )}
         </div>

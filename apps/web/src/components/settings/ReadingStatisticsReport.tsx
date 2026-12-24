@@ -192,11 +192,20 @@ function WorkRanking({ blurCovers, statistics }: { blurCovers: boolean; statisti
   );
 }
 
+function readingEntryHref(entry: { source: "local" | "remote" | "ehentai"; work_id?: number | null; remote_gallery_id?: number | null; remote_token?: string | null; id: number }) {
+  if (entry.work_id != null) return pageHref({ name: "reader", workId: entry.work_id });
+  const galleryId = entry.remote_gallery_id ?? entry.id;
+  if (entry.source === "ehentai") {
+    return entry.remote_token
+      ? pageHref({ name: "readerRemote", galleryId, remote: "ehentai", token: entry.remote_token })
+      : pageHref({ name: "history" });
+  }
+  return pageHref({ name: "readerRemote", galleryId, remote: "nhentai" });
+}
+
 function WorkRankRow({ blurCovers, row, index, mode }: { blurCovers: boolean; row: ReadingWorkRank; index: number; mode: "time" | "sessions" }) {
   const title = row.title_japanese || row.pretty_title || row.title;
-  const href = row.work_id != null
-    ? pageHref({ name: "reader", workId: row.work_id })
-    : pageHref({ name: "readerRemote", galleryId: row.remote_gallery_id ?? row.id });
+  const href = readingEntryHref(row);
   return (
     <li className={index === 0 ? "is-leader" : ""}>
       <a href={href}>
@@ -220,9 +229,7 @@ function RecentSessions({ sessions }: { sessions: ReadingSessionRank[] }) {
             <li key={`${session.source}-${session.id}`}>
               <time>{formatTimestamp(session.started_at)}</time>
               <i />
-              <a href={session.work_id != null
-                ? pageHref({ name: "reader", workId: session.work_id })
-                : pageHref({ name: "readerRemote", galleryId: session.remote_gallery_id! })}>
+              <a href={readingEntryHref(session)}>
                 <strong>{session.title_japanese || session.pretty_title || session.title}</strong>
                 <small>{formatDuration(session.duration_seconds)} · 停在第 {session.last_page_index} 页</small>
               </a>

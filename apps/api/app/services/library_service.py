@@ -38,7 +38,7 @@ def _language_sql(column):
     return f"CASE {value} " + " ".join(f"WHEN '{alias}' THEN '{name}'" for alias, name in LANGUAGE_ALIASES.items()) + f" ELSE {value} END"
 
 WORK_COLUMNS = """
-  w.id, w.remote, w.remote_gallery_id, w.metadata_gallery_id, w.media_id, w.title, w.title_japanese,
+  w.id, w.remote, w.remote_gallery_id, w.metadata_gallery_id, w.ehentai_gid, w.ehentai_token, w.media_id, w.title, w.title_japanese,
   w.pretty_title, w.source, w.language, w.page_count, w.cover_path,
   COALESCE(w.favorite, 0) AS favorite,
   w.created_at, w.updated_at,
@@ -469,7 +469,7 @@ class LibraryService:
               COUNT(*) AS sessions,
               COUNT(DISTINCT CASE
                 WHEN work_id IS NOT NULL THEN 'local:' || work_id
-                ELSE 'remote:' || remote_gallery_id
+                ELSE source || ':' || remote_gallery_id
               END) AS works_read,
               COUNT(DISTINCT date(started_at, ?)) AS active_days,
               COALESCE(ROUND(AVG(duration_seconds)), 0) AS average_session_seconds,
@@ -485,7 +485,7 @@ class LibraryService:
                    COUNT(*) AS sessions,
                    COUNT(DISTINCT CASE
                      WHEN work_id IS NOT NULL THEN 'local:' || work_id
-                     ELSE 'remote:' || remote_gallery_id
+                     ELSE source || ':' || remote_gallery_id
                    END) AS works_read,
                    MIN(date(started_at, ?)) AS tracking_since
             FROM reading_session_events
@@ -511,7 +511,7 @@ class LibraryService:
                    COUNT(*) AS sessions,
                    COUNT(DISTINCT CASE
                      WHEN work_id IS NOT NULL THEN 'local:' || work_id
-                     ELSE 'remote:' || remote_gallery_id
+                     ELSE source || ':' || remote_gallery_id
                    END) AS works
             FROM reading_session_events
             WHERE date(started_at, ?) >= ?
@@ -727,9 +727,10 @@ class LibraryService:
         rows = self.db.fetchall(
             f"""
             SELECT COALESCE(MAX(w.id), MAX(rs.remote_gallery_id)) AS id,
-                   CASE WHEN MAX(w.id) IS NOT NULL THEN 'local' ELSE 'remote' END AS source,
+                   CASE WHEN MAX(w.id) IS NOT NULL THEN 'local' ELSE MAX(rs.source) END AS source,
                    MAX(w.id) AS work_id,
                    MAX(rs.remote_gallery_id) AS remote_gallery_id,
+                   MAX(rs.remote_token) AS remote_token,
                    COALESCE(MAX(w.title), MAX(rs.remote_title), 'Gallery ' || MAX(rs.remote_gallery_id)) AS title,
                    COALESCE(MAX(w.title_japanese), MAX(rs.remote_title_japanese)) AS title_japanese,
                    COALESCE(MAX(w.pretty_title), MAX(rs.remote_pretty_title)) AS pretty_title,
@@ -742,7 +743,7 @@ class LibraryService:
             WHERE date(rs.started_at, ?) >= ?
             GROUP BY CASE
               WHEN w.id IS NOT NULL THEN 'local:' || w.id
-              ELSE 'remote:' || rs.remote_gallery_id
+              ELSE rs.source || ':' || rs.remote_gallery_id
             END
             ORDER BY {order_by}, id DESC
             LIMIT ?
@@ -769,7 +770,7 @@ class LibraryService:
             SELECT rs.id,
                    CASE WHEN w.id IS NOT NULL THEN 'local' ELSE rs.source END AS source,
                    rs.started_at, rs.duration_seconds, rs.last_page_index,
-                   w.id AS work_id, rs.remote_gallery_id,
+                   w.id AS work_id, rs.remote_gallery_id, rs.remote_token,
                    COALESCE(w.title, rs.remote_title, 'Gallery ' || rs.remote_gallery_id) AS title,
                    COALESCE(w.title_japanese, rs.remote_title_japanese) AS title_japanese,
                    COALESCE(w.pretty_title, rs.remote_pretty_title) AS pretty_title

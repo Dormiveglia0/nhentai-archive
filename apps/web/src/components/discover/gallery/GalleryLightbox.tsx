@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { m } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 
-import { duration, ease, usePrefersReducedMotion } from "../../../lib/motion";
+import { useNativeDialog } from "../../../lib/useNativeDialog";
 import type { PreviewPageItem } from "./galleryDetailModel";
 
 export function GalleryLightbox({
@@ -18,40 +18,30 @@ export function GalleryLightbox({
   onClose: () => void;
   onSelect: (index: number) => void;
 }) {
-  const reduceMotion = usePrefersReducedMotion();
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dismiss = useNativeDialog(dialogRef, onClose, true, false);
   const page = pages[activeIndex];
   const [measuredPage, setMeasuredPage] = useState<{ src: string; ratio: number } | null>(null);
 
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    closeButton.current?.focus();
-    return () => previous?.focus();
-  }, []);
-
-  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
     const handle = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRef.current();
-      if (event.key === "ArrowLeft") onSelect(Math.max(0, activeIndex - 1));
-      if (event.key === "ArrowRight") onSelect(Math.min(pages.length - 1, activeIndex + 1));
-      if (event.key !== "Tab") return;
-      const controls = [...(dialog.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
-      if (!controls.length) return;
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+        event.stopPropagation();
+        return;
+      }
+      if (event.key === "ArrowLeft") {
         event.preventDefault();
-        first.focus();
+        onSelect(Math.max(0, activeIndex - 1));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        onSelect(Math.min(pages.length - 1, activeIndex + 1));
       }
     };
-    window.addEventListener("keydown", handle);
-    return () => window.removeEventListener("keydown", handle);
+    dialog.addEventListener("keydown", handle);
+    return () => dialog.removeEventListener("keydown", handle);
   }, [activeIndex, onSelect, pages.length]);
 
   if (!page) return null;
@@ -62,41 +52,34 @@ export function GalleryLightbox({
       : null;
   const pageRatio = Math.max(0.42, Math.min(1.9, sourceRatio || 0.72));
 
-  return (
-    <m.div
-      ref={dialog}
+  return createPortal(
+    <dialog
+      ref={dialogRef}
       className="folio-gallery-lightbox"
-      role="dialog"
-      aria-modal="true"
       aria-label={`第 ${page.pageIndex} 页预览`}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: duration.fast }}
     >
-      <button className="folio-gallery-lightbox-backdrop" type="button" aria-label="关闭预览" onClick={onClose} />
-      <m.div
+      <div
         className="folio-gallery-lightbox-stage"
         style={{ "--folio-gallery-page-ratio": pageRatio } as CSSProperties}
-        initial={{ opacity: 0, y: reduceMotion ? 0 : 22, scale: reduceMotion ? 1 : 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: reduceMotion ? 0 : 12, scale: reduceMotion ? 1 : 0.98 }}
-        transition={{ duration: duration.base, ease: ease.standard }}
       >
         <header>
           <span>PAGE {String(page.pageIndex).padStart(3, "0")}</span>
           <small>{activeIndex + 1} / {pages.length}</small>
-          <button ref={closeButton} type="button" onClick={onClose} aria-label="关闭预览"><X size={18} /></button>
+          <button data-dialog-focus="" type="button" onClick={dismiss} aria-label="关闭预览">
+            <X size={18} />
+          </button>
         </header>
         <div className="folio-gallery-lightbox-media">
           <img
             className={blurCovers ? "is-blurred" : ""}
             src={page.src}
             alt={`第 ${page.pageIndex} 页`}
-            onLoad={(event) => setMeasuredPage({
-              src: page.src,
-              ratio: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight,
-            })}
+            onLoad={(event) => {
+              const { naturalWidth, naturalHeight } = event.currentTarget;
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setMeasuredPage({ src: page.src, ratio: naturalWidth / naturalHeight });
+              }
+            }}
           />
         </div>
         <footer>
@@ -108,7 +91,8 @@ export function GalleryLightbox({
             下一页<ChevronRight size={17} />
           </button>
         </footer>
-      </m.div>
-    </m.div>
+      </div>
+    </dialog>,
+    document.querySelector(".folio") ?? document.body,
   );
 }
