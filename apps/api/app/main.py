@@ -39,7 +39,7 @@ async def lifespan(_app: FastAPI):
 
 
 def create_app(enforce_auth: bool | None = None) -> FastAPI:
-    app = FastAPI(title="NH Archive", version="0.4.4", lifespan=lifespan)
+    app = FastAPI(title="NH Archive", version="0.4.5", lifespan=lifespan)
     should_enforce_auth = enforce_auth if enforce_auth is not None else os.environ.get("NH_ARCHIVE_AUTH_DISABLED", "").lower() not in {"1", "true", "yes"}
     app.state.enforce_auth = should_enforce_auth
 

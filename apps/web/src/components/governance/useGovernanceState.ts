@@ -1,5 +1,5 @@
 import { confirmAction } from "../folio/ui/confirmAction";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import {
   api,
@@ -21,9 +21,16 @@ function readQueueFilters(): { q: string; status: GovernanceQueueFilter; page: n
     page: Math.max(1, Number(params.get("page")) || 1) };
 }
 
-export function useGovernanceState(initialWorkId?: number) {
+function queueQuery({ q, status, page }: ReturnType<typeof readQueueFilters>) {
+  return new URLSearchParams({ q, status, page: String(page) }).toString();
+}
+
+export type QueueSnapshot = { query: string; queue: GovernanceQueue };
+
+export function useGovernanceState(initialWorkId: number | undefined, snapshot: QueueSnapshot | null) {
   const [filters, setFilters] = useState(readQueueFilters);
-  const [queue, setQueue] = useState<GovernanceQueue | null>(null);
+  const [loadedQuery, setLoadedQuery] = useState(() => queueQuery(filters));
+  const [queue, setQueue] = useState<GovernanceQueue | null>(() => snapshot?.query === loadedQuery ? snapshot.queue : null);
   const [aggregate, setAggregate] = useState<GovernanceAggregate | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(initialWorkId ?? null);
   const [loading, setLoading] = useState(true);
@@ -50,9 +57,9 @@ export function useGovernanceState(initialWorkId?: number) {
   const [bulkResult, setBulkResult] = useState<GovernanceBulkResult | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  useEffect(() => {
-    setSelectedId(initialWorkId ?? queue?.result[0]?.work.id ?? null);
-  }, [initialWorkId, queue?.page, queue?.result[0]?.work.id]);
+  useLayoutEffect(() => {
+    if (!loading) setSelectedId(initialWorkId ?? queue?.result[0]?.work.id ?? null);
+  }, [initialWorkId, loading, queue?.page, queue?.result[0]?.work.id]);
 
   useEffect(() => {
     const sync = () => {
@@ -70,17 +77,22 @@ export function useGovernanceState(initialWorkId?: number) {
       .governanceQueue(filters.q, filters.status, filters.page)
       .then((payload) => {
         if (!alive) return;
+        setLoadedQuery(queueQuery(filters));
         setQueue(payload);
-
       })
-      .catch((err: Error) => alive && setError(err.message))
+      .catch((err: Error) => {
+        if (alive) {
+          setQueue(null);
+          setError(err.message);
+        }
+      })
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
   }, [filters.q, filters.status, filters.page]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selectedId) {
       setAggregate(null);
       setAggregateLoading(false);
@@ -303,19 +315,16 @@ export function useGovernanceState(initialWorkId?: number) {
 
   const selectWork = (id: number) => {
     setSelectedId(id);
-    const params = new URLSearchParams({ q: filters.q, status: filters.status, page: String(filters.page) });
-    window.location.hash = `governance/${id}?${params}`;
+    window.location.hash = `governance/${id}?${queueQuery(filters)}`;
   };
 
   const changeQueue = (next: Partial<typeof filters>) => {
     const value = { ...filters, page: 1, ...next };
     if (value.q === filters.q && value.status === filters.status && value.page === filters.page) return;
-    setQueue(null);
+    setLoading(true);
     setFilters(value);
-    setSelectedId(null);
-    setAggregate(null);
-    const params = new URLSearchParams({ q: value.q, status: value.status, page: String(value.page) });
-    window.location.hash = `governance?${params}`;
+    setEdits(initialEdits);
+    window.location.hash = `governance?${queueQuery(value)}`;
   };
 
   const toggleBulkMode = () => {
@@ -416,6 +425,7 @@ export function useGovernanceState(initialWorkId?: number) {
 
   return {
     queue,
+    loadedQuery,
     filters,
     changeQueue,
     aggregate,

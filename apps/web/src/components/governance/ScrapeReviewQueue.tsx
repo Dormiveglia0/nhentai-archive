@@ -28,10 +28,13 @@ function reviewHash(filters: ReturnType<typeof readFilters>) {
 
 export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
   const compact = useCompactWorkspace();
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
   const detail = useRef<HTMLElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [filters, setFilters] = useState(readFilters);
+  const displayedFilters = useRef<typeof filters | null>(null);
   const [draft, setDraft] = useState(filters.q);
   const [data, setData] = useState<ScrapeQueue | null>(null);
   const [libraries, setLibraries] = useState<MediaLibrary[]>([]);
@@ -54,9 +57,7 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
       const next = readFilters();
       setFilters(next);
       setDraft(next.q);
-      setSelected(null);
       setDetailOpen(false);
-      setData(null);
       setLoading(true);
       if (rows.current) rows.current.scrollTop = 0;
     };
@@ -81,10 +82,20 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
             window.location.replace(reviewHash({ ...filters, page: last }));
             return;
           }
+          if (displayedFilters.current !== filters) {
+            displayedFilters.current = filters;
+            setSelected(compactRef.current ? null : result.result[0] ?? null);
+          }
           setData(result);
           setError("");
           setLoading(false);
-        } catch (reason) { if (alive) { setError(reason instanceof Error ? reason.message : String(reason)); setLoading(false); } }
+        } catch (reason) {
+          if (alive) {
+            if (displayedFilters.current !== filters) { setData(null); setSelected(null); }
+            setError(reason instanceof Error ? reason.message : String(reason));
+            setLoading(false);
+          }
+        }
       }
       if (alive) timer = window.setTimeout(load, 3000);
     }
@@ -118,7 +129,8 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
   }));
   const total = data?.total ?? 0;
   const pageSize = data?.per_page ?? 20;
-  const offset = (filters.page - 1) * pageSize;
+  const page = data?.page ?? filters.page;
+  const offset = (page - 1) * pageSize;
   const showDetail = compact && detailOpen && selected !== null;
   return <section className="folio-scrape-review-page" aria-label="刮削审批" data-detail={showDetail}>
     <div className="folio-review-filters folio-scrape-review-filters">
@@ -143,10 +155,10 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
     </div>}
     {data?.remote.cooldown_active ? <p className="folio-media-hint" role="status">远端请求冷却中，约 {data.remote.cooldown_remaining_seconds} 秒后继续。等待中的自动刮削会让出请求额度。</p> : null}
     {error ? <p className="folio-media-error" role="alert">{error}</p> : null}
-    <div className="folio-review-layout folio-scrape-review-layout">
+    <div className="folio-review-layout folio-scrape-review-layout" ref={node => { if (node) node.inert = loading; }}>
       <section className="folio-review-list folio-scrape-review-list" aria-label="刮削作品清单" aria-busy={loading}>
         <header><h2>{STATES[filters.status as keyof typeof STATES]}</h2>
-          <span>{loading ? "读取中…" : total ? `${offset + 1}–${offset + (data?.result.length ?? 0)} / ${total} 部` : "0 部"}</span>
+          <span>{loading && !data ? "读取中…" : total ? `${offset + 1}–${offset + (data?.result.length ?? 0)} / ${total} 部` : "0 部"}</span>
         </header>
         <div className="folio-review-rows folio-scrape-review-rows" ref={rows}>
           {data?.result.map((row, index) => <button key={row.id} type="button" aria-pressed={selected?.id === row.id}
@@ -161,7 +173,7 @@ export function ScrapeReviewQueue({ blurCovers }: { blurCovers: boolean }) {
           </button>)}
           {!loading && !data?.result.length && <p className="folio-media-hint">没有符合条件的作品</p>}
         </div>
-        <IconPager className="folio-governance-pager" page={filters.page} totalPages={Math.ceil(total / pageSize)}
+        <IconPager className="folio-governance-pager" page={page} totalPages={Math.ceil(total / pageSize)}
           loading={loading || busy} onPage={page => change({ page })} />
       </section>
       <section ref={detail} className="folio-scrape-review-detail" aria-label="刮削审批详情">

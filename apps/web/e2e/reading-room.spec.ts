@@ -465,3 +465,56 @@ for (const width of [320, 390]) {
     expect(await page.locator(".folio-scroll").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   });
 }
+
+test("作品整理返回标签和切换分类时保留清单，响应前禁止编辑旧作品", async ({ page }) => {
+  await page.goto("/#governance?status=all&page=2");
+  const row = page.locator(".folio-governance-queue-list button").first();
+  await expect(row).toBeVisible();
+  const title = await row.innerText();
+  await page.locator(".folio-governance-tabs").getByText("刮削审批").click();
+  await expect(page.locator(".folio-scrape-review-list")).toBeVisible();
+  for (const tab of ["作品整理", "待核对"]) {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/governance/queue?*", async route => { await held; await route.continue(); }, { times: 1 });
+    try {
+      const pending = page.waitForRequest("**/api/governance/queue?*");
+      if (tab === "作品整理") await page.locator(".folio-governance-tabs").getByText(tab).click();
+      else await page.locator(".folio-governance-queue-filters").getByText(tab).click();
+      await pending;
+      await expect(page.getByText("正在读取整理队列…")).toHaveCount(0);
+      expect(await row.innerText()).toBe(title);
+      if (tab === "作品整理") await expect(page.getByLabel("跳转页码")).toHaveValue("2");
+      await expect(page.locator(".folio-governance-workspace")).toHaveAttribute("inert", "");
+    } finally { release(); }
+    await expect(page.locator(".folio-governance-workspace")).not.toHaveAttribute("inert", "");
+    await expect(page.locator(".folio-governance-fields")).toBeVisible();
+  }
+});
+
+test("刮削统计在请求中和空结果下保持列宽与横坐标", async ({ page }) => {
+  await page.setViewportSize({ width: 1365, height: 768 });
+  await page.goto("/#governance?view=scrape&status=all");
+  const stats = page.locator(".folio-scrape-review-counts");
+  await expect(page.locator(".folio-scrape-review-detail .folio-governance-work")).toBeVisible();
+  const empty = stats.locator("button").filter({ has: page.locator("strong", { hasText: /^0$/ }) }).first();
+  test.skip(!await empty.count(), "需要无记录的审批分类");
+  const dimensions = () => page.locator(".folio-review-counts button, .folio-review-rows, .folio-scrape-review-detail")
+    .evaluateAll(nodes => nodes.map(el => [el.getBoundingClientRect().x, el.clientWidth]));
+  const before = await dimensions();
+  const counts = await stats.innerText();
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/library/scrape-queue?*", async route => {
+    if (!route.request().url().includes("status=all")) await held;
+    await route.continue();
+  });
+  try {
+    await empty.click();
+    await expect(page.locator(".folio-scrape-review-list")).toHaveAttribute("aria-busy", "true");
+    expect(await stats.innerText()).toBe(counts);
+    expect(await dimensions()).toEqual(before);
+  } finally { release(); }
+  await expect(page.locator(".folio-scrape-review-rows")).toContainText("没有符合条件的作品");
+  expect(await dimensions()).toEqual(before);
+});

@@ -1,6 +1,6 @@
 import { confirmAction } from "../folio/ui/confirmAction";
 import { useCompactWorkspace } from "../folio/useCompactWorkspace";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { MetadataScrapePanel } from "../library/MetadataScrapePanel";
 import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, ListChecks, PenLine } from "lucide-react";
 
@@ -14,7 +14,7 @@ import { GovernanceSourceRail } from "./GovernanceSourceRail";
 import { GovernanceTagBoard } from "./GovernanceTagBoard";
 import { GovernanceWorkHeader } from "./GovernanceWorkHeader";
 import { MetadataEditor } from "./MetadataEditor";
-import { useGovernanceState } from "./useGovernanceState";
+import { type QueueSnapshot, useGovernanceState } from "./useGovernanceState";
 import "./ReviewWorkspace.css";
 import "./GovernancePage.css";
 import "./GovernanceEditor.css";
@@ -28,21 +28,28 @@ type Props = {
 const ScrapeReviewQueue = lazy(() => import("./ScrapeReviewQueue").then(module => ({ default: module.ScrapeReviewQueue })));
 
 export function GovernancePage({ initialWorkId, blurCovers, view }: Props) {
+  const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null);
   return <section className="folio-page-body folio-governance-page">
     <nav className="folio-governance-tabs" aria-label="整理内容">
-      {[{ id: "metadata", label: "作品整理", icon: PenLine, href: "#governance" }, { id: "scrape", label: "刮削审批", icon: ListChecks, href: "#governance?view=scrape" }].map(tab =>
+      {[{ id: "metadata", label: "作品整理", icon: PenLine, href: snapshot ? `#governance?${snapshot.query}` : "#governance" }, { id: "scrape", label: "刮削审批", icon: ListChecks, href: "#governance?view=scrape" }].map(tab =>
         <a key={tab.id} href={tab.href} aria-current={(view ?? "metadata") === tab.id ? "page" : undefined}>
           {(view ?? "metadata") === tab.id ? <SlidingIndicator className="folio-control-active" layoutId="governance-views" /> : null}<tab.icon size={16} /><span>{tab.label}</span>
         </a>)}
     </nav>
     <Suspense fallback={<div className="folio-governance-loading" role="status">正在读取刮削审批…</div>}>
-      {view === "scrape" ? <ScrapeReviewQueue blurCovers={blurCovers} /> : <GovernanceWorkspace initialWorkId={initialWorkId} blurCovers={blurCovers} />}
+      {view === "scrape" ? <ScrapeReviewQueue blurCovers={blurCovers} /> : <GovernanceWorkspace snapshot={snapshot} remember={setSnapshot} initialWorkId={initialWorkId} blurCovers={blurCovers} />}
     </Suspense>
   </section>;
 }
 
-function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
-  const gov = useGovernanceState(initialWorkId);
+function GovernanceWorkspace({ initialWorkId, blurCovers, snapshot, remember }: Props & {
+  snapshot: QueueSnapshot | null;
+  remember: (snapshot: QueueSnapshot) => void;
+}) {
+  const gov = useGovernanceState(initialWorkId, snapshot);
+  useEffect(() => {
+    if (gov.queue && !gov.loading) remember({ query: gov.loadedQuery, queue: gov.queue });
+  }, [gov.queue, gov.loadedQuery, gov.loading, remember]);
   const [panel, setPanel] = useState("fields");
   const [focused, setFocused] = useState(false);
   const compact = useCompactWorkspace();
@@ -104,13 +111,11 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
         </FadeIn>
       ) : null}
 
-      {gov.loading && !gov.queue ? <div className="folio-governance-loading" role="status">正在读取整理队列…</div> : null}
-
+      {(!compact || overview || gov.bulkMode) && <GovernanceFilters {...queueProps} compact={compact}
+        queue={gov.queue} onBulk={gov.toggleBulkMode} />}
       {gov.queue ? (
-        <>
-          {(!compact || overview || gov.bulkMode) && <GovernanceFilters {...queueProps} compact={compact}
-            queue={gov.queue} onBulk={gov.toggleBulkMode} />}
           <div className={`folio-review-layout folio-governance-workspace${gov.bulkMode ? " is-bulk" : ""}`}
+            ref={node => { if (node) node.inert = gov.loading; }} aria-busy={gov.loading}
             data-overview={overview} data-focused={!compact && focused && !gov.bulkMode && Boolean(gov.selectedId)}>
           <GovernanceQueueRail {...queueProps} overview={overview} blurCovers={blurCovers}
             queue={gov.queue} selectedId={gov.selectedId} onSelect={selectWork} selectedIds={gov.selectedIds} />
@@ -217,7 +222,7 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
                     onReload={gov.reload}
                   />
                 ) : null}
-                {!gov.aggregateLoading && !gov.aggregate && !gov.selectedId ? (
+                {!gov.loading && !gov.aggregateLoading && !gov.aggregate && !gov.selectedId ? (
                   <FolioEmptyState
                     icon={PenLine}
                     title={gov.queue.counts.all ? "选择一部作品" : "没有可整理的作品"}
@@ -230,8 +235,9 @@ function GovernanceWorkspace({ initialWorkId, blurCovers }: Props) {
             )}
           </section>}
           </div>
-        </>
-      ) : null}
+      ) : gov.loading && <div className="folio-review-layout" aria-busy="true" aria-label="整理清单">
+        <div className="folio-review-list" />
+      </div>}
     </div>
   );
 }

@@ -11,7 +11,7 @@ const categories: Record<GovernanceQueueFilter, string> = {
 };
 type Filters = { q: string; status: GovernanceQueueFilter; page: number };
 type Props = {
-  queue: GovernanceQueue;
+  queue: GovernanceQueue | null;
   filters: Filters;
   onChange: (next: Partial<Filters>) => void;
   loading: boolean;
@@ -25,7 +25,7 @@ export function GovernanceFilters({ queue, filters, onChange, loading, compact, 
   const [draft, setDraft] = useState(filters.q);
   useEffect(() => setDraft(filters.q), [filters.q]);
   const options = (Object.keys(categories) as GovernanceQueueFilter[]).map(value => ({
-    value, label: categories[value], count: queue.counts[value],
+    value, label: categories[value], count: queue?.counts[value] ?? "–",
   }));
 
   return <>
@@ -52,6 +52,7 @@ export function GovernanceFilters({ queue, filters, onChange, loading, compact, 
 }
 
 export function GovernanceQueueRail({ queue, filters, onChange, loading, selectedId, onSelect, bulkMode, selectedIds, overview, blurCovers }: Props & {
+  queue: GovernanceQueue;
   selectedId: number | null;
   onSelect: (id: number) => void;
   selectedIds: Set<number>;
@@ -60,6 +61,9 @@ export function GovernanceQueueRail({ queue, filters, onChange, loading, selecte
 }) {
   const offset = (queue.page - 1) * queue.per_page;
   const rows = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (rows.current) rows.current.scrollTop = 0;
+  }, [queue.page, filters.q, filters.status]);
   useEffect(() => {
     if (bulkMode || !rows.current) return;
     const active = rows.current.querySelector<HTMLElement>('[aria-pressed=true]');
@@ -74,7 +78,7 @@ export function GovernanceQueueRail({ queue, filters, onChange, loading, selecte
 
   return <aside className="folio-review-list folio-governance-queue" aria-label="整理作品清单" aria-busy={loading}>
     <header><h2>{categories[filters.status]}</h2>
-      <span>{loading ? "读取中…" : queue.total ? `${offset + 1}–${offset + queue.result.length} / ${queue.total} 部` : "0 部"}</span>
+      <span>{queue.total ? `${offset + 1}–${offset + queue.result.length} / ${queue.total} 部` : "0 部"}</span>
     </header>
     <div ref={rows} className="folio-review-rows folio-governance-queue-list">
       {queue.result.map(({ work, review, reasons }, index) => {
