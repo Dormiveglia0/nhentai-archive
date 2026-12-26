@@ -96,7 +96,10 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
       if (next.name === "gallery" && !wasReader) {
         setNavigating(true);
         document.documentElement.dataset.folioLoading = "gallery";
-        const results = await Promise.allSettled([api.gallery(next.galleryId), loadGalleryPage()]);
+        const fetchDetail = next.remote === "ehentai" && next.token
+          ? api.ehentaiGallery(next.galleryId, next.token)
+          : api.gallery(next.galleryId);
+        const results = await Promise.allSettled([fetchDetail, loadGalleryPage()]);
         if (current !== navigation) return;
         if (results[0].status === "fulfilled") detail = results[0].value;
         setNavigating(false);
@@ -133,7 +136,9 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
   const readerSource = page.name === "reader"
     ? { kind: "local" as const, workId: page.workId }
     : page.name === "readerRemote"
-      ? { kind: "remote" as const, galleryId: page.galleryId }
+      ? page.remote === "ehentai" && page.token
+        ? { kind: "ehentai" as const, galleryId: page.galleryId, token: page.token }
+        : { kind: "remote" as const, galleryId: page.galleryId }
       : null;
   const lastArchivePage = useRef<Exclude<Page, { name: "reader" } | { name: "readerRemote" }> | null>(
     page.name === "reader" || page.name === "readerRemote" ? null : page,
@@ -143,7 +148,7 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
   const archiveFocusPageRef = useRef("");
   const archivePage = page.name === "reader" || page.name === "readerRemote" ? lastArchivePage.current : page;
   const readerFocusKey = readerSource
-    ? `${readerSource.kind}:${readerSource.kind === "local" ? readerSource.workId : readerSource.galleryId}`
+    ? `${readerSource.kind}:${readerSource.kind === "local" ? readerSource.workId : readerSource.kind === "ehentai" ? `${readerSource.galleryId}/${readerSource.token}` : readerSource.galleryId}`
     : "";
   const routeTransition = { duration: reduceMotion ? 0 : duration.slow, ease: ease.standard };
   const readerRest = { opacity: 1, x: 0, clipPath: "inset(0% 0% 0% 0%)" };
@@ -185,7 +190,7 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
         >
           <ArchiveShell
             activePage={archivePage.name}
-            scrollKey={archivePage.name === "gallery" ? `gallery:${archivePage.galleryId}` : archivePage.name}
+            scrollKey={archivePage.name === "gallery" ? `gallery:${archivePage.remote ?? "nhentai"}:${archivePage.galleryId}` : archivePage.name}
             onLogout={onLogout}
             suspended={Boolean(readerSource)}
             blurCovers={blurCovers}
@@ -194,8 +199,22 @@ function ArchiveApp({ onLogout }: { onLogout: () => Promise<void> }) {
             {navigating ? <div className="folio-detail-pending" role="status" aria-label="正在打开作品详情" /> : null}
             <Suspense fallback={<FolioRouteFallback />}>
               {archivePage.name === "workbench" ? <WorkbenchPage blurCovers={blurCovers} /> : null}
-              {archivePage.name === "discover" ? <DiscoverPage blurCovers={blurCovers} initialTag={archivePage.tag} /> : null}
-              {archivePage.name === "gallery" ? <GalleryPage initialDetail={preparedGallery?.gallery_id === archivePage.galleryId ? preparedGallery : undefined} galleryId={archivePage.galleryId} returnTo={archivePage.returnTo} blurCovers={blurCovers} /> : null}
+              {archivePage.name === "discover" ? <DiscoverPage blurCovers={blurCovers} initialSource={archivePage.source} initialTag={archivePage.tag} /> : null}
+              {archivePage.name === "gallery" ? (
+                <GalleryPage
+                  initialDetail={
+                    preparedGallery?.gallery_id === archivePage.galleryId &&
+                    (preparedGallery?.remote ?? "nhentai") === (archivePage.remote ?? "nhentai")
+                      ? preparedGallery
+                      : undefined
+                  }
+                  galleryId={archivePage.galleryId}
+                  remote={archivePage.remote ?? "nhentai"}
+                  token={archivePage.token}
+                  returnTo={archivePage.returnTo}
+                  blurCovers={blurCovers}
+                />
+              ) : null}
               {archivePage.name === "library" ? <LibraryPage blurCovers={blurCovers} /> : null}
               {archivePage.name === "history" ? <HistoryPage blurCovers={blurCovers} /> : null}
               {archivePage.name === "governance" ? <GovernancePage initialWorkId={archivePage.workId} view={archivePage.view} blurCovers={blurCovers} /> : null}

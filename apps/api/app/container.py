@@ -6,6 +6,9 @@ from app.services.archive_service import ArchiveService
 from app.services.auth_service import AuthService
 from app.services.dictionary_service import DictionaryService
 from app.services.discover_service import DiscoverService
+from app.services.ehentai_client import EhentaiClient
+from app.services.ehentai_discover_service import EhentaiDiscoverService
+from app.services.ehentai_import_service import EhentaiImportService
 from app.services.export_job_service import ExportJobService
 from app.services.export_service import ExportService
 from app.services.file_service import FileMaintenanceService
@@ -44,22 +47,28 @@ def build_services() -> SimpleNamespace:
         api_key=settings.nhentai_api_key,
         timeout=settings.request_timeout,
     )
+    ehentai_client = EhentaiClient(
+        user_agent=settings.user_agent,
+        timeout=settings.request_timeout,
+    )
     jobs = JobService(db)
     archive = ArchiveService(db, settings)
     media_libraries = archive.libraries
     library_index = LibraryIndexService(settings, db, media_libraries)
     discover = DiscoverService(db, client)
+    ehentai_discover = EhentaiDiscoverService(db, ehentai_client)
     notifications = NotificationService(db, settings, client)
     subscriptions = SubscriptionService(db, client, discover, notifications)
     reader = ReaderService(db, archive.cache)
     library = LibraryService(db)
     translation = TranslationService(db)
     dictionary = DictionaryService(db, client, translation)
-    metadata_refresh = MetadataRefreshService(db, client, discover, dictionary, media_libraries, archive)
+    metadata_refresh = MetadataRefreshService(db, client, discover, dictionary, media_libraries, archive, ehentai_client, ehentai_discover)
     governance = GovernanceService(db, dictionary, settings, archive.cache, metadata_refresh)
     exports = ExportService(db, settings, archive.cache)
     files = FileMaintenanceService(db, settings, archive.cache)
     imports = ImportService(settings, client, jobs, archive, discover, dictionary)
+    ehentai_imports = EhentaiImportService(settings, ehentai_client, ehentai_discover, jobs, archive, dictionary)
     export_jobs = ExportJobService(settings, jobs, exports)
     library_scan = LibraryScanService(settings, db)
     library_scan_jobs = LibraryScanJobService(settings, jobs, library_index, media_libraries)
@@ -71,9 +80,11 @@ def build_services() -> SimpleNamespace:
         db=db,
         auth=AuthService(db),
         client=client,
+        ehentai_client=ehentai_client,
         jobs=jobs,
         archive=archive,
         discover=discover,
+        ehentai_discover=ehentai_discover,
         notifications=notifications,
         subscriptions=subscriptions,
         reader=reader,
@@ -88,6 +99,7 @@ def build_services() -> SimpleNamespace:
         source_renames=SourceRenameService(db, media_libraries, files, archive.cache),
         local_metadata=LocalMetadataService(files, media_libraries),
         imports=imports,
+        ehentai_imports=ehentai_imports,
         remote_replacements=RemoteReplaceService(archive),
         uploads=UploadService(archive),
         export_jobs=export_jobs,
@@ -96,7 +108,7 @@ def build_services() -> SimpleNamespace:
         media_libraries=media_libraries,
         library_index=library_index,
         library_monitor=LibraryMonitorService(library_index, media_libraries),
-        settings_service=SettingsService(db, settings, client, translation, media_libraries),
+        settings_service=SettingsService(db, settings, client, translation, media_libraries, ehentai_client),
         workbench=WorkbenchService(library, governance, jobs, files, exports),
     )
 

@@ -1,5 +1,5 @@
 import { Expand, Images } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { m } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { type GalleryDetail } from "../../../lib/api";
@@ -14,11 +14,15 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
   useEffect(() => {
     setVisibleCount(INITIAL_PREVIEW_COUNT);
     setActiveIndex(null);
-  }, [detail.gallery_id]);
+  }, [detail.remote, detail.gallery_id]);
   const pages = useMemo<PreviewPageItem[]>(() => (detail.pages ?? []).filter(page => Boolean(page.url)).map((page, index) => ({
     key: `remote-${page.index ?? index + 1}`,
     pageIndex: page.index ?? index + 1,
-    src: page.url!, width: page.width, height: page.height, source: "remote",
+    src: page.url!,
+    thumbSrc: page.thumb_url,
+    width: page.width ?? undefined,
+    height: page.height ?? undefined,
+    source: "remote",
   })), [detail.pages]);
 
   const visiblePages = pages.slice(0, visibleCount);
@@ -40,7 +44,7 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
               {visiblePages.map((page, index) => (
                 <StaggerItem key={page.key} className="folio-gallery-preview-cell">
                   <button type="button" onClick={() => setActiveIndex(index)}>
-                    <img className={blurCovers ? "is-blurred" : ""} src={page.src} alt={`第 ${page.pageIndex} 页`} loading={index < 6 ? "eager" : "lazy"} />
+                    <img className={blurCovers ? "is-blurred" : ""} src={page.thumbSrc || page.src} alt={`第 ${page.pageIndex} 页`} loading={index < 6 ? "eager" : "lazy"} decoding="async" />
                     <span>#{String(page.pageIndex).padStart(3, "0")}</span>
                     <Expand size={15} />
                   </button>
@@ -57,18 +61,15 @@ export function GalleryPagePreview({ detail, blurCovers }: { detail: GalleryDeta
         </>
       ) : null}
 
-      <AnimatePresence>
-        {activeIndex !== null ? (
-          <GalleryLightbox
-            key="gallery-lightbox"
-            pages={pages}
-            activeIndex={activeIndex}
-            blurCovers={blurCovers}
-            onClose={() => setActiveIndex(null)}
-            onSelect={setActiveIndex}
-          />
-        ) : null}
-      </AnimatePresence>
+      {activeIndex !== null ? (
+        <GalleryLightbox
+          pages={pages}
+          activeIndex={activeIndex}
+          blurCovers={blurCovers}
+          onClose={() => setActiveIndex(null)}
+          onSelect={setActiveIndex}
+        />
+      ) : null}
     </section>
   );
 }

@@ -25,12 +25,18 @@ function createSessionKey() {
 export type ReadingSessionSource =
   | { kind: "local"; id: number; cacheLease?: string | null; sourceRevision?: string | null }
   | { kind: "remote"; id: number }
+  | { kind: "ehentai"; id: number; token: string }
   | null;
 
 export function useReadingSession(source: ReadingSessionSource, pageIndex: number, currentLease?: string | null) {
   const cacheLease = source?.kind === "local" ? source.cacheLease ?? null : null;
   const sourceRevision = source?.kind === "local" ? source.sourceRevision ?? null : null;
-  const sourceKey = source ? `${source.kind}:${source.id}:${cacheLease ?? sourceRevision ?? ""}` : "";
+  const ehToken = source?.kind === "ehentai" ? source.token : null;
+  const sourceKey = source
+    ? source.kind === "ehentai"
+      ? `ehentai:${source.id}:${source.token}`
+      : `${source.kind}:${source.id}:${cacheLease ?? sourceRevision ?? ""}`
+    : "";
   const sourceKind = source?.kind ?? null;
   const sourceId = source?.id ?? null;
   // Each effect retains its own page and lease while a delayed start resolves.
@@ -60,9 +66,11 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
       if (sessionId === null) return;
       const update = sourceKind === "local"
         ? api.updateReadingSession(sourceId, sessionId, seconds(), current.pageIndex, finished, keepalive, current.lease)
-        : api.updateRemoteReadingSession(sourceId, sessionId, seconds(), current.pageIndex, finished, keepalive);
+        : sourceKind === "ehentai"
+          ? api.updateEhentaiReadingSession(sourceId, sessionId, seconds(), current.pageIndex, finished, keepalive)
+          : api.updateRemoteReadingSession(sourceId, sessionId, seconds(), current.pageIndex, finished, keepalive);
       void update.then(() => {
-        if (finished && sourceKind === "remote") window.dispatchEvent(new Event("nh-reader-state-changed"));
+        if (finished && sourceKind !== "local") window.dispatchEvent(new Event("nh-reader-state-changed"));
       }).catch(() => undefined);
     };
     const onVisibility = () => {
@@ -85,8 +93,11 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", onPageShow);
-    const started = sourceKind === "local" ? api.startReadingSession(sourceId, current.key, current.pageIndex, cacheLease, sourceRevision)
-      : api.startRemoteReadingSession(sourceId, current.key, current.pageIndex);
+    const started = sourceKind === "local"
+      ? api.startReadingSession(sourceId, current.key, current.pageIndex, cacheLease, sourceRevision)
+      : sourceKind === "ehentai" && ehToken
+        ? api.startEhentaiReadingSession(sourceId, ehToken, current.key, current.pageIndex)
+        : api.startRemoteReadingSession(sourceId, current.key, current.pageIndex);
     void started
       .then((session) => {
         sessionId = session.id;
@@ -103,5 +114,5 @@ export function useReadingSession(source: ReadingSessionSource, pageIndex: numbe
       stopClock();
       flush(true, true);
     };
-  }, [cacheLease, current, sourceId, sourceKind, sourceRevision]);
+  }, [cacheLease, current, ehToken, sourceId, sourceKind, sourceRevision]);
 }

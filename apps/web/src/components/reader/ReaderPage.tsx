@@ -215,6 +215,7 @@ export function ReaderPage({ source }: Props) {
         visible={chromeVisible}
         title={data.title}
         isRemote={data.isRemote}
+        canImport={!data.isEhentai}
         importing={data.importing}
         queued={data.queued}
         activePanel={activePanel}
@@ -255,13 +256,22 @@ export function ReaderPage({ source }: Props) {
         pageIndex={data.pageIndex}
         pageCount={data.pageCount}
         isRemote={data.isRemote}
+        isEhentai={data.isEhentai}
+        remoteToken={data.remoteToken}
+        detailIsEhentai={data.isRemote ? data.isEhentai : (!data.work?.remote_gallery_id && Boolean(data.work?.ehentai_gid && data.work?.ehentai_token))}
+        detailRemoteToken={data.isRemote ? data.remoteToken : (!data.work?.remote_gallery_id ? data.work?.ehentai_token ?? null : null)}
+        externalUrl={data.gallery?.external_url ?? null}
         importing={data.importing}
         queued={data.queued}
         completed={data.completed}
         favorite={Boolean(data.work?.favorite)}
         workId={data.work?.id ?? null}
-        galleryId={data.isRemote ? data.gallery?.gallery_id ?? null : data.work?.remote_gallery_id ?? null}
-        returnTo={source.kind === "local" ? `reader/${source.workId}` : `reader/remote/${source.galleryId}`}
+        galleryId={data.isRemote ? data.gallery?.gallery_id ?? null : data.work?.remote_gallery_id ?? (data.work?.ehentai_token ? data.work?.ehentai_gid ?? null : null)}
+        returnTo={source.kind === "local"
+          ? `reader/${source.workId}`
+          : source.kind === "ehentai"
+            ? `reader/ehentai/${source.galleryId}/${source.token}`
+            : `reader/remote/${source.galleryId}`}
         onMarkCompleted={data.markCompleted}
         onToggleFavorite={data.toggleFavorite}
         onImport={() => void data.importRemote()}

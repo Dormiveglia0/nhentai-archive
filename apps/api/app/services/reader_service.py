@@ -244,3 +244,75 @@ class ReaderService:
             if row is None:
                 raise ValueError(f"Remote reading session {session_id} does not exist")
             return dict(row)
+
+    def get_ehentai_state(self, gid: int) -> dict[str, int]:
+        row = self.db.fetchone(
+            "SELECT last_page_index, page_count FROM ehentai_reading_sessions "
+            "WHERE gid = ? ORDER BY started_at DESC, id DESC LIMIT 1",
+            (gid,),
+        )
+        return {"page_index": row["last_page_index"], "page_count": row["page_count"]} if row else {
+            "page_index": 1, "page_count": 0,
+        }
+
+    def start_ehentai_session(self, gid: int, token: str, client_key: str, page_index: int) -> dict[str, Any]:
+        clean_token = token.strip().lower()
+        cached = self.db.fetchone("SELECT payload_json FROM ehentai_galleries WHERE gid = ?", (gid,))
+        if not cached:
+            raise ValueError(f"E-Hentai gallery {gid} is not cached")
+        try:
+            payload = json.loads(cached["payload_json"])
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"E-Hentai gallery {gid} cache is invalid") from exc
+        english = str(payload.get("title") or f"Gallery {gid}")
+        japanese = str(payload.get("title_jpn") or "").strip() or None
+        thumb = str(payload.get("thumb") or "").strip() or None
+        page_count = int(payload.get("filecount") or 0)
+        bounded_page = max(1, min(page_index, page_count)) if page_count else 0
+
+        with self.db.connect() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO ehentai_reading_sessions (
+                  client_key, gid, token, title, title_japanese, pretty_title, thumb_url, page_count, last_page_index
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (client_key, gid, clean_token, english, japanese, japanese or english, thumb, page_count, bounded_page),
+            )
+            row = conn.execute(
+                "SELECT * FROM ehentai_reading_sessions WHERE client_key = ?",
+                (client_key,),
+            ).fetchone()
+            if row is None or int(row["gid"]) != gid:
+                raise ValueError("Reading session key belongs to another E-Hentai gallery")
+            return dict(row)
+
+    def update_ehentai_session(
+        self,
+        gid: int,
+        session_id: int,
+        duration_seconds: int,
+        page_index: int,
+        finished: bool = False,
+    ) -> dict[str, Any]:
+        with self.db.connect() as conn:
+            conn.execute(
+                """
+                UPDATE ehentai_reading_sessions
+                SET duration_seconds = ?,
+                    last_page_index = MIN(page_count, MAX(1, ?)),
+                    ended_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE ended_at END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND gid = ? AND duration_seconds <= ?
+                  AND (ended_at IS NULL OR ? OR duration_seconds < ?)
+                """,
+                (duration_seconds, page_index, int(finished), session_id, gid,
+                 duration_seconds, int(finished), duration_seconds),
+            )
+            row = conn.execute(
+                "SELECT * FROM ehentai_reading_sessions WHERE id = ? AND gid = ?",
+                (session_id, gid),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"E-Hentai reading session {session_id} does not exist")
+            return dict(row)

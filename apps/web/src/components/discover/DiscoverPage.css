@@ -9,9 +9,9 @@
   gap: 14px;
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  overflow: visible;
   perspective: 1200px;
-  padding-block:8px 0;
+  padding-block: 8px 0;
 }
 
 .folio-discover-popular-title {
@@ -29,7 +29,7 @@
   flex: 0 0 auto;
   place-items: center;
   color: var(--folio-red);
-  width:20px;
+  width: 20px;
 }
 
 .folio-discover-popular-mark svg {
@@ -59,26 +59,26 @@
 }
 
 .folio-discover-popular-title button {
-  margin-left:auto;
-  display:flex;
-  align-items:center;
-  gap:6px;
-  min-height:40px;
-  padding:0 10px;
-  border:none;
-  color:var(--folio-muted);
-  background:transparent;
-  font-size:13px;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: none;
+  color: var(--folio-muted);
+  background: transparent;
+  font-size: 13px;
 }
-.folio-discover-popular-title button:hover { background:var(--atelier-surface-input); }
-.folio-discover-popular-title [aria-expanded=true] svg { transform:rotate(180deg); }
+.folio-discover-popular-title button:hover { background: var(--atelier-surface-input); }
+.folio-discover-popular-title [aria-expanded=true] svg { transform: rotate(180deg); }
 
 .folio-discover-popular-title > em {
   font: 11px var(--number-face);
   font-style: normal;
   letter-spacing: 0.14em;
   white-space: nowrap;
-  color:var(--folio-muted);
+  color: var(--folio-muted);
 }
 
 .folio-discover-popular-track {
@@ -89,8 +89,8 @@
   position: relative;
   z-index: 1;
   perspective: 1100px;
-  gap:clamp(14px,1.6vw,24px);
-  padding:16px 12px 20px;
+  gap: clamp(14px, 1.6vw, 24px);
+  padding: 20px clamp(18px, 2.4vw, 44px) 22px;
 }
 
 .folio-discover-popular-break {
@@ -124,14 +124,14 @@
 }
 
 .folio-discover-popular-card:nth-of-type(1) {
-  --popular-angle: -3.2deg;
-  --popular-lift: 14px;
+  --popular-angle: -2.6deg;
+  --popular-lift: 11px;
   --popular-entry-x: 90%;
 }
 
 .folio-discover-popular-card:nth-of-type(2) {
-  --popular-angle: -1.6deg;
-  --popular-lift: 5px;
+  --popular-angle: -1.3deg;
+  --popular-lift: 4px;
   --popular-entry-x: 48%;
   --popular-delay: 70ms;
 }
@@ -143,15 +143,15 @@
 }
 
 .folio-discover-popular-card:nth-of-type(4) {
-  --popular-angle: 1.6deg;
-  --popular-lift: 5px;
+  --popular-angle: 1.3deg;
+  --popular-lift: 4px;
   --popular-entry-x: -48%;
   --popular-delay: 210ms;
 }
 
 .folio-discover-popular-card:nth-of-type(5) {
-  --popular-angle: 3.2deg;
-  --popular-lift: 14px;
+  --popular-angle: 2.6deg;
+  --popular-lift: 11px;
   --popular-entry-x: -90%;
   --popular-delay: 280ms;
 }
@@ -183,7 +183,7 @@
   overflow: hidden;
   background: var(--folio-paper-deep);
   position: relative;
-  border-radius:var(--atelier-radius-sm);
+  border-radius: var(--atelier-radius-sm);
 }
 
 .folio-discover-popular-media::after {
@@ -222,7 +222,7 @@
   align-content: start;
   gap: 6px;
   position: relative;
-  padding:12px 36px 0 0;
+  padding: 12px 36px 0 0;
 }
 
 .folio-discover-popular-copy > strong {
@@ -237,9 +237,11 @@
 }
 
 .folio-discover-popular-copy > span {
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   color: var(--folio-muted);
 }
 
@@ -282,7 +284,7 @@
   display: none;
 }
 
-button.folio-discover-popular-import:is(:hover, :focus-visible) {
+:is(a, button).folio-discover-popular-import:is(:hover, :focus-visible) {
   background: var(--folio-ink);
   color: var(--folio-paper-bright);
   transform: scale(1.08);
@@ -726,11 +728,58 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 .folio-discover-pager button:hover:not(:disabled) {
   border-color: var(--atelier-accent);
   background: var(--atelier-accent);
-  color: #fff;
+  color: var(--atelier-on-accent);
 }
 
 .folio-discover-pager button:disabled {
   opacity: 0.3;
+}
+
+@media (min-width: 861px) {
+  .folio-discover-filter-row[data-source="ehentai"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1240px) {
+  .folio-discover-popular-copy {
+    padding: 10px 0 0;
+  }
+
+  .folio-discover-popular-copy > span {
+    gap: 6px;
+  }
+
+  .folio-discover-popular-media > b {
+    top: 6px;
+    left: 6px;
+    min-width: 24px;
+    min-height: 24px;
+    font-size: 12px;
+  }
+
+  .folio-discover-popular-card:first-of-type .folio-discover-popular-media > b {
+    min-width: 30px;
+    min-height: 30px;
+    font-size: 18px;
+  }
+
+  .folio-discover-popular-import {
+    width: 28px;
+    height: 28px;
+    top: 6px;
+    right: 6px;
+    bottom: auto;
+    border-color: var(--atelier-border-strong);
+    background: var(--folio-paper-bright);
+    color: var(--folio-ink);
+  }
+
+  .folio-discover-popular-import.is-imported {
+    border-color: color-mix(in oklab, var(--atelier-green) 48%, transparent);
+    background: var(--folio-paper-bright);
+    color: var(--atelier-green);
+  }
 }
 
 @media (max-width: 860px) {
@@ -739,7 +788,6 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
     padding: 14px 0 16px;
     gap: 8px;
   }
-
 
   .folio-discover-popular-title > span:nth-child(2) {
     display: grid;
@@ -781,7 +829,6 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
     position: absolute; right: 6px; top: 6px; bottom: auto;
   }
   .folio-discover-popular-import.is-imported { background: var(--folio-paper-bright); }
-
 
   .folio-discover-filter-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -876,10 +923,19 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
     transition: none;
   }
 }
+.folio-discover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
 .folio-discover-tabs {
-  display:flex;
-  margin-bottom:24px;
-  gap:6px;
+  display: flex;
+  margin-bottom: 0;
+  gap: 6px;
 }
 
 .folio-discover-tabs button {
@@ -889,11 +945,11 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
-  min-width: 124px;
-  padding: 0 20px;
+  min-height: 44px;
+  min-width: 112px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--atelier-radius-sm);
   color: var(--folio-muted);
   background: transparent;
   overflow: visible;
@@ -918,10 +974,162 @@ button.folio-discover-popular-import:is(:hover, :focus-visible) {
 }
 
 .folio-discover-tabs .folio-slide-indicator {
-  border-radius:inherit;
+  border-radius: inherit;
   background: var(--folio-red-soft);
 }
 
 .folio-discover-stage { min-width: 0; }
 .folio-discover-tabs b { min-width: 19px; color: var(--folio-red); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .folio-discover-tabs button { min-width: 0; flex: 1; padding-inline: 4px; gap: 5px; font-size: 13px; } }
+
+.folio-discover-source-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.folio-discover-source-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--folio-line);
+  border-radius: var(--atelier-radius-sm);
+  background: var(--atelier-canvas-subtle);
+}
+
+.folio-discover-source-switch button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--atelier-radius-sm) - 2px);
+  background: transparent;
+  color: var(--folio-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: color 160ms ease;
+}
+
+.folio-discover-source-switch button:hover {
+  color: var(--folio-ink);
+}
+
+.folio-discover-source-switch button.is-active {
+  color: var(--folio-ink);
+  font-weight: 600;
+}
+
+.folio-discover-source-dot {
+  position: relative;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.folio-discover-source-switch button.is-active .folio-discover-source-dot {
+  background: var(--folio-red);
+}
+
+.folio-discover-source-switch button > span:not(.folio-slide-indicator) {
+  position: relative;
+  z-index: 1;
+}
+
+.folio-discover-source-switch .folio-slide-indicator {
+  border-radius: inherit;
+  background: var(--atelier-surface-elevated);
+  box-shadow: var(--atelier-shadow-sm), inset 0 0 0 1px var(--atelier-border-strong);
+}
+
+.folio-discover-card-action.is-queued {
+  border-color: color-mix(in oklab, var(--atelier-green) 44%, transparent);
+  background: var(--atelier-green-soft);
+  color: var(--atelier-green);
+}
+
+.folio-discover-card-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--atelier-amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.folio-discover-source-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--atelier-surface-input);
+  color: var(--folio-muted);
+  font-size: 12px;
+  font-family: var(--number-face);
+}
+
+.folio-discover-tag-custom {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--atelier-radius-sm);
+  background: var(--folio-red-soft);
+  color: var(--folio-ink);
+  text-align: left;
+  font-size: 13px;
+}
+
+.folio-discover-tag-custom > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.folio-discover-tag-custom small {
+  color: var(--folio-muted);
+  font-size: 11px;
+}
+
+.folio-discover-tag-custom em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--folio-red);
+}
+
+.folio-eh-cursor-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.folio-eh-page-indicator {
+  min-width: 72px;
+  text-align: center;
+  font: 500 13px var(--number-face);
+  color: var(--folio-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .folio-discover-head { gap: 10px; margin-bottom: 14px; }
+  .folio-discover-tabs { width: 100%; }
+  .folio-discover-tabs button { min-width: 0; flex: 1; padding-inline: 4px; gap: 5px; font-size: 13px; }
+  .folio-discover-source-bar { width: 100%; margin-left: 0; justify-content: space-between; }
+  .folio-discover-source-switch { flex: 1; }
+  .folio-discover-source-switch button { flex: 1; padding: 0 10px; }
+}

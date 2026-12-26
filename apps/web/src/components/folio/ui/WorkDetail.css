@@ -223,7 +223,7 @@
 .folio-work-detail-actions .is-primary {
   background: var(--atelier-accent);
   border-color: var(--atelier-accent);
-  color: #fff;
+  color: var(--atelier-on-accent);
   box-shadow: 0 8px 22px var(--atelier-accent-soft);
 }
 
@@ -243,9 +243,18 @@
 }
 
 :is(.folio-work-detail-main-actions, .folio-work-detail-tools) > :is(button, a):hover:not(:disabled) {
+  background: var(--atelier-surface-elevated);
+  border-color: var(--atelier-border-strong);
+  color: var(--folio-ink);
+  transform: translateY(-1px);
+  box-shadow: var(--atelier-shadow-sm);
+}
+
+.folio-work-detail-actions .is-primary:hover:not(:disabled),
+.folio-work-detail-actions .folio-work-delete-trigger:hover:not(:disabled) {
   background: var(--atelier-accent-strong);
   border-color: var(--atelier-accent-strong);
-  color: #fff;
+  color: var(--atelier-on-accent);
   transform: translateY(-1px);
   box-shadow: 0 8px 20px var(--atelier-accent-soft);
 }

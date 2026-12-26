@@ -7,18 +7,29 @@ import { clamp, PERSIST_DEBOUNCE_MS, type ReaderPageItem } from "./readerHelpers
 
 export type ReaderSource =
   | { kind: "local"; workId: number }
-  | { kind: "remote"; galleryId: number };
+  | { kind: "remote"; galleryId: number }
+  | { kind: "ehentai"; galleryId: number; token: string };
 
-export type ReaderTag = { id: number | null; key?: string; type: string; name?: string; slug?: string; display: string };
+export type ReaderTag = { id: number | null; key?: string; type: string; namespace?: string; name?: string; slug?: string; display: string };
 
 export function useReaderData(source: ReaderSource) {
   const localWorkId = source.kind === "local" ? source.workId : null;
   const remoteGalleryId = source.kind === "remote" ? source.galleryId : null;
+  const ehGalleryId = source.kind === "ehentai" ? source.galleryId : null;
+  const ehToken = source.kind === "ehentai" ? source.token : null;
   const stableSource = useMemo<ReaderSource>(
-    () => localWorkId !== null ? { kind: "local", workId: localWorkId } : { kind: "remote", galleryId: remoteGalleryId! },
-    [localWorkId, remoteGalleryId],
+    () => localWorkId !== null
+      ? { kind: "local", workId: localWorkId }
+      : ehGalleryId !== null && ehToken !== null
+        ? { kind: "ehentai", galleryId: ehGalleryId, token: ehToken }
+        : { kind: "remote", galleryId: remoteGalleryId! },
+    [ehGalleryId, ehToken, localWorkId, remoteGalleryId],
   );
-  const sourceKey = stableSource.kind === "local" ? `local:${stableSource.workId}` : `remote:${stableSource.galleryId}`;
+  const sourceKey = stableSource.kind === "local"
+    ? `local:${stableSource.workId}`
+    : stableSource.kind === "ehentai"
+      ? `ehentai:${stableSource.galleryId}:${stableSource.token}`
+      : `remote:${stableSource.galleryId}`;
 
   const [work, setWork] = useState<LibraryWork | null>(null);
   const [gallery, setGallery] = useState<GalleryDetail | null>(null);
@@ -143,6 +154,19 @@ export function useReaderData(source: ReaderSource) {
               throw reason;
             }
           }
+        } else if (stableSource.kind === "ehentai") {
+          const [detail, saved] = await Promise.all([
+            api.ehentaiGallery(stableSource.galleryId, stableSource.token),
+            api.ehentaiReaderState(stableSource.galleryId).catch(() => null),
+          ]);
+          if (request !== loadRequest.current) return;
+          const count = detail.pages?.filter(page => page.url).length ?? 0;
+          if (count && saved?.page_count === count) {
+            setPageIndex(clamp(saved.page_index, 1, count));
+            setCompleted(saved.page_index >= count);
+          }
+          setGallery(detail);
+          if (count) setSessionSource({ kind: "ehentai", id: stableSource.galleryId, token: stableSource.token });
         } else {
           const [detail, saved] = await Promise.all([
             api.gallery(stableSource.galleryId),
@@ -211,29 +235,34 @@ export function useReaderData(source: ReaderSource) {
       if (localPages.length) return localPages.map((page) => ({
         key: `local-${stableSource.workId}-${revision}-${page.page_index}`,
         pageIndex: page.page_index,
-        width: page.width ?? gallery?.pages?.[page.page_index - 1]?.width, height: page.height ?? gallery?.pages?.[page.page_index - 1]?.height,
+        width: page.width ?? gallery?.pages?.[page.page_index - 1]?.width ?? undefined,
+        height: page.height ?? gallery?.pages?.[page.page_index - 1]?.height ?? undefined,
         src: `/api/works/${stableSource.workId}/pages/${page.page_index}${query}`,
         thumbSrc: `/api/works/${stableSource.workId}/pages/${page.page_index}/thumb${query}`,
         alternateSrc: gallery?.pages?.length === localPages.length ? gallery.pages[page.page_index - 1]?.url : undefined,
       }));
       return (gallery?.pages ?? []).map((page, index) => ({
         key: `local-${stableSource.workId}-${revision}-${index + 1}`,
-        pageIndex: index + 1, width: page.width, height: page.height, src: page.url || "",
+        pageIndex: index + 1, width: page.width ?? undefined, height: page.height ?? undefined, src: page.url || "",
       }));
     }
+    const isEh = stableSource.kind === "ehentai";
     return (gallery?.pages ?? []).filter((page) => Boolean(page.url)).map((page, index) => ({
-      key: `remote-${page.index ?? index + 1}`,
+      key: `${isEh ? "ehentai" : "remote"}-${page.index ?? index + 1}`,
       pageIndex: index + 1,
       src: page.url!,
-      width: page.width,
-      height: page.height,
+      thumbSrc: page.thumb_url,
+      width: page.width ?? undefined,
+      height: page.height ?? undefined,
+      deferUntilVisible: isEh,
     }));
   }, [cacheLease, gallery?.pages, localPages, sourceRevision, stableSource, revision]);
 
-  const isRemote = stableSource.kind === "remote";
+  const isEhentai = stableSource.kind === "ehentai";
+  const isRemote = stableSource.kind !== "local";
   const pageCount = pages.length;
   const title = isRemote
-    ? gallery?.title.japanese || gallery?.title.pretty || gallery?.title.english || `Gallery ${remoteGalleryId}`
+    ? gallery?.title.japanese || gallery?.title.pretty || gallery?.title.english || `Gallery ${ehGalleryId ?? remoteGalleryId}`
     : work?.display_title || work?.title || "NH Archive";
   const coverSrc = isRemote ? gallery?.thumbnail?.url || gallery?.cover?.url || null : work ? workCoverHref(work) : null;
   const tags = useMemo<ReaderTag[]>(() => {
@@ -242,6 +271,7 @@ export function useReaderData(source: ReaderSource) {
       id: tag.id,
       key: "key" in tag ? tag.key : undefined,
       type: tag.type || "tag",
+      namespace: "namespace" in tag ? tag.namespace : undefined,
       name: tag.name,
       slug: tag.slug,
       display: tag.display || tag.name || tag.slug || String(tag.id),
@@ -336,6 +366,8 @@ export function useReaderData(source: ReaderSource) {
     sessionSource,
     preparingJob,
     isRemote,
+    isEhentai,
+    remoteToken: ehToken,
     sourceKey,
     title,
     coverSrc,

@@ -13,6 +13,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from app.database import Database
 from app.services import comicinfo
 from app.services.cover_similarity_service import CoverSimilarityService, compare_fingerprints, fingerprint
@@ -31,8 +33,11 @@ MATCH_SOURCES = {"remote_id", "web", "manual_id", "fuzzy"}
 
 class MetadataRefreshService:
     def __init__(self, db: Database, client: NhentaiClient, discover: DiscoverService,
-                 dictionary: DictionaryService, libraries: MediaLibraryService | None = None, archive=None):
+                 dictionary: DictionaryService, libraries: MediaLibraryService | None = None, archive=None,
+                 ehentai_client=None, ehentai_discover=None):
         self.db, self.client, self.discover, self.dictionary, self.libraries = db, client, discover, dictionary, libraries
+        self.ehentai_client = ehentai_client
+        self.ehentai_discover = ehentai_discover
         self.covers = CoverSimilarityService(client, libraries.settings.covers_dir) if libraries else None
         self.images = ImageSearchService(archive, libraries.settings.covers_dir) if libraries else None
         self.jobs = JobService(db)
@@ -61,7 +66,7 @@ class MetadataRefreshService:
         tags = fetchall("SELECT tag_type, remote_tag_id, remote_name, remote_slug, source FROM work_tags WHERE work_id = ? ORDER BY id", (work_id,))
         config = {**LIBRARY_DEFAULTS, **json.loads(file["config_json"] or "{}")} if file else LIBRARY_DEFAULTS.copy()
         metadata = json.loads(file["metadata_json"] or "{}") if file and file["library_item_id"] else {}
-        identity = {key: work.get(key) for key in ("id", "remote_gallery_id", "metadata_gallery_id", "title", "title_japanese", "pretty_title", "language", "page_count", "cover_path")}
+        identity = {key: work.get(key) for key in ("id", "remote_gallery_id", "ehentai_gid", "ehentai_token", "metadata_gallery_id", "title", "title_japanese", "pretty_title", "language", "page_count", "cover_path")}
         try:
             cover = Path(work['cover_path']).stat() if work.get('cover_path') else None
             identity['cover_version'] = [cover.st_size, cover.st_mtime_ns] if cover else None
@@ -72,10 +77,15 @@ class MetadataRefreshService:
 
     def preview(self, work_ids: list[int], gallery_ids: dict[int, int] | None = None,
                 queries: dict[int, str] | None = None, bind: bool | None = None,
-                item_ids: dict[int, int] | None = None, image_search: str | None = None) -> dict[str, Any]:
+                item_ids: dict[int, int] | None = None, image_search: str | None = None,
+                provider: str = "nhentai") -> dict[str, Any]:
         ids = list(dict.fromkeys(int(value) for value in work_ids if int(value) > 0))
         if not ids or len(ids) > MAX_BATCH:
             raise ValueError(f"请选取1至{MAX_BATCH}部作品")
+        if provider not in {"nhentai", "ehentai"}:
+            raise ValueError("不支持的元数据刮削来源")
+        if provider == "ehentai" and image_search:
+            raise ValueError("E-Hentai 仅支持手动关键词或作品链接刮削，不支持自动搜图")
         if image_search and (len(ids) != 1 or image_search not in {'cover', 'page'}):
             raise ValueError('每次搜图仅支持一部作品，请选择封面或随机内页')
         result = []
@@ -87,22 +97,27 @@ class MetadataRefreshService:
             if len(query) > 240:
                 raise ValueError("搜索名称最多240字")
             gallery_id = (gallery_ids or {}).get(work_id)
-            if query.isdecimal():
+            if provider == "nhentai" and query.isdecimal():
                 gallery_id, query = int(query), ""
             image_source = {}
             def show_sample(body, page):
                 image_source.update(mode=image_search, page_index=page or 1,
                                     url='data:image/jpeg;base64,' + base64.b64encode(body).decode('ascii'))
             try:
-                candidates, reason = (self._image_candidates(snapshot, image_search, on_sample=show_sample) if image_search
-                                      else self._candidates(snapshot, query, gallery_id))
+                if provider == "ehentai":
+                    candidates, reason = self._ehentai_candidates(snapshot, query, bind)
+                elif image_search:
+                    candidates, reason = self._image_candidates(snapshot, image_search, on_sample=show_sample)
+                else:
+                    candidates, reason = self._candidates(snapshot, query, gallery_id)
                 match = candidates[0] if candidates else None
                 reason = match["reason"] if match else reason
             except (NhentaiApiError, ImageSearchError) as exc:
                 candidates, match, reason = [], None, str(exc)
             work = snapshot["work"]
-            result.append({"work": {key: work.get(key) for key in ("id", "title", "source", "remote_gallery_id", "page_count")},
+            result.append({"work": {key: work.get(key) for key in ("id", "title", "source", "remote_gallery_id", "ehentai_gid", "ehentai_token", "page_count")},
                            "version": snapshot["version"], "config": snapshot["config"], "query": query,
+                           "provider": provider,
                            "match": match, "candidates": candidates, "reason": reason,
                            **({"image_source": image_source} if image_source else {})})
         ready = [row for row in result if row["match"] and row["match"]["eligible"]]
@@ -375,6 +390,10 @@ class MetadataRefreshService:
                    (("updated", "updated"), ("skipped", "skipped"), ("errors", "error"))}}}
 
     def _apply_one(self, match, item_id=None, automatic=False):
+        if match.get("remote") == "ehentai":
+            if automatic:
+                raise ValueError("E-Hentai 元数据绑定必须由用户手动确认，不允许自动刮削")
+            return self._apply_one_ehentai(match, item_id)
         snapshot = self._snapshot(int(match["work_id"]), item_id)
         if match.get("version") and match["version"] != snapshot["version"]:
             raise ValueError("作品或设置已变化，请重新预览")
@@ -447,6 +466,227 @@ class MetadataRefreshService:
         row = self.db.fetchone("SELECT id FROM works WHERE remote_gallery_id = ? AND id <> ?", (gallery_id, work_id))
         return int(row["id"]) if row else None
 
+    def _linked_ehentai_work(self, work_id, gid):
+        row = self.db.fetchone("SELECT id FROM works WHERE ehentai_gid = ? AND id <> ?", (gid, work_id))
+        return int(row["id"]) if row else None
+
+    def _ehentai_candidates(self, snapshot, query: str, bind=None):
+        if not self.ehentai_client:
+            raise ValueError("E-Hentai 客户端未初始化")
+        from app.services.ehentai_client import parse_ehentai_url_or_id
+        parsed = parse_ehentai_url_or_id(query)
+        if parsed:
+            gid, token = parsed
+            meta = self.ehentai_client.gallery_metadata(gid, token)
+            payload = self._ehentai_meta_to_payload(meta)
+            return [self._ehentai_candidate(snapshot, payload, meta, "manual_id", 100, 100, bind)], None
+        search_text = query or self._search_title(snapshot)
+        if len(_normalize_title(search_text).replace(" ", "")) < 2:
+            return [], "请输入 E-Hentai 关键词，或直接粘贴作品链接（gid/token）"
+        feed = self.ehentai_client.list_feed(query=search_text)
+        raw_items = feed.get("items") or []
+        if not raw_items:
+            return [], "E-Hentai 未找到匹配作品，可缩短关键词或直接粘贴作品链接"
+        scored = []
+        for meta in raw_items:
+            payload = self._ehentai_meta_to_payload(meta)
+            scored.append((self._title_score(snapshot, payload), payload, meta))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        top = scored[:8]
+        candidates = []
+        for score, payload, meta in top:
+            candidates.append(self._ehentai_candidate(snapshot, payload, meta, "manual_id", score, 0, bind))
+        candidates.sort(key=lambda row: (row["cover"].get("similar", False), row["cover"].get("score") or 0, row["confidence"]), reverse=True)
+        return candidates, None
+
+    def _ehentai_meta_to_payload(self, meta: dict[str, Any]) -> dict[str, Any]:
+        from app.services.ehentai_client import parse_ehentai_tags
+        from app.services.ehentai_discover_service import _pretty_title
+        english = str(meta.get("title") or f"Gallery {meta['gid']}")
+        japanese = str(meta.get("title_jpn") or "").strip() or None
+        tags = parse_ehentai_tags(meta.get("tags") or [])
+        return {
+            "id": int(meta["gid"]),
+            "token": str(meta.get("token") or "").strip().lower(),
+            "title": {
+                "english": english,
+                "japanese": japanese,
+                "pretty": _pretty_title(japanese or english),
+            },
+            "num_pages": int(meta.get("filecount") or 0),
+            "tags": tags,
+            "thumb_url": str(meta.get("thumb") or ""),
+        }
+
+    def _ehentai_cover(self, snapshot, thumb_url: str):
+        if not self.covers or not self.ehentai_client or not thumb_url:
+            return {"status": "unavailable", "score": None, "reason": "远端封面暂不可比对"}
+
+        def fetch_bytes(url: str) -> bytes:
+            _mt, _cl, iterator = self.ehentai_client.open_media(url)
+            chunks: list[bytes] = []
+            total = 0
+            try:
+                for chunk in iterator:
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total > 8 * 1024 * 1024:
+                        break
+            except httpx.HTTPError as exc:
+                raise NhentaiApiError(502, "remote_unreachable", "读取远端封面失败") from exc
+            finally:
+                if hasattr(iterator, "close"):
+                    iterator.close()
+            return b"".join(chunks)
+
+        return self.covers.compare_url(snapshot["work"].get("cover_path"), thumb_url, fetch_bytes)
+
+    def _ehentai_candidate(self, snapshot, payload, meta, source, confidence, margin, bind=None):
+        work, config = snapshot["work"], snapshot["config"]
+        titles = _titles(payload)
+        language = _remote_language(payload)
+        local_language = _local_language(snapshot)
+        page_match = bool(_page_count(payload)) and _page_count(payload) == int(work["page_count"])
+        title_score = self._title_score(snapshot, payload)
+        cover = self._ehentai_cover(snapshot, payload.get("thumb_url") or "")
+        conflicts = []
+        linked = self._linked_ehentai_work(work["id"], int(payload["id"])) if (config["auto_bind"] if bind is None else bind) else None
+        if linked:
+            conflicts.append(f"该 E-Hentai 作品已关联本地作品 #{linked}")
+        diffs = []
+        decisions = {row["field"]: row for row in snapshot["decisions"]}
+        fields = [
+            ("title", "标题", work.get("title"), titles["english"] or titles["pretty"] or titles["japanese"]),
+            ("title_japanese", "副标题", work.get("title_japanese"), titles["japanese"]),
+            ("pretty_title", "整理标题", work.get("pretty_title"), titles["pretty"]),
+            ("language", "语言", local_language, language),
+            ("pages", "页数", work["page_count"], _page_count(payload)),
+        ]
+        for kind, label in (("artist", "作者"), ("group", "社团"), ("parody", "原作"), ("character", "角色")):
+            local = list(dict.fromkeys(tag.get("remote_name") or tag.get("remote_slug") for tag in snapshot["tags"] if tag["tag_type"] == kind))
+            decision = decisions.get(kind)
+            if decision and decision["source"] in {"manual", "current"}:
+                local = [value.strip() for value in re.split(r"\s+/(?:\s+|$)|[,，;；\n]+", decision["value"] or "") if value.strip()]
+            remote = list(dict.fromkeys(tag.get("name") or tag.get("slug") for tag in payload.get("tags", []) if tag.get("type") == kind))
+            fields.append((kind, label, ", ".join(filter(None, local)) or None, ", ".join(filter(None, remote)) or None))
+        for field, label, local, remote in fields:
+            decision = decisions.get(field)
+            protected = bool(decision and decision["source"] in {"manual", "current"})
+            local = decision["value"] if protected else local
+            diffs.append({"field": field, "label": label, "local": local, "remote": remote,
+                          "changed": _text(local) != _text(remote), "protected": protected})
+        thumb_proxy = self.ehentai_client.media_proxy_url(payload.get("thumb_url")) if self.ehentai_client and payload.get("thumb_url") else None
+        return {
+            "remote": "ehentai",
+            "remote_token": payload["token"],
+            "gallery_id": int(payload["id"]),
+            "title": titles["english"] or titles["pretty"] or titles["japanese"] or str(payload["id"]),
+            "title_japanese": titles["japanese"],
+            "pretty_title": titles["pretty"],
+            "page_count": _page_count(payload),
+            "language": language,
+            "source": "manual_id",
+            "confidence": confidence,
+            "margin": margin,
+            "eligible": not conflicts,
+            "automatic_eligible": False,
+            "reason": "；".join(conflicts) or None,
+            "selectable": not conflicts,
+            "cover": cover,
+            "evidence": {
+                "title_score": title_score,
+                "page_match": page_match,
+                "cover_margin": None,
+                "local_language": local_language,
+                "language_match": bool(local_language and language == local_language),
+                "page_proof": None,
+            },
+            "diffs": diffs,
+            "thumbnail_url": thumb_proxy,
+        }
+
+    def _apply_one_ehentai(self, match, item_id=None):
+        if not self.ehentai_client:
+            raise ValueError("E-Hentai 客户端未初始化")
+        if match.get("source") != "manual_id":
+            raise ValueError("E-Hentai 元数据绑定仅允许用户手动确认")
+        token = str(match.get("remote_token") or "").strip().lower()
+        if not token:
+            raise ValueError("缺少 E-Hentai 作品 Token，无法绑定")
+        snapshot = self._snapshot(int(match["work_id"]), item_id)
+        if match.get("version") and match["version"] != snapshot["version"]:
+            raise ValueError("作品或设置已变化，请重新预览")
+        gid = int(match["gallery_id"])
+        meta = self.ehentai_client.gallery_metadata(gid, token)
+        if self.ehentai_discover:
+            self.ehentai_discover.cache_gallery(meta)
+        payload = self._ehentai_meta_to_payload(meta)
+        bind = snapshot["config"]["auto_bind"] if match.get("bind") is None else bool(match.get("bind"))
+        titles = _titles(payload)
+        tags = payload.get("tags") or []
+        work = snapshot["work"]
+        with self.db.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current_item_id = snapshot["file"]["library_item_id"] if snapshot["file"] else None
+            current = self._snapshot(work["id"], current_item_id, conn)
+            if current["version"] != snapshot["version"]:
+                raise ValueError("作品或设置在查询期间变化，请重新预览")
+            if bind and conn.execute("SELECT 1 FROM works WHERE ehentai_gid = ? AND id <> ?", (gid, work["id"])).fetchone():
+                raise ValueError("该 E-Hentai 作品已关联其他本地作品")
+            next_eh_gid = gid if bind else work.get("ehentai_gid")
+            next_eh_token = token if bind else work.get("ehentai_token")
+            tag_result = self.dictionary.sync_ehentai_work_tags(work["id"], tags, conn)
+            conn.execute(
+                """
+                UPDATE works SET
+                  remote = COALESCE(remote, ?),
+                  ehentai_gid = ?,
+                  ehentai_token = ?,
+                  title = ?,
+                  title_japanese = ?,
+                  pretty_title = ?,
+                  language = COALESCE(language, ?),
+                  updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (
+                    "ehentai" if next_eh_gid else work.get("remote"),
+                    next_eh_gid,
+                    next_eh_token,
+                    titles["english"] or work["title"],
+                    titles["japanese"] or work.get("title_japanese"),
+                    titles["pretty"] or work.get("pretty_title"),
+                    _remote_language(payload),
+                    work["id"],
+                ),
+            )
+            values = {
+                "title": titles["english"],
+                "title_japanese": titles["japanese"],
+                "pretty_title": titles["pretty"],
+                "language": _remote_language(payload),
+            }
+            for kind in ("artist", "group", "parody", "character", "tag"):
+                values["tags" if kind == "tag" else kind] = ", ".join(
+                    tag.get("name") or tag.get("slug") or "" for tag in tags if tag.get("type") == kind
+                ) or None
+            for field, value in values.items():
+                if value:
+                    conn.execute(
+                        """INSERT INTO work_metadata(work_id, field, value, source) VALUES (?, ?, ?, 'remote')
+                        ON CONFLICT(work_id, field) DO UPDATE SET
+                        value = CASE WHEN work_metadata.source IN ('manual', 'current') THEN work_metadata.value ELSE excluded.value END,
+                        source = CASE WHEN work_metadata.source IN ('manual', 'current') THEN work_metadata.source ELSE 'remote' END,
+                        updated_at = CURRENT_TIMESTAMP""",
+                        (work["id"], field, value),
+                    )
+            if current_item_id:
+                conn.execute(
+                    "UPDATE library_items SET scrape_status = 'completed', scrape_retry_at = 0, scrape_attempts = 0, scrape_result_json = ? WHERE id = ?",
+                    (json.dumps({"remote": "ehentai", "gallery_id": gid, "remote_token": token, "bound": bind}, ensure_ascii=False), current_item_id),
+                )
+        return {"tags": tag_result["linked"], "removed_tags": tag_result["removed"], "bound": bind, "remote": "ehentai", "remote_token": token}
+
     @staticmethod
     def _title_score(snapshot, payload):
         work = snapshot["work"]
@@ -466,7 +706,7 @@ class MetadataRefreshService:
         if status not in states:
             raise ValueError("无效的刮削状态")
         page, per_page = max(1, page), max(1, min(50, per_page))
-        where = "i.work_id IS NOT NULL AND i.status='ready' AND l.removed_at IS NULL AND w.remote_gallery_id IS NULL"
+        where = "i.work_id IS NOT NULL AND i.status='ready' AND l.removed_at IS NULL AND w.remote_gallery_id IS NULL AND w.ehentai_gid IS NULL"
         params = []
         if library_id is not None:
             where += " AND i.library_id=?"
@@ -515,7 +755,7 @@ class MetadataRefreshService:
                 raise ValueError("作品或设置已变化，请刷新后再操作")
             if item["scrape_status"] == "running":
                 raise ValueError("当前作品正在刮削，请等待本次完成")
-            if action == "retry" and snapshot["work"].get("remote_gallery_id"):
+            if action == "retry" and (snapshot["work"].get("remote_gallery_id") or snapshot["work"].get("ehentai_gid")):
                 raise ValueError("作品已有远端绑定，无需自动刮削")
             if action == "retry" and (not snapshot["file"]["enabled"] or not snapshot["config"]["auto_scrape"]):
                 raise ValueError("请先在媒体库设置中启用自动刮削，或直接手动搜索")
@@ -538,7 +778,7 @@ class MetadataRefreshService:
         row = self.db.fetchone("""SELECT i.id, i.work_id FROM library_items i JOIN media_libraries l ON l.id = i.library_id
             JOIN works w ON w.id=i.work_id
             WHERE i.status = 'ready' AND i.scrape_status IN ('pending', 'error') AND i.scrape_retry_at <= ?
-            AND w.remote_gallery_id IS NULL
+            AND w.remote_gallery_id IS NULL AND w.ehentai_gid IS NULL
             AND l.enabled = 1 AND l.removed_at IS NULL AND json_extract(l.config_json, '$.auto_scrape') = 1
             ORDER BY i.scrape_retry_at, i.id LIMIT 1""", (time.time(),))
         if not row:
@@ -550,7 +790,7 @@ class MetadataRefreshService:
                 return
             if not conn.execute("""UPDATE library_items SET scrape_status = 'running' WHERE id = ? AND status = 'ready'
                                 AND scrape_status IN ('pending', 'error') AND work_id IN
-                                (SELECT id FROM works WHERE remote_gallery_id IS NULL)""",
+                                (SELECT id FROM works WHERE remote_gallery_id IS NULL AND ehentai_gid IS NULL)""",
                                 (row["id"],)).rowcount:
                 return
         try:
@@ -628,7 +868,7 @@ class MetadataRefreshService:
                     candidates = []
                     try:
                         snapshot = self._snapshot(ids[index])
-                        if snapshot['work'].get('remote_gallery_id'):
+                        if snapshot['work'].get('remote_gallery_id') or snapshot['work'].get('ehentai_gid'):
                             outcome, reason = 'skipped_count', '已有远端绑定，保留当前作品'
                         elif not snapshot['file'] or not snapshot['file']['library_item_id'] or snapshot['file']['source_status'] != 'ready' or not snapshot['file']['enabled']:
                             outcome, reason = 'skipped_count', '源文件索引未就绪或媒体库已停用'

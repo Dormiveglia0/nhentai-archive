@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, Download, Heart, LoaderCircle, Star } from "lucide-react";
+import { ArrowUpRight, Check, Download, ExternalLink, Heart, LoaderCircle, Star } from "lucide-react";
 
 import { libraryTagHref, pageHref, tagSearchHref } from "../../lib/navigation";
 import { CreatorSubscribeButton, isCreatorTag, useCreatorSubscriptions } from "../subscriptions/CreatorSubscribeButton";
@@ -7,11 +7,16 @@ import "./ReaderPanels.css";
 type ReaderInfoPanelProps = {
   title: string;
   coverSrc: string | null;
-  tags: { id: number | null; key?: string; type: string; name?: string; slug?: string; display: string }[];
+  tags: { id: number | null; key?: string; type: string; namespace?: string; name?: string; slug?: string; display: string }[];
   progressPercent: number;
   pageIndex: number;
   pageCount: number;
   isRemote: boolean;
+  isEhentai?: boolean;
+  remoteToken?: string | null;
+  detailIsEhentai?: boolean;
+  detailRemoteToken?: string | null;
+  externalUrl?: string | null;
   importing: boolean;
   queued: boolean;
   completed: boolean;
@@ -32,6 +37,11 @@ export function ReaderInfoPanel({
   pageIndex,
   pageCount,
   isRemote,
+  isEhentai = false,
+  remoteToken,
+  detailIsEhentai,
+  detailRemoteToken,
+  externalUrl,
   importing,
   queued,
   completed,
@@ -43,7 +53,7 @@ export function ReaderInfoPanel({
   onToggleFavorite,
   onImport,
 }: ReaderInfoPanelProps) {
-  const subscriptions = useCreatorSubscriptions(tags.some(isCreatorTag), true);
+  const subscriptions = useCreatorSubscriptions(!isEhentai && tags.some(isCreatorTag), true);
   const tagGroups = READER_TAG_GROUPS.map((group) => ({
     ...group,
     tags: tags.filter((tag) => group.types.includes(tag.type)),
@@ -60,7 +70,7 @@ export function ReaderInfoPanel({
         <div className="reader-info-summary">
           <h2 title={title}>{title}</h2>
           <div className="reader-info-progress">
-            <span><strong>{progressPercent}%</strong><small>{isRemote ? "远端阅读" : "本地阅读进度"}</small></span>
+            <span><strong>{progressPercent}%</strong><small>{isEhentai ? "E-Hentai 在线阅读" : isRemote ? "远端阅读" : "本地阅读进度"}</small></span>
             <i><span style={{ width: `${progressPercent}%` }} /></i>
             <small className="reader-info-pages">第 {pageIndex} / {pageCount} 页</small>
           </div>
@@ -73,8 +83,8 @@ export function ReaderInfoPanel({
                 <ul>
                   {group.tags.map((tag) => (
                     <li className="creator-tag" key={`${tag.type}-${tag.id}-${tag.display}`} data-type={tag.type}>
-                      <a href={isRemote ? tagSearchHref(tag) : libraryTagHref(tag)}>{tag.display}</a>
-                      <CreatorSubscribeButton tag={tag} vm={subscriptions} />
+                      <a href={isRemote ? tagSearchHref(tag, isEhentai ? "ehentai" : "nhentai") : libraryTagHref(tag)}>{tag.display}</a>
+                      {!isEhentai ? <CreatorSubscribeButton tag={tag} vm={subscriptions} /> : null}
                     </li>
                   ))}
                 </ul>
@@ -97,6 +107,12 @@ export function ReaderInfoPanel({
               <span>{favorite ? "已收藏" : "收藏"}</span>
             </button>
           </>
+        ) : isEhentai ? (
+          externalUrl ? (
+            <a href={externalUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={15} /><span>原站</span>
+            </a>
+          ) : null
         ) : (
           <button type="button" onClick={onImport} disabled={importing || queued} aria-busy={importing}>
             {importing ? <LoaderCircle className="reader-loading-icon" size={16} /> : queued ? <Check size={16} /> : <Download size={16} />}
@@ -104,7 +120,9 @@ export function ReaderInfoPanel({
           </button>
         )}
         {galleryId != null ? (
-          <a href={pageHref({ name: "gallery", galleryId, returnTo })}>
+          <a href={pageHref((detailIsEhentai ?? isEhentai) && (detailRemoteToken ?? remoteToken)
+            ? { name: "gallery", galleryId, remote: "ehentai", token: (detailRemoteToken ?? remoteToken)!, returnTo }
+            : { name: "gallery", galleryId, returnTo })}>
             <span>详情</span><ArrowUpRight size={14} />
           </a>
         ) : null}

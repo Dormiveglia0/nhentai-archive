@@ -43,6 +43,7 @@ class ArchiveService:
         library_id: int | None = None,
         checkpoint: Callable[[], None] | None = None,
         index_source: bool = False,
+        filename_marker: str | None = None,
     ) -> int:
         # A scan must not create another work before the downloaded source is linked.
         while not self.libraries._source_lock.acquire(timeout=.2):
@@ -52,7 +53,7 @@ class ArchiveService:
             if checkpoint:
                 checkpoint()
             with self.cache._lock:
-                return self._ingest_cbz(cbz_path, source, title, remote_gallery_id, metadata, library_id, index_source)
+                return self._ingest_cbz(cbz_path, source, title, remote_gallery_id, metadata, library_id, index_source, filename_marker)
         finally:
             self.libraries._source_lock.release()
 
@@ -65,6 +66,7 @@ class ArchiveService:
         metadata: dict[str, Any],
         library_id: int | None,
         index_source: bool = False,
+        filename_marker: str | None = None,
     ) -> int:
         target_library, target_root = self.libraries.download_write_root(library_id)
         cbz_path = Path(cbz_path)
@@ -117,8 +119,10 @@ class ArchiveService:
         stored_path: Path | None = None
         cover_path: Path | None = None
         try:
-            stored_path = self._store_archive(
-                work_id, cbz_path, title, remote_gallery_id, target_library, target_root,
+            stored_path = (
+                self._store_archive(work_id, cbz_path, title, remote_gallery_id, target_library, target_root, filename_marker)
+                if filename_marker is not None
+                else self._store_archive(work_id, cbz_path, title, remote_gallery_id, target_library, target_root)
             )
             read_path = cbz_path if indexed else stored_path
             page_entries = self._image_entries(read_path)
@@ -365,12 +369,13 @@ class ArchiveService:
         remote_gallery_id: int | None,
         library: dict[str, Any],
         root: Path,
+        filename_marker: str | None = None,
     ) -> Path:
         # Name the stored archive after the work itself, not a bare sequence number.
         # A trailing gallery/work id keeps the name unique across same-titled works
         # (the common "Title [123456].cbz" convention).
         stem = _safe_filename(title) or f"work-{work_id}"
-        marker = remote_gallery_id if remote_gallery_id else work_id
+        marker = filename_marker or (remote_gallery_id if remote_gallery_id else work_id)
         destination = root / f"{stem} [{marker}].cbz"
         root_info = root.stat()
 

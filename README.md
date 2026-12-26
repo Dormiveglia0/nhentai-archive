@@ -4,7 +4,15 @@
 
 自托管的漫画收藏与阅读应用。把本地归档和挂载网盘整理成自己的媒体库，在浏览器中搜索、阅读和管理。
 
-[查看 v0.4.6 发布说明](https://github.com/Dormiveglia0/nhentai-archive/releases/tag/v0.4.6) · [安装](#安装) · [添加作品](#添加作品) · [更新与备份](#更新与备份)
+[查看 v0.5.0 发布说明](https://github.com/Dormiveglia0/nhentai-archive/releases/tag/v0.5.0) · [安装](#安装) · [添加作品](#添加作品) · [更新与备份](#更新与备份)
+
+## v0.5.0 新增数据源
+
+发现页可以在 nhentai 和 E-Hentai 之间切换。E-Hentai 支持关键词、标签和作品链接检索，提供详情预览、在线阅读、阅读历史和下载入库。整理页可以手动匹配并确认 E-Hentai 元数据。
+
+在设置的连接页可以配置可选的账号 Cookie 和代理。启用 ExHentai 需要有效的账号与对应权限。请妥善保护数据目录和备份，切勿公开 Cookie。远端访问受站点配额限制，直接下载单页上限为 32 MiB。
+
+升级前请备份数据目录和 Compose 配置。首次启动会添加作品关联字段、远端缓存表和阅读会话表，并更新阅读统计视图。
 
 ## 从收藏到阅读
 
@@ -29,7 +37,7 @@ docker compose up -d --wait
 
 如果拉取镜像提示需要授权，先运行 `docker login ghcr.io`，使用具有包读取权限的 GitHub 账号和 token 登录。
 
-要固定使用本次发布的版本，将 `compose.yaml` 中的 `image` 改为 `ghcr.io/dormiveglia0/nhentai-archive:0.4.6`，再执行拉取和启动命令。
+要固定使用本次发布的版本，将 `compose.yaml` 中的 `image` 改为 `ghcr.io/dormiveglia0/nhentai-archive:0.5.0`，再执行拉取和启动命令。
 
 ### 用 Nginx 提供 HTTPS
 

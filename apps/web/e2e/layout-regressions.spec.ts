@@ -52,19 +52,35 @@ test("稀疏馆藏保留正常列宽，书架悬停明确，热门作品铺满�
   await expect(shelf.locator('.folio-shelf-cover')).not.toHaveCSS('box-shadow', 'none');
   await page.goto('/#discover');
   const covers = page.locator('.folio-discover-popular-media');
+  const cards = page.locator('.folio-discover-popular-card');
   await expect(covers).toHaveCount(5, { timeout: 20_000 });
   await expect.poll(() => covers.evaluateAll(nodes => nodes.every(n => (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight > 0))).toBe(true);
-  const ratios = await covers.evaluateAll(nodes => nodes.map(n => ({
-    actual: parseFloat(getComputedStyle(n).width) / parseFloat(getComputedStyle(n).height),
-    expected: (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalWidth / (n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement).naturalHeight,
-  })));
-  for (const ratio of ratios) expect(Math.abs(ratio.actual - ratio.expected)).toBeLessThan(.003);
-  const track = await page.locator('.folio-discover-popular-track').boundingBox();
+  const metrics = await covers.evaluateAll(nodes => nodes.map(n => {
+    const img = n.querySelector('img.folio-ambient-cover-artwork') as HTMLImageElement;
+    const natural = img.naturalWidth / img.naturalHeight;
+    return {
+      actual: n.clientWidth / n.clientHeight,
+      expected: Math.max(0.7, Math.min(1.15, natural)),
+      height: n.clientHeight,
+      objectFit: getComputedStyle(img).objectFit,
+    };
+  }));
+  expect(Math.max(...metrics.map(m => m.height)) - Math.min(...metrics.map(m => m.height))).toBeLessThanOrEqual(2);
+  for (const m of metrics) {
+    expect(m.actual).toBeGreaterThanOrEqual(0.695);
+    expect(m.actual).toBeLessThanOrEqual(1.155);
+    expect(Math.abs(m.actual - m.expected)).toBeLessThan(0.01);
+    expect(m.objectFit).toBe('contain');
+  }
+  const section = (await page.locator('.folio-discover-popular').boundingBox())!;
+  const track = (await page.locator('.folio-discover-popular-track').boundingBox())!;
   await expect.poll(async () => {
-    const first = await covers.first().boundingBox();
-    const last = await covers.last().boundingBox();
-    return (last!.x + last!.width - first!.x) / track!.width;
-  }).toBeGreaterThan(.95);
+    const firstCard = (await cards.first().boundingBox())!;
+    const lastCard = (await cards.last().boundingBox())!;
+    return firstCard.x >= section.x - 1
+      && lastCard.x + lastCard.width <= section.x + section.width + 1
+      && (lastCard.x + lastCard.width - firstCard.x) / track.width > 0.94;
+  }).toBe(true);
 });
 
 

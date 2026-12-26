@@ -75,15 +75,23 @@ export function HistoryPage({ blurCovers }: { blurCovers: boolean }) {
               </header>
               <Stagger className="folio-history-rows">
                 {bucket.entries.map((entry) => {
-                  const remote = entry.reader_kind === "remote";
+                  const isEh = entry.reader_kind === "ehentai";
+                  const remote = entry.reader_kind === "remote" || isEh;
                   const cover = remote ? entry.thumbnail_url : entry.cover_path && `/api/works/${entry.id}/cover?w=240`;
                   const progress = progressLabel(entry);
                   const percent = Math.max(0, Math.min(100, entry.progress_percent));
+                  const rowHref = isEh
+                    ? (entry.remote_token
+                      ? pageHref({ name: "readerRemote", galleryId: entry.id, remote: "ehentai", token: entry.remote_token })
+                      : pageHref({ name: "history" }))
+                    : remote
+                      ? pageHref({ name: "readerRemote", galleryId: entry.id, remote: "nhentai" })
+                      : pageHref({ name: "reader", workId: entry.id });
                   return (
                     <StaggerItem key={`${entry.reader_kind}-${entry.id}-${entry.date}`} className="folio-history-row-wrap">
                       <a
                         className="folio-history-row"
-                        href={pageHref(remote ? { name: "readerRemote", galleryId: entry.id } : { name: "reader", workId: entry.id })}
+                        href={rowHref}
                       >
                         <span className="folio-history-cover">
                           {cover ? (
@@ -98,7 +106,7 @@ export function HistoryPage({ blurCovers }: { blurCovers: boolean }) {
                         <span className="folio-history-main">
                           <strong>{entry.title_japanese || entry.pretty_title || entry.title}</strong>
                           <small>
-                            <span>{remote ? "远端" : "本地"}</span>
+                            <span>{isEh ? "E-Hentai" : remote ? "远端" : "本地"}</span>
                             <span>{timeOfDay(entry.last_opened_at)}</span>
                             <span>打开 {entry.read_events} 次</span>
                             <span>{remote ? "上次第" : "最远第"} {remote ? entry.last_page_index : entry.furthest_page} / {entry.page_count} 页</span>

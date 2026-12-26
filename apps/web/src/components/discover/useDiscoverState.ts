@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, type GallerySummary, type RemoteTag } from "../../lib/api";
+import { api, type GallerySummary, type RemoteSource, type RemoteTag } from "../../lib/api";
 import { navigate, pageHref } from "../../lib/navigation";
 import {
   canReplaceDiscoverHash,
@@ -14,61 +14,146 @@ import {
 import type { TagFilter } from "./discoverTypes";
 
 const SURFACE = "feed" as const;
+const EH_URL_RE = /https?:\/\/(?:e-hentai|exhentai)\.org\/g\/(\d+)\/([0-9a-f]{10})/i;
+const EH_SHORT_RE = /^(?:g\/)?(\d+)\/([0-9a-f]{10})\/?$/i;
 
-export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: number) {
+function parseEhentaiTarget(value: string): { gid: number; token: string } | null {
+  const trimmed = value.trim();
+  const urlMatch = trimmed.match(EH_URL_RE);
+  if (urlMatch) return { gid: Number(urlMatch[1]), token: urlMatch[2].toLowerCase() };
+  const shortMatch = trimmed.match(EH_SHORT_RE);
+  if (shortMatch) return { gid: Number(shortMatch[1]), token: shortMatch[2].toLowerCase() };
+  return null;
+}
+
+function galleryKey(item: Pick<GallerySummary, "remote" | "gallery_id">): string {
+  return `${item.remote}:${item.gallery_id}`;
+}
+
+export function useDiscoverState(
+  initialSource: RemoteSource | undefined,
+  initialTag: RemoteTag | undefined,
+  perPage: number,
+  active = true,
+) {
   const restored = useMemo(readDiscoverState, []);
+  const [remoteSource, setRemoteSourceState] = useState<RemoteSource>(() => initialSource ?? restored.remoteSource);
   const [query, setQuery] = useState(restored.query);
   const [submittedQuery, setSubmittedQuery] = useState(restored.submittedQuery);
   const [language, setLanguage] = useState(restored.language);
   const [kind, setKind] = useState(restored.kind);
   const [sort, setSort] = useState(restored.sort);
+  const [minRating, setMinRating] = useState(restored.minRating);
   const [unimportedOnly, setUnimportedOnly] = useState(restored.unimportedOnly);
   const [selectedTags, setSelectedTags] = useState<TagFilter[]>(() => initialTag ? [initialTag] : restored.selectedTags);
   const [page, setPage] = useState(restored.page);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState<number | null>(0);
+  const [totalApprox, setTotalApprox] = useState(false);
+  const [ehCursor, setEhCursor] = useState(restored.ehCursor);
+  const [ehCursorDir, setEhCursorDir] = useState<"next" | "prev" | "">(restored.ehCursorDir);
+  const [ehNextCursor, setEhNextCursor] = useState<string | null>(null);
+  const [ehPrevCursor, setEhPrevCursor] = useState<string | null>(null);
+  const [ehHost, setEhHost] = useState<string>("e-hentai.org");
   const [items, setItems] = useState<GallerySummary[]>([]);
+  const [popularBySource, setPopularBySource] = useState<Partial<Record<RemoteSource, GallerySummary[]>>>({});
   const [popularLoading, setPopularLoading] = useState(true);
-  const [popularItems, setPopularItems] = useState<GallerySummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [importingKeys, setImportingKeys] = useState<Set<string>>(() => new Set());
+  const [queuedKeys, setQueuedKeys] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const activeQuery = submittedQuery;
-  const initialTagKey = initialTag?.id ?? null;
+  const initialTagKey = initialTag ? `${initialSource ?? ""}:${initialTag.id}` : null;
   const initialPageRef = useRef(restored.page);
+  const initialEhCursorRef = useRef<{ cursor: string; dir: "next" | "prev" | "" }>({
+    cursor: restored.ehCursor,
+    dir: restored.ehCursorDir,
+  });
   const currentPageRef = useRef(restored.page);
   const lastFilterKeyRef = useRef<string | null>(null);
-  const historyPageRef = useRef<number | null>(null);
+  const historyPageRef = useRef<{ page: number; cursor: string; dir: "next" | "prev" | "" } | null>(null);
   const restoreScrollRef = useRef(restored.scrollY);
   const initialTagSeenRef = useRef(initialTagKey);
+  const lastInitialSourceRef = useRef<RemoteSource | undefined>(initialSource);
   const feedRequestRef = useRef(0);
+  const randomRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+  const activeSourceRef = useRef(remoteSource);
+  activeSourceRef.current = remoteSource;
+  const effectivePerPage = remoteSource === "ehentai" ? 25 : perPage;
+
   const filterKey = useMemo(
     () => discoverFilterKey({
+      remoteSource,
       activeQuery,
       kind,
       language,
+      minRating,
       selectedTags,
       sort,
       surface: SURFACE,
       unimportedOnly,
     }),
-    [activeQuery, kind, language, selectedTags, sort, unimportedOnly],
+    [remoteSource, activeQuery, kind, language, minRating, selectedTags, sort, unimportedOnly],
   );
 
-  const loadFeed = useCallback(async (nextPage: number, queryOverride?: string) => {
-    if (perPage < 1) return;
+  const loadFeed = useCallback(async (
+    nextPage: number,
+    options?: { queryOverride?: string; cursor?: string; cursorDir?: "next" | "prev" | "" },
+  ) => {
+    if (effectivePerPage < 1) return;
     const request = ++feedRequestRef.current;
+    randomRequestRef.current += 1;
     setLoading(true);
     setError(null);
     setNotice(null);
-    const remoteQuery = queryOverride ?? activeQuery;
+    const remoteQuery = options?.queryOverride ?? activeQuery;
 
     try {
+      if (remoteSource === "ehentai") {
+        const cursor = options?.cursor ?? "";
+        const cursorDir = options?.cursorDir ?? "";
+        const payload = await api.ehentaiFeed({
+          q: remoteQuery,
+          category: kind,
+          language,
+          min_rating: minRating >= 2 ? minRating : null,
+          tag_names: selectedTags.map(ehTagQueryValue).filter(Boolean),
+          next: cursorDir === "next" && cursor ? cursor : null,
+          prev: cursorDir === "prev" && cursor ? cursor : null,
+        });
+        if (feedRequestRef.current !== request) return;
+        setItems(payload.result);
+        setQueuedKeys((prev) => {
+          if (!prev.size) return prev;
+          const imported = new Set(payload.result.filter((item) => item.imported).map(galleryKey));
+          if (!imported.size) return prev;
+          const next = new Set(prev);
+          imported.forEach((k) => next.delete(k));
+          return next.size === prev.size ? prev : next;
+        });
+        setTotal(typeof payload.total === "number" ? payload.total : null);
+        setTotalApprox(Boolean(payload.total_approx));
+        setTotalPages(1);
+        setEhNextCursor(payload.next_cursor ?? null);
+        setEhPrevCursor(payload.prev_cursor ?? null);
+        if (payload.host) setEhHost(payload.host);
+        setEhCursor(cursor);
+        setEhCursorDir(cursorDir);
+        currentPageRef.current = nextPage;
+        setPage(nextPage);
+        if (selectedTags.length) {
+          setNotice(tagFilterNotice(selectedTags, "ehentai"));
+        }
+        return;
+      }
+
       const payload = await api.feed({
         q: remoteQuery,
         page: nextPage,
-        per_page: perPage,
+        per_page: effectivePerPage,
         sort,
         language,
         type: kind,
@@ -82,11 +167,14 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
 
       setItems(payload.result);
       setTotal(typeof payload.total === "number" ? payload.total : null);
+      setTotalApprox(false);
       setTotalPages(payload.num_pages || 1);
+      setEhNextCursor(null);
+      setEhPrevCursor(null);
       currentPageRef.current = nextPage;
       setPage(nextPage);
       if (selectedTags.length) {
-        setNotice(tagFilterNotice(selectedTags));
+        setNotice(tagFilterNotice(selectedTags, "nhentai"));
       } else if (payload.reason === "min_query_length") {
         setNotice("请输入关键词，或使用语言、类型、tag 组成远端查询。");
       }
@@ -97,27 +185,52 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     } finally {
       if (feedRequestRef.current === request) setLoading(false);
     }
-  }, [activeQuery, kind, language, perPage, selectedTags, sort, unimportedOnly]);
+  }, [activeQuery, effectivePerPage, kind, language, minRating, remoteSource, selectedTags, sort, unimportedOnly]);
 
   useEffect(() => {
-    if (perPage < 1) return;
+    if (!active || effectivePerPage < 1) return;
     const previousKey = lastFilterKeyRef.current;
     const filterChanged = previousKey !== null && previousKey !== filterKey;
-    const historyPage = historyPageRef.current;
-    const nextPage = historyPage ?? (previousKey === null ? initialPageRef.current : filterChanged ? 1 : currentPageRef.current);
+    const historyEntry = historyPageRef.current;
+    const nextPage = historyEntry?.page ?? (previousKey === null ? initialPageRef.current : filterChanged ? 1 : currentPageRef.current);
+    const nextCursor = historyEntry ? historyEntry.cursor : (previousKey === null ? initialEhCursorRef.current.cursor : filterChanged ? "" : ehCursor);
+    const nextCursorDir = historyEntry ? historyEntry.dir : (previousKey === null ? initialEhCursorRef.current.dir : filterChanged ? "" : ehCursorDir);
     historyPageRef.current = null;
     lastFilterKeyRef.current = filterKey;
-    if (filterChanged && historyPage === null) {
+    if (filterChanged && historyEntry === null) {
       currentPageRef.current = 1;
       setPage(1);
+      setEhCursor("");
+      setEhCursorDir("");
       restoreScrollRef.current = 0;
       scrollDiscoverTo(0);
     }
-    void loadFeed(nextPage);
-  }, [filterKey, loadFeed, perPage]);
+    void loadFeed(nextPage, { cursor: nextCursor, cursorDir: nextCursorDir });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, effectivePerPage, filterKey, loadFeed]);
 
-  useEffect(() => () => {
-    feedRequestRef.current += 1;
+  useEffect(() => {
+    mountedRef.current = true;
+    const refreshRuntime = () => {
+      void api.ehentaiRuntime()
+        .then((runtime) => {
+          if (mountedRef.current && runtime.host) setEhHost(runtime.host);
+        })
+        .catch(() => undefined);
+    };
+    const handleSettingsChanged = () => {
+      setPopularBySource({});
+      setQueuedKeys(new Set());
+      refreshRuntime();
+    };
+    refreshRuntime();
+    window.addEventListener("nh-settings-changed", handleSettingsChanged);
+    return () => {
+      mountedRef.current = false;
+      feedRequestRef.current += 1;
+      randomRequestRef.current += 1;
+      window.removeEventListener("nh-settings-changed", handleSettingsChanged);
+    };
   }, []);
 
   useEffect(() => {
@@ -133,9 +246,11 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
       if (!canReplaceDiscoverHash(window.location.hash)) return;
       const next = readDiscoverState(event.state);
       const nextFilterKey = discoverFilterKey({
+        remoteSource: next.remoteSource,
         activeQuery: next.submittedQuery,
         kind: next.kind,
         language: next.language,
+        minRating: next.minRating,
         selectedTags: next.selectedTags,
         sort: next.sort,
         surface: SURFACE,
@@ -149,52 +264,66 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
         return;
       }
 
-      historyPageRef.current = filtersChanged ? next.page : null;
+      historyPageRef.current = filtersChanged ? { page: next.page, cursor: next.ehCursor, dir: next.ehCursorDir } : null;
       currentPageRef.current = next.page;
       restoreScrollRef.current = next.scrollY;
+      setRemoteSourceState(next.remoteSource);
       setQuery(next.query);
       setSubmittedQuery(next.submittedQuery);
       setLanguage(next.language);
       setKind(next.kind);
       setSort(next.sort);
+      setMinRating(next.minRating);
       setUnimportedOnly(next.unimportedOnly);
       setSelectedTags(next.selectedTags);
       setPage(next.page);
+      setEhCursor(next.ehCursor);
+      setEhCursorDir(next.ehCursorDir);
       scrollDiscoverTo(next.scrollY);
-      if (!filtersChanged) void loadFeed(next.page);
+      if (!filtersChanged) void loadFeed(next.page, { cursor: next.ehCursor, cursorDir: next.ehCursorDir });
     };
     window.addEventListener("popstate", restoreHistoryEntry);
     return () => window.removeEventListener("popstate", restoreHistoryEntry);
   }, [filterKey, loadFeed]);
 
   useEffect(() => {
+    if (!active) return;
     persistDiscoverState(currentDiscoverState({
+      remoteSource,
       surface: SURFACE,
       query,
       submittedQuery,
       language,
       kind,
       sort,
+      minRating,
       unimportedOnly,
       selectedTags,
       page,
+      ehCursor,
+      ehCursorDir,
     }), true);
-  }, [kind, language, page, query, selectedTags, sort, submittedQuery, unimportedOnly]);
+  }, [active, ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
 
   useEffect(() => {
+    if (!active) return;
     let timer = 0;
     const persistScroll = () => {
       timer = 0;
       persistDiscoverState({
+        remoteSource,
         surface: SURFACE,
         query,
         submittedQuery,
         language,
         kind,
         sort,
+        minRating,
         unimportedOnly,
         selectedTags,
         page,
+        ehCursor,
+        ehCursorDir,
         scrollY: discoverScrollTop(),
       }, false);
     };
@@ -207,7 +336,7 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
       target.removeEventListener("scroll", handleScroll);
       if (timer) window.clearTimeout(timer);
     };
-  }, [kind, language, page, query, selectedTags, sort, submittedQuery, unimportedOnly]);
+  }, [active, ehCursor, ehCursorDir, kind, language, minRating, page, query, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly]);
 
   useEffect(() => {
     if (loading || !items.length || !restoreScrollRef.current) return;
@@ -218,27 +347,64 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
   }, [items.length, loading]);
 
   useEffect(() => {
+    if (!initialSource || lastInitialSourceRef.current === initialSource) return;
+    lastInitialSourceRef.current = initialSource;
+    if (initialTagKey) return;
+    if (initialSource === activeSourceRef.current) return;
+    randomRequestRef.current += 1;
+    setRemoteSourceState(initialSource);
+    setKind("all");
+    setSort("date");
+    setMinRating(0);
+    setUnimportedOnly(false);
+    setSelectedTags([]);
+    setEhCursor("");
+    setEhCursorDir("");
+    setEhNextCursor(null);
+    setEhPrevCursor(null);
+    setItems([]);
+    setError(null);
+    setNotice(null);
+    currentPageRef.current = 1;
+    setPage(1);
+  }, [initialSource, initialTagKey]);
+
+  useEffect(() => {
     if (!initialTagKey || !initialTag || initialTagSeenRef.current === initialTagKey) return;
     initialTagSeenRef.current = initialTagKey;
+    if (initialSource) {
+      lastInitialSourceRef.current = initialSource;
+      setRemoteSourceState(initialSource);
+    }
     setQuery("");
     setSubmittedQuery("");
     setLanguage("all");
     setKind("all");
     setSort("date");
+    setMinRating(0);
     setUnimportedOnly(false);
     setSelectedTags([initialTag]);
+    setEhCursor("");
+    setEhCursorDir("");
     currentPageRef.current = 1;
     setPage(1);
-  }, [initialTag, initialTagKey]);
+  }, [initialSource, initialTag, initialTagKey]);
 
-  const showPopular = !activeQuery && !selectedTags.length && page === 1;
+  const popularItems = popularBySource[remoteSource] ?? [];
+  const showPopular = !activeQuery && !selectedTags.length && page === 1 && !ehCursor && kind === "all" && language === "all" && minRating === 0;
   useEffect(() => {
-    if (!showPopular || popularItems.length) return;
+    if (!active || !showPopular || popularItems.length) {
+      setPopularLoading(false);
+      return;
+    }
     let cancelled = false;
     setPopularLoading(true);
-    void api.popular()
+    const request = remoteSource === "ehentai" ? api.ehentaiPopular() : api.popular();
+    void request
       .then((payload) => {
-        if (!cancelled) setPopularItems(payload.result);
+        if (!cancelled) {
+          setPopularBySource((previous) => ({ ...previous, [remoteSource]: payload.result }));
+        }
       })
       .catch((exception) => {
         if (!cancelled) setNotice(exception instanceof Error ? exception.message : String(exception));
@@ -249,41 +415,117 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     return () => {
       cancelled = true;
     };
-  }, [showPopular, popularItems.length]);
+  }, [active, showPopular, popularItems.length, remoteSource]);
 
-  function openDetail(id: number) {
-    const state = snapshot();
-    persistDiscoverState(state, true);
-    navigate({ name: "gallery", galleryId: id, returnTo: serializeDiscoverHash(state).replace(/^#/, "") });
+  function setRemoteSource(nextSource: RemoteSource) {
+    if (nextSource === remoteSource) return;
+    randomRequestRef.current += 1;
+    lastInitialSourceRef.current = nextSource;
+    setRemoteSourceState(nextSource);
+    setKind("all");
+    setSort("date");
+    setMinRating(0);
+    setUnimportedOnly(false);
+    setSelectedTags([]);
+    setEhCursor("");
+    setEhCursorDir("");
+    setEhNextCursor(null);
+    setEhPrevCursor(null);
+    setItems([]);
+    setError(null);
+    setNotice(null);
+    currentPageRef.current = 1;
+    setPage(1);
   }
 
-  function detailHref(id: number) {
-    return pageHref({ name: "gallery", galleryId: id, returnTo: serializeDiscoverHash(snapshot()).replace(/^#/, "") });
+  function openDetail(item: GallerySummary) {
+    const state = snapshot();
+    persistDiscoverState(state, true);
+    navigate({
+      name: "gallery",
+      galleryId: item.gallery_id,
+      remote: item.remote,
+      token: item.remote_token,
+      returnTo: serializeDiscoverHash(state).replace(/^#/, ""),
+    });
+  }
+
+  const returnToHash = useMemo(
+    () => serializeDiscoverHash({
+      remoteSource,
+      surface: SURFACE,
+      query: submittedQuery,
+      submittedQuery,
+      language,
+      kind,
+      sort,
+      minRating,
+      unimportedOnly,
+      selectedTags,
+      page,
+      ehCursor,
+      ehCursorDir,
+      scrollY: 0,
+    }).replace(/^#/, ""),
+    [ehCursor, ehCursorDir, kind, language, minRating, page, remoteSource, selectedTags, sort, submittedQuery, unimportedOnly],
+  );
+
+  function detailHref(item: GallerySummary) {
+    return pageHref({
+      name: "gallery",
+      galleryId: item.gallery_id,
+      remote: item.remote,
+      token: item.remote_token,
+      returnTo: returnToHash,
+    });
   }
 
   async function openRandom() {
+    const requestId = ++randomRequestRef.current;
+    const requestedSource = remoteSource;
+    const returnTo = serializeDiscoverHash(snapshot()).replace(/^#/, "");
     setLoading(true);
     setError(null);
     try {
-      const detail = await api.random();
-      navigate({ name: "gallery", galleryId: detail.gallery_id });
+      if (requestedSource === "ehentai") {
+        const detail = await api.ehentaiRandom();
+        if (!mountedRef.current || randomRequestRef.current !== requestId || activeSourceRef.current !== requestedSource) return;
+        navigate({ name: "gallery", galleryId: detail.gallery_id, remote: "ehentai", token: detail.remote_token, returnTo });
+      } else {
+        const detail = await api.random();
+        if (!mountedRef.current || randomRequestRef.current !== requestId || activeSourceRef.current !== requestedSource) return;
+        navigate({ name: "gallery", galleryId: detail.gallery_id, remote: "nhentai", returnTo });
+      }
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : String(exception));
+      if (mountedRef.current && randomRequestRef.current === requestId) {
+        setError(exception instanceof Error ? exception.message : String(exception));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && randomRequestRef.current === requestId) {
+        setLoading(false);
+      }
     }
   }
 
   async function submitToolbar() {
     const nextQuery = query.trim();
-    if (/^\d+$/.test(nextQuery)) {
-      navigate({ name: "gallery", galleryId: Number(nextQuery) });
+    const ehTarget = parseEhentaiTarget(nextQuery);
+    if (ehTarget) {
+      navigate({ name: "gallery", galleryId: ehTarget.gid, remote: "ehentai", token: ehTarget.token });
+      return;
+    }
+    if (remoteSource === "nhentai" && /^\d+$/.test(nextQuery)) {
+      navigate({ name: "gallery", galleryId: Number(nextQuery), remote: "nhentai" });
       return;
     }
     if (nextQuery === submittedQuery) {
-      await loadFeed(1, nextQuery);
+      setEhCursor("");
+      setEhCursorDir("");
+      await loadFeed(1, { queryOverride: nextQuery, cursor: "", cursorDir: "" });
       return;
     }
+    setEhCursor("");
+    setEhCursorDir("");
     currentPageRef.current = 1;
     setPage(1);
     setSubmittedQuery(nextQuery);
@@ -292,33 +534,64 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
   function clearQuery() {
     setQuery("");
     if (!submittedQuery) return;
+    setEhCursor("");
+    setEhCursorDir("");
     currentPageRef.current = 1;
     setPage(1);
     setSubmittedQuery("");
   }
 
-  async function enqueueGalleryId(galleryId: number) {
-    setLoading(true);
+  const isImporting = useCallback((item: GallerySummary) => importingKeys.has(galleryKey(item)), [importingKeys]);
+  const isQueued = useCallback((item: GallerySummary) => queuedKeys.has(galleryKey(item)), [queuedKeys]);
+
+  async function enqueueGallery(item: GallerySummary) {
+    const key = galleryKey(item);
+    if (importingKeys.has(key) || queuedKeys.has(key)) return;
     setError(null);
+    if (item.remote === "ehentai" && !item.remote_token) {
+      setError(`EH #${item.gallery_id} 缺少访问凭证（token），无法加入下载队列。`);
+      return;
+    }
+    setImportingKeys((prev) => new Set(prev).add(key));
     try {
-      await api.importGallery(galleryId);
-      setNotice(`Gallery ${galleryId} 已加入真实导入队列。`);
+      if (item.remote === "ehentai" && item.remote_token) {
+        const job = await api.importEhentaiGallery(item.gallery_id, item.remote_token);
+        if (!mountedRef.current) return;
+        setQueuedKeys((prev) => new Set(prev).add(key));
+        setNotice(`EH #${item.gallery_id} 已加入下载队列（任务 #${job.id}），完成后自动迁入默认媒体库。`);
+      } else {
+        await api.importGallery(item.gallery_id);
+        if (!mountedRef.current) return;
+        setQueuedKeys((prev) => new Set(prev).add(key));
+        setNotice(`Gallery ${item.gallery_id} 已加入真实导入队列。`);
+      }
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : String(exception));
+      if (mountedRef.current) {
+        setError(exception instanceof Error ? exception.message : String(exception));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setImportingKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
     }
   }
 
   function pickTag(tag: RemoteTag) {
-    const defaults = defaultDiscoverState();
+    const defaults = defaultDiscoverState(remoteSource);
     setQuery(defaults.query);
     setSubmittedQuery(defaults.submittedQuery);
     setLanguage(defaults.language);
     setKind(defaults.kind);
     setSort(defaults.sort);
+    setMinRating(defaults.minRating);
     setUnimportedOnly(defaults.unimportedOnly);
     setSelectedTags([{ ...tag, excluded: false }]);
+    setEhCursor("");
+    setEhCursorDir("");
     currentPageRef.current = 1;
     setPage(1);
   }
@@ -328,36 +601,83 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     const current = snapshot();
     persistDiscoverState(current, false);
     currentPageRef.current = boundedPage;
+    setPage(boundedPage);
     persistDiscoverState({ ...current, page: boundedPage, scrollY: 0 }, true, "push");
     scrollDiscoverFeedToTop();
     void loadFeed(boundedPage).then(scrollDiscoverFeedToTop);
   }
 
+  function navigateEhCursor(action: "first" | "prev" | "next") {
+    if (loading) return;
+    const current = snapshot();
+    persistDiscoverState(current, false);
+    let nextPage = 1;
+    let cursor = "";
+    let cursorDir: "next" | "prev" | "" = "";
+    if (action === "next" && ehNextCursor) {
+      nextPage = page + 1;
+      cursor = ehNextCursor;
+      cursorDir = "next";
+    } else if (action === "prev" && ehPrevCursor) {
+      nextPage = Math.max(1, page - 1);
+      cursor = ehPrevCursor;
+      cursorDir = "prev";
+    } else if (action !== "first") {
+      return;
+    }
+    currentPageRef.current = nextPage;
+    setPage(nextPage);
+    setEhCursor(cursor);
+    setEhCursorDir(cursorDir);
+    persistDiscoverState(
+      { ...current, page: nextPage, ehCursor: cursor, ehCursorDir: cursorDir, scrollY: 0 },
+      true,
+      "push",
+    );
+    scrollDiscoverFeedToTop();
+    void loadFeed(nextPage, { cursor, cursorDir }).then(scrollDiscoverFeedToTop);
+  }
+
+  function currentHash() {
+    return serializeDiscoverHash(snapshot());
+  }
+
   function snapshot(): PersistedDiscoverState {
     return {
+      remoteSource,
       surface: SURFACE,
       query,
       submittedQuery,
       language,
       kind,
       sort,
+      minRating,
       unimportedOnly,
       selectedTags,
       page,
+      ehCursor,
+      ehCursorDir,
       scrollY: discoverScrollTop(),
     };
   }
 
   return {
+    remoteSource,
+    setRemoteSource,
+    ehHost,
     query,
     language,
     kind,
     sort,
+    minRating,
     unimportedOnly,
     selectedTags,
     page,
     totalPages,
     total,
+    totalApprox,
+    ehNextCursor,
+    ehPrevCursor,
     items,
     loading,
     error,
@@ -367,16 +687,21 @@ export function useDiscoverState(initialTag: RemoteTag | undefined, perPage: num
     popularItems,
     openDetail,
     detailHref,
+    currentHash,
     openRandom,
-    enqueueGalleryId,
+    enqueueGallery,
+    isImporting,
+    isQueued,
     submitToolbar,
     clearQuery,
     pickTag,
     loadPage,
+    navigateEhCursor,
     setQuery,
     setLanguage,
     setKind,
     setSort,
+    setMinRating,
     setUnimportedOnly,
     setSelectedTags,
   };
@@ -392,17 +717,26 @@ function tagQueryValue(tag: TagFilter) {
   return clause && tag.excluded ? `-${clause}` : clause;
 }
 
+function ehTagQueryValue(tag: TagFilter) {
+  const ns = tag.namespace || (tag.type && tag.type !== "tag" ? tag.type : "");
+  const value = tag.name || tag.slug || "";
+  if (!value) return "";
+  const clause = ns && !value.includes(":") ? `${ns}:${value}` : value;
+  return tag.excluded ? `-${clause}` : clause;
+}
+
 function displayTag(tag: TagFilter) {
   return tag.display || tag.name || tag.slug || String(tag.id);
 }
 
-function tagFilterNotice(tags: TagFilter[]) {
+function tagFilterNotice(tags: TagFilter[], source: RemoteSource) {
   const included = tags.filter((tag) => !tag.excluded).map(displayTag);
   const excluded = tags.filter((tag) => tag.excluded).map(displayTag);
+  const suffix = source === "ehentai" ? "；使用 E-Hentai 标签语法检索。" : "；远端查询使用原始 tag 标识。";
   return [
     included.length ? `包含「${included.join(" / ")}」` : "",
     excluded.length ? `排除「${excluded.join(" / ")}」` : "",
-  ].filter(Boolean).join("；") + "；远端查询使用原始 tag 标识。";
+  ].filter(Boolean).join("；") + suffix;
 }
 
 function readDiscoverState(historyState: unknown = window.history.state): PersistedDiscoverState {

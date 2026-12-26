@@ -4,7 +4,7 @@ import type { ReaderPanel } from "./readerHelpers";
 import "./ReaderToolbar.css";
 
 type Props = {
-  visible: boolean; title: string; isRemote: boolean;
+  visible: boolean; title: string; isRemote: boolean; canImport?: boolean;
   importing: boolean; queued: boolean; activePanel: ReaderPanel;
   onBack: () => void; onToggleFullscreen: () => void;
   onOpenPanel: (panel: ReaderPanel) => void; onImport: () => void; onPanelHoverChange: (active: boolean) => void;
@@ -28,7 +28,7 @@ export function ReaderToolbar(props: Props) {
         <button type="button" className={props.activePanel === "settings" ? "is-active" : ""} aria-pressed={props.activePanel === "settings"} onClick={() => props.onOpenPanel("settings")} aria-label="阅读设置" title="阅读设置"><SlidersHorizontal size={18} /><span>设置</span></button>
         <button type="button" onClick={props.onToggleFullscreen} aria-label="全屏" title="全屏"><Maximize size={18} /><span>全屏</span></button>
       </div>
-      {props.isRemote ? <button className="reader-import-button" type="button" onClick={props.onImport} disabled={props.importing || props.queued} aria-label={props.queued ? "已加入队列" : "加入队列"} aria-busy={props.importing}>
+      {props.isRemote && (props.canImport ?? true) ? <button className="reader-import-button" type="button" onClick={props.onImport} disabled={props.importing || props.queued} aria-label={props.queued ? "已加入队列" : "加入队列"} aria-busy={props.importing}>
         {props.importing ? <LoaderCircle className="reader-loading-icon" size={17} /> : <Download size={17} />}<span>{props.queued ? "已加入" : props.importing ? "正在加入" : "加入队列"}</span>
       </button> : null}
     </div>

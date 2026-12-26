@@ -88,6 +88,7 @@ def test_http_gate_setup_cookie_and_logout(tmp_path, monkeypatch):
     with pytest.raises(HTTPException) as blocked:
         require_authentication(_request("/api/settings"))
     assert blocked.value.status_code == 401
+    assert blocked.value.headers["X-NH-Auth-Required"] == "1"
     with pytest.raises(HTTPException) as blocked_change:
         require_authentication(_request("/api/auth/change"))
     assert blocked_change.value.status_code == 401

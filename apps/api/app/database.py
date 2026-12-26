@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS works (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   remote TEXT,
   remote_gallery_id INTEGER UNIQUE,
+  ehentai_gid INTEGER,
+  ehentai_token TEXT,
   media_id TEXT,
   title TEXT NOT NULL,
   title_japanese TEXT,
@@ -89,6 +91,13 @@ CREATE TABLE IF NOT EXISTS work_pages (
 CREATE TABLE IF NOT EXISTS remote_galleries (
   gallery_id INTEGER PRIMARY KEY,
   media_id TEXT,
+  payload_json TEXT NOT NULL,
+  cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS ehentai_galleries (
+  gid INTEGER PRIMARY KEY,
+  token TEXT NOT NULL,
   payload_json TEXT NOT NULL,
   cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -208,19 +217,52 @@ CREATE TABLE IF NOT EXISTS remote_reading_sessions (
   last_page_index INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS ehentai_reading_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_key TEXT NOT NULL UNIQUE,
+  gid INTEGER NOT NULL,
+  token TEXT NOT NULL,
+  title TEXT NOT NULL,
+  title_japanese TEXT,
+  pretty_title TEXT,
+  thumb_url TEXT,
+  page_count INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ended_at TEXT,
+  duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK(duration_seconds >= 0),
+  last_page_index INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ehentai_reading_sessions_gid ON ehentai_reading_sessions(gid, started_at DESC);
+
 CREATE VIEW IF NOT EXISTS reading_session_events AS
 SELECT
   'local' AS source, id, client_key, work_id, NULL AS remote_gallery_id,
+  NULL AS remote_token,
   NULL AS remote_title, NULL AS remote_title_japanese, NULL AS remote_pretty_title,
-  started_at, updated_at, ended_at, duration_seconds, last_page_index
-FROM reading_sessions
+  started_at, updated_at, ended_at, duration_seconds, last_page_index,
+  (SELECT w.page_count FROM works w WHERE w.id = s.work_id) AS page_count
+FROM reading_sessions s
 UNION ALL
 SELECT
   'remote' AS source, r.id, r.client_key, w.id AS work_id, r.gallery_id AS remote_gallery_id,
+  NULL AS remote_token,
   r.title AS remote_title, r.title_japanese AS remote_title_japanese, r.pretty_title AS remote_pretty_title,
-  r.started_at, r.updated_at, r.ended_at, r.duration_seconds, r.last_page_index
+  r.started_at, r.updated_at, r.ended_at, r.duration_seconds, r.last_page_index, r.page_count
 FROM remote_reading_sessions r
-LEFT JOIN works w ON w.remote_gallery_id = r.gallery_id;
+LEFT JOIN works w ON w.remote_gallery_id = r.gallery_id
+UNION ALL
+SELECT
+  'ehentai', e.id, e.client_key, w.id, e.gid,
+  e.token,
+  COALESCE(NULLIF(e.title, ''), json_extract(g.payload_json, '$.title')),
+  COALESCE(e.title_japanese, json_extract(g.payload_json, '$.title_jpn')), e.pretty_title,
+  e.started_at, e.updated_at, e.ended_at, e.duration_seconds, e.last_page_index,
+  COALESCE(NULLIF(w.page_count, 0), NULLIF(e.page_count, 0),
+           CAST(json_extract(g.payload_json, '$.filecount') AS INTEGER), 0)
+FROM ehentai_reading_sessions e
+LEFT JOIN works w ON w.ehentai_gid = e.gid
+LEFT JOIN ehentai_galleries g ON g.gid = e.gid AND json_valid(g.payload_json);
 
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -549,6 +591,9 @@ class Database:
                 WHERE enabled = 1 AND removed_at IS NULL""")
         works_columns = _table_columns(conn, "works")
         _add_column_if_missing(conn, "works", works_columns, "favorite", "INTEGER NOT NULL DEFAULT 0")
+        _add_column_if_missing(conn, "works", works_columns, "ehentai_gid", "INTEGER")
+        _add_column_if_missing(conn, "works", works_columns, "ehentai_token", "TEXT")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_works_ehentai_gid ON works(ehentai_gid) WHERE ehentai_gid IS NOT NULL")
         if "metadata_gallery_id" not in works_columns:
             _add_column_if_missing(conn, "works", works_columns, "metadata_gallery_id", "INTEGER")
             conn.execute("UPDATE works SET metadata_gallery_id = remote_gallery_id")

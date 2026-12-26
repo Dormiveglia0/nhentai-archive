@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+import threading
 from urllib.parse import urlsplit, urlunsplit
 
 import imagehash
@@ -52,6 +54,8 @@ class CoverSimilarityService:
     def __init__(self, client, covers_dir):
         self.client, self.covers_dir = client, Path(covers_dir).resolve()
         self.remote_fingerprint = lru_cache(maxsize=4096)(self._remote_fingerprint)
+        self._url_lock = threading.Lock()
+        self._url_fingerprints: OrderedDict[str, dict] = OrderedDict()
 
     def _remote_fingerprint(self, path, thumbnail):
         parsed = urlsplit(path)
@@ -81,6 +85,38 @@ class CoverSimilarityService:
             info = local.stat()
             left = local_fingerprint(str(local), info.st_size, info.st_mtime_ns)
             right = self.remote_fingerprint(path, bool(payload.get('thumbnail')))
+            return compare_fingerprints(left, right)
+        except NhentaiApiError as exc:
+            if exc.status_code == 429:
+                raise
+            return {'status': 'unavailable', 'score': None, 'reason': '远端封面暂时无法比对'}
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return {'status': 'unavailable', 'score': None, 'reason': '封面不可用或无法安全解码'}
+
+    def compare_url(self, cover_path, url, fetch_bytes):
+        if not url:
+            return {'status': 'unavailable', 'score': None, 'reason': '远端没有可用封面'}
+        try:
+            source = Path(cover_path or '')
+            local = source.resolve()
+            if self.covers_dir not in local.parents or source.is_symlink():
+                raise ValueError('本地封面不可用')
+            info = local.stat()
+            left = local_fingerprint(str(local), info.st_size, info.st_mtime_ns)
+            with self._url_lock:
+                right = self._url_fingerprints.get(url)
+                if right is not None:
+                    self._url_fingerprints.move_to_end(url)
+            if right is None:
+                body = fetch_bytes(url)
+                if not body or len(body) > MAX_IMAGE_BYTES:
+                    raise ValueError('远端封面文件过大或不可用')
+                right = fingerprint(BytesIO(body))
+                with self._url_lock:
+                    self._url_fingerprints[url] = right
+                    self._url_fingerprints.move_to_end(url)
+                    while len(self._url_fingerprints) > 2048:
+                        self._url_fingerprints.popitem(last=False)
             return compare_fingerprints(left, right)
         except NhentaiApiError as exc:
             if exc.status_code == 429:

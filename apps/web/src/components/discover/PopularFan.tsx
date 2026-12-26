@@ -1,19 +1,39 @@
-import { Check, ChevronDown, Download, Flame, Heart } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Download, Flame, Heart, LoaderCircle, Star } from "lucide-react";
 import { Fragment, useState, type CSSProperties } from "react";
 
 import type { GallerySummary } from "../../lib/api";
+import { pageHref } from "../../lib/navigation";
 import { AmbientCover } from "../folio/ui/AmbientCover";
+
+const POPULAR_MIN_RATIO = 0.7;
+const POPULAR_MAX_RATIO = 1.15;
+
+function clampPopularRatio(ratio: number) {
+  if (!Number.isFinite(ratio) || ratio <= 0) return 0.75;
+  return Math.max(POPULAR_MIN_RATIO, Math.min(POPULAR_MAX_RATIO, ratio));
+}
 
 type Props = {
   loading: boolean;
   items: GallerySummary[];
   blurCovers: boolean;
-  onOpen: (id: number) => void;
-  hrefFor: (id: number) => string;
-  onImport: (id: number) => void;
+  onOpen: (item: GallerySummary) => void;
+  hrefFor: (item: GallerySummary) => string;
+  onImport: (item: GallerySummary) => void;
+  isImporting?: (item: GallerySummary) => boolean;
+  isQueued?: (item: GallerySummary) => boolean;
 };
 
-export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImport }: Props) {
+export function PopularFan({
+  loading,
+  items,
+  blurCovers,
+  onOpen,
+  hrefFor,
+  onImport,
+  isImporting,
+  isQueued,
+}: Props) {
   const [expanded, setExpanded] = useState(true);
   const visibleItems = items.slice(0, 5);
 
@@ -35,12 +55,17 @@ export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImpo
       ) : (
         <div className="folio-discover-popular-track" role="list">
           {visibleItems.map((item, index) => {
+            const isEh = item.remote === "ehentai";
+            const busy = isImporting?.(item) ?? false;
+            const queued = isQueued?.(item) ?? false;
             const title = item.title_japanese || item.pretty_title || item.title || `Gallery ${item.gallery_id}`;
-            const coverRatio = item.thumbnail.width && item.thumbnail.height
-              ? item.thumbnail.width / item.thumbnail.height
-              : 3 / 4;
+            const coverRatio = clampPopularRatio(
+              item.thumbnail.width && item.thumbnail.height
+                ? item.thumbnail.width / item.thumbnail.height
+                : 3 / 4,
+            );
             return (
-              <Fragment key={item.gallery_id}>
+              <Fragment key={`${item.remote}-${item.gallery_id}`}>
                 {index === 2 ? <span className="folio-discover-popular-break" aria-hidden="true" /> : null}
                 <article
                   className="folio-discover-popular-card"
@@ -50,12 +75,12 @@ export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImpo
                   } as CSSProperties}
                 >
                   <a
-                    href={hrefFor(item.gallery_id)}
+                    href={hrefFor(item)}
                     className="folio-discover-popular-open"
                     onClick={(event) => {
                       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                       event.preventDefault();
-                      onOpen(item.gallery_id);
+                      onOpen(item);
                     }}
                     aria-label={`打开作品详情：${title}`}
                   >
@@ -69,8 +94,10 @@ export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImpo
                           loading="lazy"
                           onLoad={event => {
                             const image = event.currentTarget;
+                            if (!image.naturalWidth || !image.naturalHeight) return;
                             image.closest<HTMLElement>(".folio-discover-popular-card")?.style.setProperty(
-                              "--popular-ratio", String(image.naturalWidth / image.naturalHeight),
+                              "--popular-ratio",
+                              String(clampPopularRatio(image.naturalWidth / image.naturalHeight)),
                             );
                           }}
                         />
@@ -83,21 +110,38 @@ export function PopularFan({ loading, items, blurCovers, onOpen, hrefFor, onImpo
                       <strong>{title}</strong>
                       <span>
                         <em>{item.page_count} 页</em>
-                        <em><Heart size={12} />{item.favorites.toLocaleString()}</em>
+                        {isEh ? (
+                          <em><Star size={12} />{(item.rating ?? 0).toFixed(2)}</em>
+                        ) : (
+                          <em><Heart size={12} />{item.favorites.toLocaleString()}</em>
+                        )}
                       </span>
                     </span>
                   </a>
 
-                  {item.imported ? (
-                    <span className="folio-discover-popular-import is-imported" aria-label="已入库"><Check size={13} /><span>已入库</span></span>
+                  {isEh ? (
+                    <a
+                      className="folio-discover-popular-import"
+                      href={pageHref({ name: "readerRemote", galleryId: item.gallery_id, remote: "ehentai", token: item.remote_token })}
+                      aria-label={`直接阅读：${title}`}
+                    >
+                      <BookOpen size={13} /><span>在线阅读</span>
+                    </a>
+                  ) : item.imported || queued ? (
+                    <span className="folio-discover-popular-import is-imported" aria-label={item.imported ? "已入库" : "已入队"}>
+                      <Check size={13} /><span>{item.imported ? "已入库" : "已入队"}</span>
+                    </span>
                   ) : (
                     <button
                       type="button"
                       className="folio-discover-popular-import"
-                      onClick={() => onImport(item.gallery_id)}
+                      disabled={busy}
+                      aria-busy={busy}
+                      onClick={() => onImport(item)}
                       aria-label={`快捷导入：${title}`}
                     >
-                      <Download size={13} /><span>快捷导入</span>
+                      {busy ? <LoaderCircle size={13} className="spin" /> : <Download size={13} />}
+                      <span>快捷导入</span>
                     </button>
                   )}
                 </article>

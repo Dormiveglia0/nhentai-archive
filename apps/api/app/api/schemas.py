@@ -23,6 +23,10 @@ class ReadingSessionPatch(BaseModel):
     cache_lease: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
+class EhentaiImportRequest(BaseModel):
+    library_id: int | None = Field(default=None, gt=0)
+
+
 class FavoritePatch(BaseModel):
     favorite: bool
 
@@ -42,6 +46,7 @@ class WorkGroupPatch(BaseModel):
 class SettingsPatch(BaseModel):
     nhentai_api_key: str | None = None
     clear_nhentai_api_key: bool = False
+    ehentai: dict | None = None
     storage: dict | None = None
     export: dict | None = None
     privacy: dict | None = None
@@ -116,6 +121,7 @@ class GovernanceBulkRequest(BaseModel):
 class MetadataRefreshPreviewRequest(BaseModel):
     bind: bool | None = None
     image_search: Literal['cover', 'page'] | None = None
+    provider: Literal['nhentai', 'ehentai'] = 'nhentai'
     work_ids: list[int] = Field(default_factory=list, max_length=50)
     gallery_ids: dict[int, int] = Field(default_factory=dict, max_length=50)
     queries: dict[int, str] = Field(default_factory=dict, max_length=50)
@@ -126,6 +132,8 @@ class MetadataRefreshMatchRequest(BaseModel):
     work_id: int = Field(gt=0)
     item_id: int | None = Field(default=None, gt=0)
     gallery_id: int = Field(gt=0)
+    remote: Literal['nhentai', 'ehentai'] = 'nhentai'
+    remote_token: str | None = Field(default=None, max_length=32)
     source: str
     version: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     query: str | None = Field(default=None, max_length=240)

@@ -1,5 +1,9 @@
 # NH Archive Agent Map
 
+## v0.5.0 多数据源
+
+发现与连接页通过 `useDiscoverState.ts`、`ConnectionSection.tsx` 和 `useSettingsState.ts` 管理数据源。E-Hentai / ExHentai 接口在 `api/discover.py` 与 `api/settings.py`，后端见 `services/ehentai_client.py`、`ehentai_discover_service.py` 和 `ehentai_import_service.py`。手动刮削复用 `MetadataScrapePanel.tsx`。
+
 库页与发现页共用 `apps/web/src/components/folio/ui/SearchComposer.tsx` 与同名 CSS。检索栏、标签条与条件入口在这里维护，候选数据和查询规则由各自的工具栏与标签选择器处理。
 
 当前源码与自动发布以 `main` 为准，开发目录 `nhentai-dev`，正式 Compose 在 `/opt/nhentai` 使用发布镜像和独立数据卷。正式发布与当前验收以 [PROJECT_STATUS.md](PROJECT_STATUS.md) 为准；[SITE_LAYOUT_REFINEMENT.md](SITE_LAYOUT_REFINEMENT.md) 保留历史发布记录，其侧栏、顶部更新入口与视觉结论已撤回。上一版阅读与媒体库更新见 [READER_MEDIA_EXPERIENCE_UPDATE.md](READER_MEDIA_EXPERIENCE_UPDATE.md)。

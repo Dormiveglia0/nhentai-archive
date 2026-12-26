@@ -1,5 +1,9 @@
 # NH Archive Project Status
 
+## v0.5.0 多数据源
+
+新增 E-Hentai / ExHentai 数据源、手动元数据匹配和远端阅读记录。数据库新增 works.ehentai_gid、works.ehentai_token、ehentai_galleries 和 ehentai_reading_sessions，并重建 reading_session_events 视图。旧库副本已验证升级、重启与回退。
+
 ## 共享检索栏（2026-12-13）
 
 库页沿用发现页检索布局。增删标签保留文字搜索，输入中直接选择标签会一并应用当前文字。窄屏上已选标签独立成行，支持横向滚动。

@@ -72,6 +72,11 @@ def build_fields(aggregate: dict[str, Any]) -> dict[str, str]:
     gallery_id = aggregate.get("work", {}).get("remote_gallery_id")
     if gallery_id:
         comic_info["Web"] = f"https://nhentai.net/g/{int(gallery_id)}/"
+    else:
+        eh_gid = aggregate.get("work", {}).get("ehentai_gid")
+        eh_token = aggregate.get("work", {}).get("ehentai_token")
+        if eh_gid and eh_token:
+            comic_info["Web"] = f"https://e-hentai.org/g/{int(eh_gid)}/{eh_token}/"
     return comic_info
 
 

@@ -314,24 +314,27 @@ test.describe("界面与封面回归", () => {
     const geometry = await page.locator(".folio-discover-popular-track").evaluate((track) => ({
       clientWidth: track.clientWidth,
       scrollWidth: track.scrollWidth,
+      scrollLeft: track.scrollLeft,
       cards: Array.from(track.querySelectorAll<HTMLElement>(".folio-discover-popular-card")).map((card) => {
         const box = card.getBoundingClientRect();
         const center = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-        return { left: box.left, right: box.right, centerVisible: Boolean(center && card.contains(center)) };
+        return { left: box.left, right: box.right, width: box.width, centerVisible: Boolean(center && card.contains(center)) };
       }),
       viewportWidth: window.innerWidth,
     }));
     expect(geometry.scrollWidth).toBeGreaterThan(geometry.clientWidth);
+    expect(geometry.scrollLeft).toBeLessThanOrEqual(1);
     expect(geometry.cards[0].centerVisible).toBe(true);
-    expect(Math.min(...geometry.cards.map((card) => card.right - card.left))).toBeGreaterThanOrEqual(140);
+    expect(Math.min(...geometry.cards.map((card) => card.width))).toBeGreaterThanOrEqual(140);
     await expect(popular.first().locator(".folio-discover-popular-copy")).toBeVisible();
     await expect(popular.first().locator("strong")).not.toHaveText("");
     await page.locator(".folio-discover-popular-track").evaluate(node => { node.scrollLeft = node.scrollWidth; });
     await expect(popular.last()).toBeInViewport();
-    await expect(page.locator(".folio-discover-popular-media")).toHaveCount(5);
-    await expectConfiguredPopularRatios(page.locator(".folio-discover-popular-media"));
+    const media = page.locator(".folio-discover-popular-media");
+    await expect(media).toHaveCount(5);
+    await expectMobilePopularMedia(media);
     await page.locator(".folio-discover-popular").screenshot({ path: "/tmp/nh-archive-popular-mobile.png" });
-    await popular.last().locator("a").press("Enter");
+    await popular.last().locator("a.folio-discover-popular-open").press("Enter");
     await expect(page).toHaveURL(/#gallery\/\d+/);
 
     await page.goto("/#library");
@@ -344,19 +347,32 @@ test.describe("界面与封面回归", () => {
     await page.locator(".folio-library-card:has(.folio-library-card-tags a)").first().screenshot({ path: "/tmp/nh-archive-library-card-mobile.png" });
   });
 
-  test("桌面热门榜单按真实比例组成等高动态封面墙", async ({ page }) => {
+  test("桌面热门榜单按限幅比例组成等高扇形封面墙且左右无裁切", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/#discover");
     const popular = page.locator(".folio-discover-popular-card");
     await expect(popular).toHaveCount(5, { timeout: 15_000 });
+    const media = page.locator(".folio-discover-popular-media");
+    await expect.poll(() => media.evaluateAll((nodes) => nodes.every((node) => {
+      const image = node.querySelector<HTMLImageElement>(".folio-ambient-cover-artwork");
+      return Boolean(image && image.complete && image.naturalWidth > 0);
+    }))).toBe(true);
     await page.waitForTimeout(1_200);
-    const boxes = await page.locator(".folio-discover-popular-media").evaluateAll((media) => media.map((item) => {
+    await expect(page.locator(".folio-discover-popular")).toHaveCSS("overflow", "visible");
+    const sectionBox = (await page.locator(".folio-discover-popular").boundingBox())!;
+    const mediaMetrics = await media.evaluateAll((items) => items.map((item) => {
       const box = item.getBoundingClientRect();
-      return { left: box.left, right: box.right, width: box.width, height: box.height };
+      return { width: item.clientWidth, height: item.clientHeight, left: box.left, right: box.right };
     }));
-    expect(boxes.every((box) => box.width > 120 && box.height > 100)).toBeTruthy();
-    expect(Math.max(...boxes.map((box) => box.height)) - Math.min(...boxes.map((box) => box.height))).toBeLessThanOrEqual(6);
-    await expectConfiguredPopularRatios(page.locator(".folio-discover-popular-media"));
+    const cardBoxes = await popular.evaluateAll((items) => items.map((item) => {
+      const box = item.getBoundingClientRect();
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+    }));
+    expect(mediaMetrics.every((box) => box.width > 120 && box.height > 100)).toBeTruthy();
+    expect(Math.max(...mediaMetrics.map((box) => box.height)) - Math.min(...mediaMetrics.map((box) => box.height))).toBeLessThanOrEqual(2);
+    expect(cardBoxes[0].left).toBeGreaterThanOrEqual(sectionBox.x - 1);
+    expect(cardBoxes.at(-1)!.right).toBeLessThanOrEqual(sectionBox.x + sectionBox.width + 1);
+    await expectClampedPopularRatios(media);
     await expect(popular.first()).not.toHaveCSS("animation-name", "none");
     await page.locator(".folio-discover-popular").screenshot({ path: "/tmp/nh-archive-popular-desktop.png" });
   });
@@ -619,7 +635,7 @@ async function expectCenteredTag(tag: Locator) {
   await expect(tag).toHaveCSS("justify-content", "center");
 }
 
-async function expectConfiguredPopularRatios(frames: Locator) {
+async function expectMobilePopularMedia(frames: Locator) {
   const metrics = await frames.evaluateAll((nodes) => nodes.map((node) => {
     const card = node.closest<HTMLElement>(".folio-discover-popular-card")!;
     const image = node.querySelector<HTMLImageElement>(".folio-ambient-cover-artwork")!;
@@ -627,13 +643,40 @@ async function expectConfiguredPopularRatios(frames: Locator) {
     return {
       frame: node.clientWidth / node.clientHeight,
       configured: Number.parseFloat(getComputedStyle(card).getPropertyValue("--popular-ratio")),
-      image: image.naturalWidth > 0 ? image.naturalWidth / image.naturalHeight : null,
+      objectFit: imageStyle.objectFit,
       source: image.getAttribute("src"),
       padding: [imageStyle.paddingTop, imageStyle.paddingRight, imageStyle.paddingBottom, imageStyle.paddingLeft],
     };
   }));
   expect(metrics.length).toBeGreaterThan(0);
-  expect(metrics.every((item) => Boolean(item.source) && Math.abs(item.frame - item.configured) <= 0.015)).toBeTruthy();
-  expect(metrics.every((item) => item.image === null || Math.abs(item.image - item.configured) <= 0.015)).toBeTruthy();
+  expect(metrics.every((item) => Boolean(item.source) && Math.abs(item.frame - 0.75) <= 0.02)).toBeTruthy();
+  expect(metrics.every((item) => item.configured >= 0.7 && item.configured <= 1.15)).toBeTruthy();
+  expect(metrics.every((item) => item.objectFit === "contain")).toBeTruthy();
+  expect(metrics.every((item) => item.padding.every((value) => Number.parseFloat(value) === 0))).toBeTruthy();
+}
+
+async function expectClampedPopularRatios(frames: Locator) {
+  const metrics = await frames.evaluateAll((nodes) => nodes.map((node) => {
+    const card = node.closest<HTMLElement>(".folio-discover-popular-card")!;
+    const image = node.querySelector<HTMLImageElement>(".folio-ambient-cover-artwork")!;
+    const imageStyle = getComputedStyle(image);
+    const natural = image.naturalWidth > 0 && image.naturalHeight > 0
+      ? image.naturalWidth / image.naturalHeight
+      : null;
+    const expected = natural === null ? null : Math.max(0.7, Math.min(1.15, natural));
+    return {
+      frame: node.clientWidth / node.clientHeight,
+      configured: Number.parseFloat(getComputedStyle(card).getPropertyValue("--popular-ratio")),
+      expected,
+      objectFit: imageStyle.objectFit,
+      source: image.getAttribute("src"),
+      padding: [imageStyle.paddingTop, imageStyle.paddingRight, imageStyle.paddingBottom, imageStyle.paddingLeft],
+    };
+  }));
+  expect(metrics.length).toBeGreaterThan(0);
+  expect(metrics.every((item) => Boolean(item.source) && item.configured >= 0.7 && item.configured <= 1.15)).toBeTruthy();
+  expect(metrics.every((item) => Math.abs(item.frame - item.configured) <= 0.015)).toBeTruthy();
+  expect(metrics.every((item) => item.expected === null || Math.abs(item.expected - item.configured) <= 0.015)).toBeTruthy();
+  expect(metrics.every((item) => item.objectFit === "contain")).toBeTruthy();
   expect(metrics.every((item) => item.padding.every((value) => Number.parseFloat(value) === 0))).toBeTruthy();
 }

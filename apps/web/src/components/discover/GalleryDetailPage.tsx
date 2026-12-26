@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowLeft, Check, RotateCw } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 
-import type { GalleryDetail } from "../../lib/api";
+import type { GalleryDetail, RemoteSource } from "../../lib/api";
 import { goBack, pageHref } from "../../lib/navigation";
 import { GalleryHero } from "./gallery/GalleryHero";
 import { GalleryPagePreview } from "./gallery/GalleryPagePreview";
@@ -12,13 +12,15 @@ import "./gallery/GalleryDetailPage.css";
 
 type Props = {
   galleryId: number;
+  remote?: RemoteSource;
+  token?: string;
   initialDetail?: GalleryDetail;
   returnTo?: string;
   blurCovers: boolean;
 };
 
-export function GalleryDetailPage({ galleryId, returnTo, blurCovers, initialDetail }: Props) {
-  const gallery = useGalleryDetail(galleryId, initialDetail);
+export function GalleryDetailPage({ galleryId, remote = "nhentai", token, returnTo, blurCovers, initialDetail }: Props) {
+  const gallery = useGalleryDetail(galleryId, initialDetail, remote, token);
   const backLabel = returnTo?.startsWith("reader/")
     ? "返回阅读器"
     : returnTo === "files"
@@ -27,14 +29,26 @@ export function GalleryDetailPage({ galleryId, returnTo, blurCovers, initialDeta
         ? "返回搜索结果"
         : "返回发现";
 
+  function handleBack() {
+    if (!returnTo) {
+      window.location.hash = pageHref({ name: "discover", source: remote }).slice(1);
+      return;
+    }
+    if (window.history.length > 1) {
+      goBack();
+      return;
+    }
+    window.location.hash = returnTo.replace(/^#/, "");
+  }
+
   return (
     <section className="folio-page-body folio-gallery-page">
       <header className="folio-gallery-context">
-        <button type="button" onClick={goBack}>
+        <button type="button" onClick={handleBack}>
           <ArrowLeft size={15} />
           {backLabel}
         </button>
-        <span>作品详情</span>
+        <span>{remote === "ehentai" ? "E-Hentai 作品详情" : "作品详情"}</span>
       </header>
 
       <AnimatePresence mode="wait" initial={false}>
@@ -60,16 +74,20 @@ export function GalleryDetailPage({ galleryId, returnTo, blurCovers, initialDeta
       ) : null}
 
       {!gallery.loading && gallery.detail ? (
-        <div key={gallery.detail.gallery_id} className="folio-gallery-detail">
+        <div key={`${gallery.detail.remote ?? "nhentai"}-${gallery.detail.gallery_id}`} className="folio-gallery-detail">
           <GalleryHero
             detail={gallery.detail}
             title={gallery.title}
             blurCovers={blurCovers}
             importing={gallery.importing}
             queued={gallery.queued}
-            readHref={gallery.detail.imported && gallery.detail.work_id
-              ? pageHref({ name: "reader", workId: gallery.detail.work_id })
-              : pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id })}
+            readHref={
+              gallery.detail.imported && gallery.detail.work_id
+                ? pageHref({ name: "reader", workId: gallery.detail.work_id })
+                : gallery.detail.remote === "ehentai"
+                  ? pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id, remote: "ehentai", token: gallery.detail.remote_token })
+                  : pageHref({ name: "readerRemote", galleryId: gallery.detail.gallery_id, remote: "nhentai" })
+            }
             onEnqueue={() => void gallery.enqueue()}
             onDeleted={gallery.reload}
           />
