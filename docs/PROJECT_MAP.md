@@ -1,5 +1,9 @@
 # NH Archive Project Map
 
+## v0.5.0 多数据源
+
+发现页由 `useDiscoverState.ts` 分流，连接页由 `ConnectionSection.tsx` 管理凭据。后端 `ehentai_client.py` 负责站点请求，`ehentai_discover_service.py` 处理列表与详情，`ehentai_import_service.py` 负责下载、打包和本地入库。阅读器与统计沿用现有服务。
+
 ## 共享检索栏（2026-12-13）
 
 库页和发现页通过 `folio/ui/SearchComposer` 共用关键词输入、已选条件、清空与提交布局。库页保留本地标签分组，发现页保留远端排除条件。
