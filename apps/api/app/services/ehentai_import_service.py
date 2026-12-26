@@ -25,6 +25,9 @@ from app.services.job_service import ACTIVE_STATUSES, JobCancelled, JobService
 from app.services.nhentai_client import NhentaiApiError
 
 
+MAX_PAGE_BYTES = 32 * 1024**2
+
+
 def _ehentai_language(tags: list[dict[str, Any]]) -> str | None:
     for tag in tags:
         if tag.get("type") == "language":
@@ -331,7 +334,16 @@ class EhentaiImportService:
         for attempt in range(3):
             try:
                 _, _, iterator = self.ehentai_client.open_page_image(gid, token, page_index, retry=attempt)
-                body = b"".join(iterator)
+                buffer = io.BytesIO()
+                try:
+                    for chunk in iterator:
+                        if buffer.tell() + len(chunk) > MAX_PAGE_BYTES:
+                            raise ValueError(f"第 {page_index} 页超过单页大小限制（32 MiB）")
+                        buffer.write(chunk)
+                finally:
+                    if hasattr(iterator, "close"):
+                        iterator.close()
+                body = buffer.getvalue()
                 return body, _verified_extension(body, page_index)
             except (NhentaiApiError, httpx.HTTPError, OSError) as exc:
                 if attempt == 2:

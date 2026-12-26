@@ -48,7 +48,7 @@ export function DiscoverFeed(props: Props) {
       {props.error ? (
         <div className="folio-discover-message is-error" role="alert"><AlertTriangle size={16} /><span>{props.error}</span></div>
       ) : null}
-      {props.notice ? (
+      {props.notice && props.notice !== props.error ? (
         <div className="folio-discover-message" role="status"><Info size={16} /><span>{props.notice}</span></div>
       ) : null}
 

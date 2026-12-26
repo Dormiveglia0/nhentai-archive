@@ -309,7 +309,11 @@ def test_ehentai_settings_never_expose_secret_cookies_and_mask_proxy(tmp_path: P
     assert "supersecretpasshash" not in str(updated)
     assert "secretigneous" not in str(updated)
     assert "topsecret" not in eh_cfg["proxy_url"]
-    assert eh_cfg["proxy_url"] == "http://user:***@127.0.0.1:7890"
+    assert eh_cfg["proxy_url"] == "http://***@127.0.0.1:7890"
+    for proxy in ("https://secret@localhost:7890", "http://localhost:7890/secret?key=secret"):
+        result = svc.patch({"ehentai": {"proxy_url": proxy}})
+        assert "secret" not in result["ehentai"]["proxy_url"]
+        assert "***" in result["ehentai"]["proxy_url"]
     assert eh_client.base_url == "https://exhentai.org"
 
     with pytest.raises(ValueError):
@@ -896,3 +900,42 @@ def test_job_service_list_batches_ehentai_gallery_meta(tmp_path):
         listed = jobs.list()
     assert len(listed) == 2
     assert {item["meta"]["title"] for item in listed} == {"EH 41001", "EH 41002"}
+
+
+@pytest.mark.parametrize("content_type", ["text/html", "image/svg+xml", "application/javascript"])
+def test_ehentai_media_rejects_active_content_and_releases_stream(content_type):
+    client = EhentaiClient("test-ua")
+    response = httpx.Response(200, headers={"Content-Type": content_type}, stream=httpx.ByteStream(b""))
+    client._http = httpx.Client(transport=httpx.MockTransport(lambda request: response))
+    with patch("app.services.ehentai_client._check_resolved_host_public"):
+        with pytest.raises(NhentaiApiError, match="图片格式"):
+            client.open_media("https://s.ehgt.org/t/a.jpg")
+    assert response.is_closed and not client._http_refs
+    client.close()
+
+
+def test_ehentai_http_media_omits_account_cookies():
+    client = EhentaiClient("test-ua")
+    client.configure(use_exhentai=True, ipb_member_id="1", ipb_pass_hash="test", igneous="test")
+    assert client._cookies_for_host("http://exhentai.org/t/a.jpg") == {"nw": "1"}
+    assert not _is_safe_media_url("https://user@s.ehgt.org/t/a.jpg")
+    assert not _is_safe_media_url("https://s.ehgt.org:invalid/t/a.jpg")
+
+
+def test_ehentai_download_stops_and_closes_oversized_stream():
+    from unittest.mock import Mock
+    from app.services.ehentai_import_service import EhentaiImportService
+
+    def chunks():
+        yield b"abc"
+        yield b"def"
+        pytest.fail("oversized page should stop being read")
+
+    stream = chunks()
+    service = Mock()
+    service.ehentai_client.open_page_image.return_value = ("image/jpeg", None, stream)
+    with patch("app.services.ehentai_import_service.MAX_PAGE_BYTES", 5):
+        with pytest.raises(ValueError, match="单页大小限制"):
+            EhentaiImportService._download_single_page_with_retry(service, 1, "abc", 1)
+    assert stream.gi_frame is None
+    service.ehentai_client.open_page_image.assert_called_once()

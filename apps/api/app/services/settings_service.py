@@ -399,11 +399,12 @@ def _mask_proxy_url(url: str | None) -> str:
         return ""
     try:
         parsed = urllib.parse.urlparse(url)
-        if parsed.password:
+        if parsed.username is not None or parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
             host = parsed.hostname or ""
+            if ":" in host:
+                host = f"[{host}]"
             port = f":{parsed.port}" if parsed.port else ""
-            user = f"{parsed.username}:***@" if parsed.username else "***@"
-            return f"{parsed.scheme}://{user}{host}{port}{parsed.path}"
+            return f"{parsed.scheme}://***@{host}{port}"
         return url
     except ValueError:
         return ""

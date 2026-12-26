@@ -65,6 +65,8 @@ EHENTAI_KNOWN_NAMESPACES = {
     "temp",
 }
 
+RASTER_MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp"}
+
 ALLOWED_MEDIA_HOST_SUFFIXES = (
     "ehgt.org",
     "e-hentai.org",
@@ -467,6 +469,13 @@ def _is_safe_media_url(url: str, allow_any_public_host: bool = False) -> bool:
         return False
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    try:
+        if parsed.port == 0:
+            return False
+    except ValueError:
+        return False
     host = parsed.hostname.lower().strip(".")
     if host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local"):
         return False
@@ -710,7 +719,10 @@ class EhentaiClient:
 
     def _cookies_for_host(self, url: str) -> dict[str, str]:
         cookies: dict[str, str] = {"nw": "1"}
-        host = (urllib.parse.urlparse(url).hostname or "").lower()
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme != "https":
+            return cookies
+        host = (parsed.hostname or "").lower()
         if self._host_matches(host, "e-hentai.org") or self._host_matches(host, "exhentai.org"):
             if self.ipb_member_id:
                 cookies["ipb_member_id"] = self.ipb_member_id
@@ -1100,6 +1112,11 @@ class EhentaiClient:
                     raise NhentaiApiError(502, "remote_error", "E-Hentai 图片重定向次数过多")
                 current_url = urllib.parse.urljoin(current_url, location)
                 continue
+            if response.status_code < 400:
+                media_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+                if media_type not in RASTER_MEDIA_TYPES:
+                    response.close()
+                    raise NhentaiApiError(502, "invalid_image", "E-Hentai 媒体响应不是支持的图片格式")
             return response
         raise NhentaiApiError(502, "remote_error", "E-Hentai 图片重定向次数过多")
 

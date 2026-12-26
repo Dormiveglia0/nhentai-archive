@@ -177,7 +177,7 @@ def ehentai_random():
 @router.get("/ehentai/media")
 def ehentai_media(url: str):
     media_type, content_length, iterator = remote(lambda: services.ehentai_discover.open_media(url))
-    headers = {"Cache-Control": "private, max-age=86400"}
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"}
     if content_length:
         headers["Content-Length"] = content_length
     return StreamingResponse(iterator, media_type=media_type, headers=headers)
@@ -216,7 +216,7 @@ def ehentai_gallery_page_thumb(gid: int, token: str, page: int):
     return Response(
         content=data,
         media_type=media_type,
-        headers={"Cache-Control": "private, max-age=86400"},
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"},
     )
 
 
@@ -225,7 +225,7 @@ def ehentai_gallery_page(gid: int, token: str, page: int, reader_retry: int = 0)
     media_type, content_length, iterator = remote(
         lambda: services.ehentai_discover.open_page_image(gid, token, page, retry=reader_retry)
     )
-    headers = {"Cache-Control": "private, max-age=3600"}
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"}
     if content_length:
         headers["Content-Length"] = content_length
     return StreamingResponse(iterator, media_type=media_type, headers=headers)
